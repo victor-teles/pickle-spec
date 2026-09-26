@@ -17,6 +17,7 @@ import {
 import type { StudioHistoryGateway } from '@pickle-spec/studio'
 import { z } from 'zod'
 import { loadPersistedRun } from '../run/execute-run'
+import { loadLatestResults } from './studio-latest-results'
 
 const studioOwnerFileName = 'studio-owner.json'
 const studioRecoveryClaimFileName = 'studio-recovery-claim.json'
@@ -150,6 +151,9 @@ export function createStudioHistoryGateway(
         store.inspectStorage(),
       ])
       return { runs, retention: policy, storage }
+    },
+    latestResults() {
+      return loadLatestResults(root)
     },
     async compare(baselineRunId, candidateRunId) {
       const [baseline, candidate] = await Promise.all([

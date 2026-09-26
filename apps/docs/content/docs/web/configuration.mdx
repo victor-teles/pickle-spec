@@ -3,7 +3,7 @@ title: Web configuration
 description: Configure profiles, model credentials, screenshots, and an attached browser.
 ---
 
-Use named execution target profiles to select a browser configuration. For a complete first test, follow the [web quick start](/docs/web/quick-start).
+Use named execution target profiles to select a browser configuration. Older configurations with a top-level `web` block still load as a profile named `web`; run `pickle migrate` to rewrite them. For a complete first test, follow the [web quick start](/docs/web/quick-start).
 
 ## Project configuration
 
@@ -52,7 +52,7 @@ Create `pickle.config.jsonc` in the project root:
 
 ## Model credentials and attached browsers
 
-Adaptive execution and Cache refresh require the API key for the configured model provider. Bun loads environment variables from `.env`. For local Chrome, set `web.browser.modelApiKey` or the provider environment variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, or `GOOGLE_GENERATIVE_AI_API_KEY`). `web.browser.modelName` must be a Stagehand-supported `provider/model` value; Pickle Spec rejects unknown names before Adaptive execution starts. Replay and `--cache-only` execute browser primitives without model credentials.
+Adaptive execution and Cache refresh require the API key for the configured model provider. Bun loads environment variables from `.env`. For local Chrome, set `web.browser.modelApiKey` or the provider environment variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, or `GOOGLE_GENERATIVE_AI_API_KEY`). `web.browser.modelName` must be a Stagehand-supported `provider/model` value; Pickle Spec rejects unknown names before Adaptive execution starts. Keys stored in Studio under **Settings → Credentials** are available to `pickle run`, `pickle doctor`, and Studio. A credential named after the provider variable, such as `ANTHROPIC_API_KEY`, is used for that provider's models. Replay and `--cache-only` execute browser primitives without model credentials.
 
 To attach to an existing browser, set `web.browser.cdpUrl` to an absolute HTTP, HTTPS, WS, or WSS URL:
 

@@ -53,6 +53,7 @@ test('renders an accessible checklist with structured setup blockers', () => {
     <FirstRunOnboarding
       project={project}
       running={false}
+      onNewSpecification={() => {}}
       onOpenSettings={() => {}}
       onRun={async () => {}}
     />,
@@ -94,6 +95,7 @@ test('renders nothing after a persisted passed run', () => {
           pinnedRunIds: [],
         },
       }}
+      onNewSpecification={() => {}}
       onOpenSettings={() => {}}
       onRun={async () => {}}
     />,

@@ -15,13 +15,15 @@ bun add --dev @pickle-spec/cli
 bunx pickle init
 ```
 
-Follow the [web quick start](apps/docs/content/docs/web/quick-start.mdx) or [native testing guide](apps/docs/content/docs/native/index.mdx) to configure a real target and add a meaningful assertion. Then open Studio:
+`pickle init` asks for your application URL and model provider, then creates the configuration, a first Specification that asserts text from your page, and `.env.example`. Add your key to `.env`, then check, run, and inspect:
 
 ```bash
+bunx pickle doctor
+bunx pickle run
 bunx pickle studio
 ```
 
-`pickle init` creates a configuration shell; it does not create a demonstration or claim a successful application test.
+See the [web quick start](apps/docs/content/docs/web/quick-start.mdx) or the [native testing guide](apps/docs/content/docs/native/index.mdx).
 
 ## Documentation
 

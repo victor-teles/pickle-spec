@@ -103,7 +103,13 @@ export function resolveSpecificationSelection(
   specifications: readonly StudioSpecification[],
 ): ResolvedSpecificationSelection {
   if (route.kind === 'specifications') return { selected: specifications[0] }
-  if (route.kind !== 'specification' && route.kind !== 'scenario') return {}
+  if (
+    route.kind !== 'specification' &&
+    route.kind !== 'specification-edit' &&
+    route.kind !== 'scenario'
+  ) {
+    return {}
+  }
 
   const selected = specifications.find(
     (specification) => specification.id === route.specificationId,
@@ -116,7 +122,7 @@ export function resolveSpecificationSelection(
       },
     }
   }
-  if (route.kind === 'specification') return { selected }
+  if (route.kind !== 'scenario') return { selected }
 
   const currentScenario = selected.scenarios.find(
     (scenario) => scenario.id === route.scenarioId,

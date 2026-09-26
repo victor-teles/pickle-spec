@@ -2,15 +2,18 @@ import type { DoctorCommandInput } from '../command-inputs'
 import { loadConfig, type PickleConfig } from '../configuration/config'
 import { checkProject } from '../configuration/project'
 import { terminalReporterCapabilities } from '../run/run-reporter'
+import { errorMessage } from '../terminal/command-error'
 import {
   createTerminalProgress,
   type TerminalProgress,
 } from '../terminal/progress'
-import { formatDoctorReport } from './doctor-output'
+import { type DoctorReport, formatDoctorReport } from './doctor-output'
 import {
   diagnoseProjectEnvironment,
+  type ProfileEnvironmentDiagnostic,
   type ProjectEnvironmentReport,
 } from './project-environment'
+import { diagnoseProjectSetup } from './setup-checks'
 
 interface DoctorDependencies {
   cwd: string
@@ -21,6 +24,7 @@ interface DoctorDependencies {
   }): Promise<void>
   load(configPath: string | undefined, cwd: string): Promise<PickleConfig>
   diagnose(config: PickleConfig): Promise<ProjectEnvironmentReport>
+  setup(config: PickleConfig): Promise<ProfileEnvironmentDiagnostic[]>
   color: boolean
   progress: TerminalProgress
   report(message: string): void
@@ -44,6 +48,7 @@ const defaultDependencies: DoctorDependencies = {
   check: checkProject,
   load: loadConfig,
   diagnose: diagnoseProjectEnvironment,
+  setup: (config) => diagnoseProjectSetup(config),
   color: terminalCapabilities.color ?? false,
   progress: createTerminalProgress({
     color: progressTerminalCapabilities.color ?? false,
@@ -54,21 +59,60 @@ const defaultDependencies: DoctorDependencies = {
   report: console.log,
 }
 
+async function diagnoseConfig(
+  config: PickleConfig,
+  dependencies: DoctorDependencies,
+): Promise<ProjectEnvironmentReport> {
+  const [setup, environment] = await Promise.all([
+    dependencies.setup(config),
+    dependencies.diagnose(config),
+  ])
+  return {
+    ...environment,
+    ready:
+      environment.ready &&
+      setup.every(({ diagnostic }) => diagnostic.kind === 'ready'),
+    diagnostics: [...setup, ...environment.diagnostics],
+  }
+}
+
+/**
+ * Reports every setup problem at once: invalid project files do not prevent
+ * the environment, model key, and application checks from running.
+ */
 export async function runDoctorCommand(
   input: DoctorCommandInput,
   dependencies: DoctorDependencies = defaultDependencies,
 ): Promise<number> {
-  let report: ProjectEnvironmentReport
+  let report: DoctorReport = {
+    ready: true,
+    diagnostics: [],
+    uncheckedProfileIds: [],
+  }
   dependencies.progress.start('Checking project files')
   try {
-    await dependencies.check({
-      cwd: dependencies.cwd,
-      configPath: input.configPath,
-      extensionsPath: input.extensionsPath,
-    })
-    const config = await dependencies.load(input.configPath, dependencies.cwd)
-    dependencies.progress.update('Checking configured environments')
-    report = await dependencies.diagnose(config)
+    try {
+      await dependencies.check({
+        cwd: dependencies.cwd,
+        configPath: input.configPath,
+        extensionsPath: input.extensionsPath,
+      })
+    } catch (error) {
+      report.projectFilesError = errorMessage(error)
+    }
+    let config: PickleConfig | undefined
+    try {
+      config = await dependencies.load(input.configPath, dependencies.cwd)
+    } catch (error) {
+      report.projectFilesError ??= errorMessage(error)
+    }
+    if (config) {
+      dependencies.progress.update('Checking configured environments')
+      report = {
+        ...(await diagnoseConfig(config, dependencies)),
+        projectFilesError: report.projectFilesError,
+      }
+    }
   } finally {
     dependencies.progress.stop()
   }
@@ -78,7 +122,7 @@ export async function runDoctorCommand(
   })) {
     dependencies.report(line)
   }
-  return report.ready ? 0 : 2
+  return report.ready && !report.projectFilesError ? 0 : 2
 }
 
 export { formatDoctorReport } from './doctor-output'

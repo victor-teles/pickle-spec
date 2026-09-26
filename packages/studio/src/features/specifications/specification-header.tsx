@@ -9,6 +9,7 @@ import type {
 import { SpecificationEditor } from '../documents/specification-editor'
 import { RunControlButton } from '../runs/run-control-button'
 import { isBusyOrigin, type RunOrigin } from '../runs/run-origin'
+import type { NavigationGuard } from '../studio/use-studio-navigation'
 
 export type SpecificationHeaderProps = {
   api: StudioApi
@@ -20,10 +21,10 @@ export type SpecificationHeaderProps = {
   onAuthoringChange: (authoring: boolean) => void
   onCancelRun: () => void
   onCatalogChange: () => Promise<void>
-  onCreated: (uri: string) => void
   onError: (message: string | undefined) => void
   onRun: (request: StudioRunRequest) => void
   origin?: RunOrigin
+  registerNavigationGuard?: (guard: NavigationGuard | null) => void
   runId?: string
   running: boolean
   runReasons?: readonly string[]
@@ -101,8 +102,8 @@ export function SpecificationHeader(props: SpecificationHeaderProps) {
               api={props.api}
               onModeChange={handleModeChange}
               onCatalogChange={props.onCatalogChange}
-              onCreated={props.onCreated}
               onError={props.onError}
+              registerNavigationGuard={props.registerNavigationGuard}
             />
           ) : (
             <SpecificationViewActions {...props} />
@@ -143,7 +144,6 @@ export function SpecificationViewActions(props: SpecificationHeaderProps) {
         api={props.api}
         onModeChange={handleModeChange}
         onCatalogChange={props.onCatalogChange}
-        onCreated={props.onCreated}
         onError={props.onError}
       />
     </>

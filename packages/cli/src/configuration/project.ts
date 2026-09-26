@@ -17,24 +17,9 @@ import {
   loadConfig,
   type PickleConfig,
   runConfigurationFrom,
+  saveConfig,
+  usesLegacyWebConfiguration,
 } from './config'
-
-const initialConfig = `{
-  // Pickle Spec project configuration.
-  "schemaVersion": 1,
-  "specifications": "${defaultSpecificationGlob}"
-}
-`
-
-const initialExtensions = `// Add execution-target integrations here. Importing this file must not start resources.
-export default {
-  adapter: {
-    async openSession() {
-      throw new Error('Configure an execution target in pickle.extensions.ts before running scenarios')
-    },
-  },
-}
-`
 
 interface ProjectCommandOptions {
   cwd?: string
@@ -42,25 +27,6 @@ interface ProjectCommandOptions {
   extensionsPath?: string
   yes?: boolean
   report?: (message: string) => void
-}
-
-export async function initializeProject(
-  options: ProjectCommandOptions = {},
-): Promise<void> {
-  const cwd = resolve(options.cwd ?? process.cwd())
-  const report = options.report ?? console.log
-  for (const [path, contents] of [
-    [defaultConfigFile, initialConfig],
-    [defaultExtensionsFile, initialExtensions],
-  ] as const) {
-    const absolutePath = resolve(cwd, path)
-    if (await Bun.file(absolutePath).exists()) {
-      report(`Skipped ${path}: file already exists`)
-      continue
-    }
-    await Bun.write(absolutePath, contents)
-    report(`Created ${path}`)
-  }
 }
 
 async function discoverSpecificationPaths(
@@ -158,11 +124,23 @@ export async function migrateProject(
   }
 
   const config = await loadConfig(configPath, cwd)
+  const configFile = relative(cwd, configPath)
+  const legacyWeb = await usesLegacyWebConfiguration(configPath)
   const files = await readSpecificationFiles(config, cwd)
   const plan = planSpecificationMigration(files, config.language)
   report(formatMigrationPreview(plan))
-  if (plan.changes.length === 0) return
+  if (legacyWeb) {
+    report(
+      `${configFile}\n  move top-level web to executionTargetProfiles.web (comments in this file are not kept)\n`,
+    )
+  }
+  if (plan.changes.length === 0 && !legacyWeb) return
   if (!(await migrationConfirmed(options, report))) return
+  if (legacyWeb) {
+    await saveConfig(config, configPath, cwd)
+    report(`Updated ${configFile}`)
+  }
+  if (plan.changes.length === 0) return
   const updated = await writeMigration(cwd, plan.files)
   report(`Updated ${updated} Specification file(s)`)
 }

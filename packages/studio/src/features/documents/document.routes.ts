@@ -12,6 +12,7 @@ import {
 } from '../../server/http'
 import type { StudioAuthoringGateway } from '../project/project.contracts'
 import { DocumentConflictError, type SpecificationWorkspace } from './documents'
+import { gherkinDiagnostics } from './gherkin-diagnostics'
 
 interface DocumentRoutesOptions {
   authoring?: StudioAuthoringGateway
@@ -61,7 +62,15 @@ async function previewDocument(
       }),
     )
   } catch (error) {
-    return requestError(error)
+    const diagnostics = gherkinDiagnostics(error)
+    if (!diagnostics) return requestError(error)
+    return Response.json(
+      {
+        message: error instanceof Error ? error.message : String(error),
+        diagnostics,
+      },
+      { status: 400 },
+    )
   }
 }
 

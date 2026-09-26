@@ -56,7 +56,8 @@ function sameStudioRunRequest(
     left.scenarioId === right.scenarioId &&
     left.rerunId === right.rerunId &&
     left.failures === right.failures &&
-    left.refreshCache === right.refreshCache
+    left.refreshCache === right.refreshCache &&
+    left.cacheOnly === right.cacheOnly
   )
 }
 

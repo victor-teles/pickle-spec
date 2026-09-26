@@ -65,12 +65,21 @@ export function cellsFromLiveSnapshot(
 ): MatrixCell[] {
   return (snapshot?.manifest?.results ?? []).map((result) => {
     const attempt = result.attempts.at(-1)
-    return {
+    const cell: MatrixCell = {
       scenarioId: result.scenario.id ?? result.scenario.name,
       scenarioName: result.scenario.name,
       profileId: result.executionTargetProfile.id,
       state: attempt ? displayedAttemptState(attempt) : 'running',
     }
+    if (attempt && snapshot) {
+      cell.location = locationFromResult(
+        result.specification.uri,
+        snapshot.id,
+        result,
+        attempt,
+      )
+    }
+    return cell
   })
 }
 

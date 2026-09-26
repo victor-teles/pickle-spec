@@ -1,16 +1,26 @@
 import type { ReactNode } from 'react'
 import { Button } from '../../components/ui/button'
 import { studioApi } from '../../lib/studio-api'
+import { NewSpecificationDialog } from '../documents/new-specification-dialog'
 import { FirstRunOnboarding } from '../onboarding/first-run-onboarding'
+import {
+  failedOnlyRun,
+  runBlock,
+  runScopeRequest,
+} from '../runs/run-control-model'
+import { RunSplitButton } from '../runs/run-split-button'
 import { RunsArea } from '../runs/runs'
 import { SettingsPanel } from '../settings/settings'
 import { SpecificationsScreen } from '../specifications/specifications-screen'
+import { specificationResultCells } from '../specifications/specification-result-cells'
 import {
   type SpecificationsWorkbenchModel,
   specificationsWorkbenchModel,
 } from '../specifications/specifications-workbench-model'
 import { CommandPalette } from './command-palette'
 import type { StudioRoute } from './studio-route'
+import { ShortcutsDialog } from './shortcuts-dialog'
+import { StudioNotFound } from './studio-not-found'
 import { StudioTopbar } from './studio-topbar'
 import { useStudioController } from './use-studio-controller'
 
@@ -32,9 +42,32 @@ function StudioSpecificationsArea(props: {
   const { studio } = props
   const { data } = studio
   if (!data.project) return null
+  const liveCells = studio.run.cells
+  const liveSpecificationUri = studio.selection.selected?.uri
   return (
     <SpecificationsScreen
       api={studioApi}
+      runControl={<StudioRunControl studio={studio} />}
+      onNewSpecification={() => studio.newSpecification.setOpen(true)}
+      registerNavigationGuard={studio.navigation.setNavigationGuard}
+      results={{
+        cellsFor: (specification) =>
+          specificationResultCells({
+            latest: data.latestResults,
+            live:
+              specification.uri === liveSpecificationUri
+                ? liveCells
+                : undefined,
+            specification,
+          }),
+        onOpenResult: (location) =>
+          studio.navigation.navigate({
+            kind: 'run',
+            runId: location.runId,
+            location,
+          }),
+        truncated: data.latestResults?.truncated ?? false,
+      }}
       authoring={studio.authoring}
       error={data.error}
       onAuthoringChange={studio.setAuthoring}
@@ -56,14 +89,41 @@ function StudioSpecificationsArea(props: {
       }}
       selection={{
         currentScenario: studio.selection.currentScenarioContext?.scenario,
+        focusRequest:
+          studio.selection.focus?.kind === 'scenario'
+            ? studio.selection.focus.request
+            : 0,
         headingRef: studio.selection.headingRef,
         missing: studio.selection.missing,
         onSelectScenario: studio.selection.jumpToSpecification,
         onSelect: studio.selection.selectSpecification,
-        onSelectCreated: studio.selection.selectCreatedSpecification,
         selected: studio.selection.selected,
       }}
       workbench={props.workbench}
+    />
+  )
+}
+
+function StudioRunControl({ studio }: { studio: StudioController }) {
+  const { data } = studio
+  if (!data.project) return null
+  const scope = studio.runScope
+  return (
+    <RunSplitButton
+      activeProfileId={studio.activeProfileId}
+      block={runBlock(data.project, scope)}
+      canCancel={studio.run.running && Boolean(studio.run.runId)}
+      failedOnly={failedOnlyRun(data.runsIndex, scope)}
+      onCancel={studio.actions.cancelCurrentRun}
+      onOpenSettings={(section) =>
+        studio.navigation.navigate({ kind: 'settings', section })
+      }
+      onRun={studio.actions.startNewRun}
+      onSelectProfile={studio.setSelectedProfileId}
+      profiles={data.project.profiles}
+      running={studio.run.running}
+      scope={scope}
+      suites={data.project.suites}
     />
   )
 }
@@ -75,7 +135,12 @@ function StudioAreaContent(props: {
   const { studio } = props
   const { data, navigation } = studio
   if (!data.project) return null
-  if (navigation.area === 'Settings') {
+  if (navigation.view === 'NotFound') {
+    return (
+      <StudioNotFound onGoHome={() => navigation.showArea('Specifications')} />
+    )
+  }
+  if (navigation.route.kind === 'settings') {
     return (
       <div className="studio-stage min-h-0 flex-1 overflow-auto">
         <SettingsPanel
@@ -83,6 +148,7 @@ function StudioAreaContent(props: {
           api={studioApi}
           onProject={data.setProject}
           onError={data.setErrorMessage}
+          section={navigation.route.section}
         />
       </div>
     )
@@ -127,6 +193,9 @@ function StudioWorkspace({ studio }: { studio: StudioController }) {
     studio.actions.selectArea('Settings')
   }
 
+  const scope = studio.runScope
+  const failedOnly = failedOnlyRun(data.runsIndex, scope)
+
   return (
     <div className="studio-shell flex h-screen flex-col overflow-hidden">
       <CommandPalette
@@ -137,7 +206,23 @@ function StudioWorkspace({ studio }: { studio: StudioController }) {
         open={studio.commandPalette.open}
         project={data.project}
         running={studio.run.running}
+        failedOnlyAvailable={failedOnly.available}
         onCancelRun={studio.actions.cancelRun}
+        onEditSpecification={() => studio.setAuthoring(true)}
+        onNavigate={studio.actions.selectArea}
+        onNewSpecification={() => studio.newSpecification.setOpen(true)}
+        onReplayOnly={() =>
+          studio.actions.startNewRun({
+            ...runScopeRequest(scope),
+            cacheOnly: true,
+          })
+        }
+        onRunFailedOnly={() => {
+          if (failedOnly.available) {
+            studio.actions.startNewRun(failedOnly.request)
+          }
+        }}
+        onShowShortcuts={() => studio.shortcuts.setOpen(true)}
         onJumpRun={studio.actions.jumpRun}
         onJumpSpecification={studio.selection.jumpToSpecification}
         onOpenChange={studio.commandPalette.setVisibility}
@@ -148,8 +233,7 @@ function StudioWorkspace({ studio }: { studio: StudioController }) {
         onStartSpecification={studio.actions.startSpecification}
       />
       <StudioTopbar
-        area={studio.navigation.area}
-        authoring={studio.authoring}
+        view={studio.navigation.view}
         projectName={data.project.name}
         running={studio.run.running && !batchWorkbenchVisible}
         onAreaChange={studio.actions.selectArea}
@@ -158,6 +242,7 @@ function StudioWorkspace({ studio }: { studio: StudioController }) {
       {studio.authoring ? null : (
         <FirstRunOnboarding
           activeProfileId={studio.activeProfileId}
+          onNewSpecification={() => studio.newSpecification.setOpen(true)}
           currentSpecification={studio.selection.selected}
           onOpenSettings={handleOpenSettings}
           onRun={studio.run.startRun}
@@ -168,6 +253,27 @@ function StudioWorkspace({ studio }: { studio: StudioController }) {
         />
       )}
       <StudioAreaContent studio={studio} workbench={workbench} />
+      <NewSpecificationDialog
+        api={studioApi}
+        existingUris={data.project.specifications.map(
+          (specification) => specification.uri,
+        )}
+        onCreated={(uri) => {
+          void data.reloadProject().then((project) => {
+            studio.selection.selectCreatedSpecification(
+              project.specifications,
+              uri,
+            )
+          })
+        }}
+        onOpenChange={studio.newSpecification.setOpen}
+        open={studio.newSpecification.open}
+        proposalsAvailable={data.project.proposalsAvailable ?? false}
+      />
+      <ShortcutsDialog
+        open={studio.shortcuts.open}
+        onOpenChange={studio.shortcuts.setOpen}
+      />
     </div>
   )
 }

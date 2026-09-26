@@ -30,6 +30,11 @@ async function historyIndex(options: HistoryRoutesOptions): Promise<Response> {
   } satisfies StudioRunsIndex)
 }
 
+async function latestResults(options: HistoryRoutesOptions): Promise<Response> {
+  if (!options.history) return historyUnavailable()
+  return Response.json(await options.history.latestResults())
+}
+
 async function compareHistory(
   options: HistoryRoutesOptions,
   request: Request,
@@ -125,6 +130,7 @@ async function handleHistoryRequest(
     Object.entries({
       'GET /api/history': () => historyIndex(options),
       'GET /api/runs': () => historyIndex(options),
+      'GET /api/history/latest-results': () => latestResults(options),
       'POST /api/history/compare': () => compareHistory(options, request),
       'POST /api/history/import': () => importHistory(options, request),
       'POST /api/history/retention': () => deleteEligible(options),

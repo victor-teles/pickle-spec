@@ -35,6 +35,7 @@ export type CommandPaletteItems = {
 }
 
 type CommandActionAvailabilityOptions = {
+  failedOnlyAvailable: boolean
   hasScenario: boolean
   hasSpecification: boolean
   hasSpecifications: boolean
@@ -110,11 +111,20 @@ export function commandActionAvailability(
   const canStartSpecification =
     !options.running && options.hasSpecification && options.specificationCanRun
 
+  const runAll =
+    !options.running && options.projectCanRun && options.hasSpecifications
+  const runScenario =
+    canStartSpecification && options.hasScenario && options.scenarioCanRun
+  let runCurrentScope = runAll
+  if (options.hasScenario) runCurrentScope = runScenario
+  else if (options.hasSpecification) runCurrentScope = canStartSpecification
+
   return {
-    runAll:
-      !options.running && options.projectCanRun && options.hasSpecifications,
-    runScenario:
-      canStartSpecification && options.hasScenario && options.scenarioCanRun,
+    editSpecification: options.hasSpecification,
+    replayOnly: runCurrentScope,
+    runAll,
+    runFailedOnly: !options.running && options.failedOnlyAvailable,
+    runScenario,
     runSpecification: canStartSpecification,
     refreshSpecification: canStartSpecification,
   }

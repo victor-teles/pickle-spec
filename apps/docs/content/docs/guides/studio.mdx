@@ -22,8 +22,48 @@ a trusted network.
 
 Studio shows the setup checks blocking the first run and starts one Scenario at a time. Complete the [web quick start](/docs/web/quick-start) or [native setup](/docs/native) to configure a target and add a meaningful assertion.
 
+## Create a Specification
+
+Select **New Specification** in the Specifications sidebar, in the command palette, or on the first-run card of an empty project. Enter a name, choose a template, and confirm the path. Studio writes the Feature file to your project. The path must match the `specifications` setting in `pickle.config.jsonc`.
+
+| Template      | Starts with                                                                               |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| Page check    | Open a page and check that expected text is visible.                                      |
+| Sign-in check | Sign in with credentials that environment variables name, then check the signed-in state. |
+| Blank         | One Scenario without steps. Add an outcome before you run it.                             |
+
+When the project configures AI authoring, **Describe it** proposes Gherkin from a prompt. Studio shows the proposal as a diff and writes it as a draft only after you accept it.
+
+## Read and run a Specification
+
+Select a Specification to read its Scenarios and steps. The **Scenarios** table shows the last result for each Scenario and execution target profile. **Needs attention** lists failed results. Select a result to open it in Runs.
+
+The Run control stays in the action bar. Its main button runs the selected Scenario, the selected Specification, or all Specifications. **Target** chooses one execution target profile or all of them. The options menu contains:
+
+- **Run failed only** reruns the failures from the last Test run.
+- **Replay only** replays cached steps without the model. Scenarios without a usable cache fail.
+- **Refresh cache and run** runs with the model and saves a fresh cache.
+- **Run suite** runs a suite from `pickle.config.jsonc`.
+
+When a run is blocked, the Run button is disabled and the reason appears below it, with a link to the Settings section that fixes it.
+
+## Edit a Specification
+
+Select **Edit Specification** to open the Gherkin editor. Studio marks Gherkin syntax errors in the editor while you type. Step completion offers project steps after `Given`, `When`, `Then`, `And`, or `But`. If you leave the editor with unsaved changes, Studio asks whether to save them, discard them, or keep editing.
+
+## Keyboard shortcuts
+
+Press `?` to show this list in Studio.
+
+| Shortcut | Action                                             |
+| -------- | -------------------------------------------------- |
+| `⌘ K`    | Open Studio commands (Ctrl+K on Windows and Linux) |
+| `⌘ S`    | Save the Specification in the editor (Ctrl+S)      |
+| `?`      | Show keyboard shortcuts                            |
+| `Esc`    | Close a dialog, menu, or the command palette       |
+
 ## Inspect results and Replay
 
 Use a Scenario's **Plan** view to inspect cached operations and edit supported web action locators. Read [Execution plans](/docs/guides/execution-plans) before saving a change.
 
-Studio reads your local project and run history. It shows execution mode and cache outcomes with results, offers Cache refresh beside Run, and keeps cache inspection and clearing under Settings. Read [Adaptive execution and Replay](/docs/guides/replay) for cache behavior and [Test runs and exports](/docs/guides/results) for storage and retention.
+Studio reads your local project and run history. It shows execution mode and cache outcomes with results, offers Cache refresh and Replay only in the Run menu, and keeps cache inspection and clearing under Settings. Read [Adaptive execution and Replay](/docs/guides/replay) for cache behavior and [Test runs and exports](/docs/guides/results) for storage and retention.

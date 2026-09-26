@@ -1,5 +1,6 @@
 import type {
   HtmlArtifactMode,
+  TestResultState,
   TestRunComparison,
   TestRunExportFormat,
   TestRunManifest,
@@ -75,8 +76,27 @@ export function studioRunReportDescriptor(
   return studioRunReportDescriptors.find(({ format }) => format === value)
 }
 
+export type StudioLatestResult = {
+  specificationUri: string
+  scenarioId: string
+  examplesRowId?: string
+  profileId: string
+  scenarioName: string
+  state: TestResultState
+  runId: string
+  finishedAt?: string
+  attempt: number
+}
+
+export type StudioLatestResults = {
+  results: readonly StudioLatestResult[]
+  scannedRuns: number
+  truncated: boolean
+}
+
 export interface StudioHistoryGateway {
   list(): Promise<StudioHistory>
+  latestResults(): Promise<StudioLatestResults>
   compare(
     baselineRunId: string,
     candidateRunId: string,

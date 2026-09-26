@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { studioApi } from '../../lib/studio-api'
 import type {
   StudioRunRequest,
   StudioSpecification,
 } from '../../server/contracts'
+import { runScope } from '../runs/run-control-model'
 import { useLiveRun } from '../runs/use-live-run'
 import { useSpecificationSelection } from '../specifications/use-specification-selection'
 import type { CurrentScenario } from './command-palette'
+import { useShortcutListKey } from './shortcuts-dialog'
 import { useCommandPalette } from './use-command-palette'
 import { useStudioData } from './use-studio-data'
 import { type StudioArea, useStudioNavigation } from './use-studio-navigation'
@@ -52,8 +54,11 @@ export function useStudioController() {
   const data = useStudioData()
   const navigation = useStudioNavigation()
   const commandPalette = useCommandPalette()
-  const [authoring, setAuthoring] = useState(false)
   const [selectedProfileId, setSelectedProfileId] = useState<string>()
+  const [newSpecificationOpen, setNewSpecificationOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), [])
+  useShortcutListKey(openShortcuts)
   const activeProfileId =
     selectedProfileId && data.project?.profiles.includes(selectedProfileId)
       ? selectedProfileId
@@ -64,6 +69,22 @@ export function useStudioController() {
     route: navigation.route,
     specifications: data.project?.specifications ?? noSpecifications,
   })
+  const scope = runScope(
+    selection.selected,
+    selection.currentScenarioContext?.scenario,
+  )
+  const authoring = navigation.route.kind === 'specification-edit'
+  const selectedSpecificationId = selection.selected?.id
+  const setAuthoring = useCallback(
+    (editing: boolean) => {
+      if (!selectedSpecificationId) return
+      navigation.navigate({
+        kind: editing ? 'specification-edit' : 'specification',
+        specificationId: selectedSpecificationId,
+      })
+    },
+    [navigation.navigate, selectedSpecificationId],
+  )
   const run = useLiveRun({
     activeProfileId,
     api: studioApi,
@@ -87,9 +108,15 @@ export function useStudioController() {
     commandPalette,
     data,
     navigation,
+    newSpecification: {
+      open: newSpecificationOpen,
+      setOpen: setNewSpecificationOpen,
+    },
     run,
+    runScope: scope,
     selection,
     setAuthoring,
+    shortcuts: { open: shortcutsOpen, setOpen: setShortcutsOpen },
     setSelectedProfileId,
   }
 }

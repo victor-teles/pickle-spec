@@ -42,12 +42,9 @@ interface ResolveProjectRunConfigurationInput {
 function configuredWebOptions(
   config: PickleConfig,
   args: ProjectRunOptions,
-  profileId?: string,
+  profileId: string,
 ): WebAdapterOptions | undefined {
-  const profileWeb = profileId
-    ? config.executionTargetProfiles?.[profileId]?.web
-    : undefined
-  const web = profileWeb ?? config.web
+  const web = config.executionTargetProfiles?.[profileId]?.web
   if (!web) return undefined
   const profile = args.fast ? 'fast' : web.profile
   const headless = args.headed ? false : web.browser?.headless
@@ -66,21 +63,6 @@ function configuredWebOptions(
       }).screenshots,
     },
   }
-}
-
-function configuredAdapter(
-  context: ProjectRunTargetContext,
-  web: WebAdapterOptions | undefined,
-): ExecutionTargetAdapter {
-  if (context.extensions.adapter) return context.extensions.adapter
-  if (!web) {
-    throw new Error(
-      'Configure web.baseUrl or export an adapter from pickle.extensions.ts',
-    )
-  }
-  return createWebAdapter(web, context.extensions.webAutomationFactory, {
-    onLiveViewport: context.onLiveViewport,
-  })
 }
 
 function configuredAdapterForProfile(
@@ -102,7 +84,7 @@ function configuredAdapterForProfile(
   const web = configuredWebOptions(config, args, profile.id)
   if (!web) {
     throw new Error(
-      'Configure web.baseUrl or export an adapter from pickle.extensions.ts',
+      `Configure executionTargetProfiles.${profile.id}.web.baseUrl or export an adapter from pickle.extensions.ts`,
     )
   }
   return createWebAdapter(web, extensions.webAutomationFactory, {
@@ -114,7 +96,7 @@ function configuredRunExtensions(
   context: ProjectRunTargetContext,
   profiles: readonly ExecutionTargetProfile[],
 ): RunExtensions {
-  const { args, config, extensions } = context
+  const { extensions } = context
   const adapters = {
     ...extensions.adapters,
   }
@@ -125,12 +107,7 @@ function configuredRunExtensions(
     if (adapter) adapters[profile.id] = adapter
   }
 
-  return {
-    adapter: profiles.some((profile) => profile.adapter)
-      ? extensions.adapter
-      : configuredAdapter(context, configuredWebOptions(config, args)),
-    adapters,
-  }
+  return { adapter: extensions.adapter, adapters }
 }
 
 export async function resolveProjectRunConfiguration(

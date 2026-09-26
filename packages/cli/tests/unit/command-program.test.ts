@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type {
   CliActions,
+  InitCommandInput,
   RunCommandInput,
   StudioCommandInput,
 } from '../../src/command-inputs'
@@ -179,8 +180,43 @@ describe('Commander CLI boundary', () => {
       '--concurrency requires an integer greater than or equal to 1',
     )
     await expect(cli.parse(['unknown'])).rejects.toThrow(
-      "unknown command 'unknown'",
+      "unknown command 'unknown'. Run pickle --help for commands.",
     )
+    await expect(cli.parse(['init', '--url', 'localhost'])).rejects.toThrow(
+      '--url requires a full URL, such as http://localhost:3000. Run pickle init --help for usage.',
+    )
+  })
+
+  test('maps init options with web defaults', async () => {
+    let received: InitCommandInput | undefined
+    const { cli } = program(
+      cliActions({
+        async init(input) {
+          received = input
+          return 0
+        },
+      }),
+    )
+
+    await cli.parse(['init'])
+    expect(received).toEqual({ yes: false, adapter: 'web' })
+
+    await cli.parse([
+      'init',
+      '--yes',
+      '--url',
+      'http://localhost:5173',
+      '--model',
+      'google/gemini-3.6-flash',
+      '--adapter',
+      'custom',
+    ])
+    expect(received).toEqual({
+      yes: true,
+      url: 'http://localhost:5173',
+      model: 'google/gemini-3.6-flash',
+      adapter: 'custom',
+    })
   })
 
   test('returns the selected action exit code', async () => {

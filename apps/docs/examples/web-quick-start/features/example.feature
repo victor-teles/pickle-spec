@@ -1,6 +1,6 @@
 @pickle:state:active
-Feature: Example Domain
+Feature: Home page
 
-  Scenario: Visitor opens the example page
+  Scenario: Visitor opens the home page
     Given I am on the home page
     Then "Example Domain" should be visible

@@ -104,6 +104,7 @@ export const studioProjectSchema: z.ZodType<StudioProject> = z.object({
     }),
   ),
   model: z.object({ provider: z.string(), name: z.string() }).optional(),
+  proposalsAvailable: z.boolean().optional(),
   links: z.record(z.string(), z.string()).optional(),
   suiteDetails: z
     .array(suiteConfigurationSchema.extend({ name: z.string() }))

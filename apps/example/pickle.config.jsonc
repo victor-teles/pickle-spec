@@ -11,12 +11,17 @@
       "states": ["active"],
     },
   },
-  "web": {
-    "baseUrl": "https://www.saucedemo.com",
-    "browser": {
-      "environment": "local",
-      "modelName": "google/gemini-3.6-flash",
-      "headless": true,
+  "executionTargetProfiles": {
+    "web": {
+      "adapter": "web",
+      "web": {
+        "baseUrl": "https://www.saucedemo.com",
+        "browser": {
+          "environment": "local",
+          "modelName": "google/gemini-3.6-flash",
+          "headless": true,
+        },
+      },
     },
   },
   "execution": {

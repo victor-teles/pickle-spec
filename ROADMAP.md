@@ -4,6 +4,9 @@ Reviewed on 2026-09-13 against `bc5a824317665739cf2d2a4c0ec2aeeec2c7ee8c`.
 Required-gate validation was updated on 2026-09-13 against
 `966dc8f52fb9c709d975780102af913898fb49ec` plus the test-only patch identified
 in the QA record.
+Re-sequenced on 2026-09-24 against `90212e4`: ease of use and platform
+interaction now come before the external pilot. The implementation plan is
+`.factory/plans/001-ux-first-roadmap.md`.
 This roadmap prioritizes stability, everyday QA usability, and a credible launch.
 The [review and QA record](docs/roadmap-qa-ux-review.md) contains findings,
 source references, checks attempted, and executable acceptance scenarios.
@@ -55,6 +58,11 @@ The former week-based phases are replaced by evidence-based milestones. Existing
 features must pass the gates below; they do not need to be rebuilt. Advanced
 features remain in the backlog and do not block a focused technical preview.
 
+The reliability work is done, but the product is still hard to use before its
+strengths show. The UX milestones remove the setup, authoring, and diagnosis
+friction found in the 2026-09-24 code audit before external testers see it.
+The pilot then measures the product we intend to ship.
+
 ## Current release blockers
 
 The required quality, integration, browser, package, and controlled Replay gates
@@ -92,104 +100,111 @@ false passes, lost user edits, leaked secrets, broken installation, or unusable
 primary web execution. Environmental skips are not passes. Exact registry-install
 verification remains a separate post-publication step owned by the release owner.
 
-## Milestone 1: Complete the everyday QA workflow
+## Accessibility baseline (must not regress)
 
-**Priority P1; preview gate for the primary web journey.** Build on current UX.
+Controlled Chrome acceptance for U3–U7 remains the floor for every Studio change:
+[Replay divergence explanation](docs/roadmap-qa-ux-review.md#replay-divergence-explanation-verification),
+[interaction maintenance](docs/roadmap-qa-ux-review.md#interaction-maintenance-workflow-verification),
+[focused rerun](docs/roadmap-qa-ux-review.md#focused-rerun-workflow-verification),
+[portable diagnosis](docs/roadmap-qa-ux-review.md#portable-diagnosis-workflow-verification), and
+[accessible investigation](docs/roadmap-qa-ux-review.md#accessible-investigation-workflow-verification).
+Keyboard-only paths, visible focus, 200% scaling, 320px reflow, reduced motion,
+and WCAG 2.2 AA checks must keep passing.
 
-- [ ] **U1 — First successful assertion.** Verify a clean README path, ready/blocked
-      onboarding states, credential-free demonstration, and real application setup.
-      Separate demo completion from a real run; errors identify the failing prerequisite
-      and offer a useful recovery action. Measure setup and ready-to-green separately.
+## UX1: First green in five minutes
 
-  - [x] Controlled Studio onboarding exposes ready and credential-blocked states,
-        starts the exact first Scenario, persists its pass, and opens credential
-        settings from the blocker. README copy distinguishes scaffolding from a
-        real application test. See the [QA record](docs/roadmap-qa-ux-review.md#first-successful-assertion-workflow-verification).
-  - [ ] Run the documented quick start against a real target with valid and invalid
-        credentials; record setup and ready-to-green timings. Decide whether a
-        credential-free demonstration is still required from observed onboarding.
+**Priority P0.** A new user runs `pickle init`, answers at most three prompts,
+adds a key, and `pickle run` goes green against their application.
 
-- [ ] **U2 — Understand a failure.** From a failed run, reach the failed step,
-      expected outcome, target state, diagnostics, retry history, and source location.
-      Preserve selection while other results arrive; deep links survive refresh.
+- [x] **Runnable `init`.** Prompts for the URL (detected from `package.json`),
+      model provider, and dev server. Writes one web execution target profile, a
+      Feature asserting the page's heading, `.env.example`, and a `.gitignore`
+      entry. It never overwrites files; `--adapter custom` keeps the extension path.
+- [x] **One web configuration shape.** A top-level `web` block loads as the `web`
+      profile; `pickle migrate` rewrites it. The init placeholder adapter can no
+      longer take over a configured web profile.
+- [x] **Stored keys everywhere.** Keys stored in Studio apply to `pickle run`,
+      `pickle doctor`, and every web profile. Readiness requires the configured
+      provider's key.
+- [x] **Feature state defaults to active.** A missing `@pickle:state:*` tag no
+      longer blocks `check` or `run`.
+- [x] **Doctor as the setup coach.** Invalid project files, local Chrome, application
+      reachability, and model keys are reported together, each with a fix.
+- [x] **Actionable errors.** Unknown profiles and suites list valid choices; empty
+      selections, credential, CDP, Browserbase, and usage errors name the next step.
+- [x] **Run next steps.** The summary prints the Test run ID, `pickle studio`, and
+      the failed-only rerun command.
+- [x] **Docs and example.** The quick start is install → `init` → key → `doctor` →
+      `run` → `studio`; the example project uses the profile shape.
+- [ ] **Timed real-target session.** Record `init` → first green against a real
+      application with valid and invalid keys (continues old U1).
 
-  - [x] Controlled Studio failure inspection preserves in-progress pinning, opens a
-        completed failed result on its durable run selection, and restores the failed
-        step, screenshot, and diagnostics after refresh.
-  - [ ] Verify expected outcome, target state, source location, and retry history
-        together on a deliberate real-application failure.
+## UX2: Studio as the QA home
 
-- [x] **U3 — Explain Replay divergence.** Show the divergence step, reused prefix,
-      reason, and whether Adaptive fallback occurred. Use existing runner events;
-      do not imply a cache-only run silently switched to inference. Studio pairs
-      scoped events by full cache identity, explains same-attempt continuation or
-      next-attempt restart, and renders nothing for an unpaired cache-only divergence.
-      See the [QA record](docs/roadmap-qa-ux-review.md#replay-divergence-explanation-verification).
-- [x] **U4 — Maintain an interaction.** Verify canvas and list locator editing,
-      validation errors, protected operations, unsaved-change behavior, save failure,
-      concurrent writers, and reload persistence. Explain what Save affects and let
-      QA rerun the Scenario to verify the outcome. Report cache-clear behavior honestly.
+**Priority P1.** Create, read, run, and track Specifications without leaving Studio.
 
-  - [x] Controlled Studio acceptance covers canvas and list locator editing,
-        validation and protected operations, retained drafts after save failures,
-        stale-writer rejection, reload persistence, and cache clearing. Plan details
-        explain that Save changes only the selected locator in the current Replay
-        cache entry, does not rerun or rewrite history, and is removed by cache clear.
-        See the [QA record](docs/roadmap-qa-ux-review.md#interaction-maintenance-workflow-verification).
-  - [x] Rerun the edited locator cache-only against an isolated browser application;
-        the real DOM Scenario passes with a Replay cache hit and zero inference.
+- [x] Routes for every area, including `/settings`; unknown URLs show a not-found state.
+- [x] A read-only Specification view with per-Scenario last results and Needs attention.
+- [x] An always-visible Run control: target, failed-only, Refresh cache, Replay only
+      (cache-only), and suites. Blocked runs explain why instead of hiding the action.
+- [x] A New Specification dialog with templates from the rail, palette, and empty project.
+- [x] Editor basics: inline Gherkin markers, ⌘S, step completion after the keyword,
+      and navigation that stays visible with an unsaved-changes guard.
+- [x] Command palette parity and a published shortcut list; a usable rail below 1024px.
+- [ ] **Follow-up.** Check whether Replay only needs a model key; today it still
+      passes through the model-credential readiness check.
 
-- [x] **U5 — Repeat a focused test.** A selected result now has one exact rerun
-      action that intersects its durable Scenario identity with its execution target.
-      Controlled Chrome acceptance verifies a one-result rerun, preserved target and
-      application revision, a distinct run linked to its source, and re-openable
-      original failure evidence. See the
-      [QA record](docs/roadmap-qa-ux-review.md#focused-rerun-workflow-verification).
-- [x] **U6 — Share a diagnosis.** Controlled Chrome acceptance exports HTML and a
-      run archive for a deliberate failure, removes the source project, and imports
-      the archive into an unrelated workspace. The failed step, diagnostic, and
-      embedded screenshot remain inspectable; an unsupported recording is labeled
-      with recovery guidance and does not block diagnosis. See the
-      [QA record](docs/roadmap-qa-ux-review.md#portable-diagnosis-workflow-verification).
-- [x] **U7 — Accessible investigation.** Controlled Chrome acceptance covers
-      keyboard-only navigation and result selection, visible/restored focus, labeled
-      controls, explicit result-state text, 200% page scaling, 390px and 320px reflow,
-      reduced motion, 250-Specification and 250-attempt fixtures, and the usable list
-      alternative to canvas editing. WCAG 2.2 AA Axe checks supplement the interaction
-      paths. See the
-      [QA record](docs/roadmap-qa-ux-review.md#accessible-investigation-workflow-verification).
+## UX3: Failure to fix on one screen
 
-Exit: the core acceptance session in the QA record passes. Proposed pilot target:
-at least four of five new testers finish setup → assertion → deliberate failure →
-diagnosis → focused rerun → evidence handoff without maintainer intervention.
-Record assistance and individual timings; this is a learning gate, not market proof.
+**Priority P1.** From any failed result, see why, where, and what to do next
+without switching tabs. This continues old U2 and extends U3–U5.
 
-## Milestone 2: Features that improve adoption
+- [ ] A "Why it failed" block: failed step, message, expected outcome, screenshot,
+      source location, and retry count. Diagnostics appear in the workbench timeline.
+- [ ] A run results table (failures first) instead of the attempt dropdown; Rerun
+      opens the new run.
+- [ ] Plain-language explanations for Adaptive fallback, Cache outcome, divergence,
+      and infrastructure errors; technical fields move behind "Technical details".
+- [ ] The Plan tab opens in List view. Divergence reasons appear only where run
+      events carry them.
+- [ ] A Runs table led by state, Specification, time, duration, and target.
 
-Prioritize observed pilot blockers over expanding the surface. Reuse existing
-contracts where possible; design review precedes new public APIs or durable formats.
+## UX4: Configure without editing files
 
-| Order | Feature                                      | Acceptance before marking complete                                                                                                                                                                            |
-| ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1    | Authenticated setup and repeatable test data | A documented login/setup path runs twice with isolated data, handles expired auth, and leaves secrets out of evidence. Inventory existing support before introducing a flow abstraction.                      |
-| F2    | Better assertions and Specification health   | QA sees ambiguous actions or missing outcomes and can add a meaningful assertion; an intentionally broken application still fails.                                                                            |
-| F3    | CI handoff                                   | One runnable CI recipe has correct exit codes, JUnit output, cache-only behavior, and a portable failure that opens locally.                                                                                  |
-| F4    | Plan maintenance beyond the cache            | Decide from observed needs whether durable authored revisions are required. If built, verify review, full-Scenario validation, activation, rollback, eviction survival, and historical provenance end to end. |
-| F5    | Visual comparison                            | Compare compatible screenshots/regions, explain unavailable or incompatible baselines, and review intentional baseline changes. Extend existing comparison surfaces.                                          |
-| F6    | Simple suite health                          | Show pass/flake rate, duration, cache usage, inference count, and measured cost where available. Define denominators and missing-data behavior.                                                               |
-| F7    | Reusable flows and project knowledge         | Reuse authentication/data/journeys with parameters and repository-owned terms; show dependency impact and preserve behavior when shared flows change.                                                         |
+**Priority P1.** Approved contract change: Studio writes the web profile's
+`baseUrl`, `browser.modelName`, and `server` back to `pickle.config.jsonc`.
 
-F1–F3 should advance when they remove primary-workflow blockers. F4–F7 follow
-pilot evidence. A feature's usefulness does not automatically make it a launch gate.
+- [ ] Comment-preserving configuration writes for those fields.
+- [ ] Credentials by provider, with a Test key action that uses the doctor check.
+- [ ] Settings ordered Target and app, Credentials, Suites, Repository, then
+      Execution cache; selects and helper text replace free-text fields.
+- [ ] Blocked onboarding links to the exact field; the dismissed card can be reopened.
 
-## Milestone 3: Technical preview and launch
+## UX5: Platform interaction
 
-Use the [launch and growth plan](docs/launch-and-growth.md) for assets, ownership,
-and rollout. Keep the date unset until the primary journey passes.
+**Priority P2.** Fit into the loops developers already use.
 
+- [ ] `pickle run --watch` reruns affected Scenarios on save; Studio shows those runs live.
+- [ ] CI handoff (old F3): `pickle init --ci github` writes a workflow with
+      `--cache-only`, JUnit output, and correct exit codes; failures open locally
+      (builds on [portable diagnosis](docs/roadmap-qa-ux-review.md#portable-diagnosis-workflow-verification)).
+- [ ] Built-in Specification proposals using the configured model; review before write.
+- [ ] Approved: a read-and-run local MCP server (`pickle mcp`) for readiness, runs,
+      events, results, and artifacts. There are no authoring writes in this slice.
+
+## Pilot and technical preview
+
+**Gated on UX1–UX3.** Use the [launch and growth plan](docs/launch-and-growth.md)
+for assets, ownership, and rollout. Keep the date unset until the primary journey passes.
+
+- [ ] **Real-target evidence.** Deliberate real-application failure showing expected
+      outcome, target state, source location, and retry history together (old U2).
+- [ ] **F1 — Authenticated setup and repeatable test data.** A documented login/setup
+      path runs twice with isolated data, handles expired auth, and keeps secrets out of evidence.
+- [ ] **F2 — Better assertions and Specification health.** QA sees ambiguous actions
+      or missing outcomes and can add a meaningful assertion; a broken application still fails.
 - [ ] **L1 — Claim audit.** Quick start, website, package README, demo, roadmap,
-      and support matrix describe the same candidate and limitations. Repair broken
-      documentation links; remove claims unsupported by acceptance evidence.
+      and support matrix describe the same candidate and limitations.
 - [ ] **L2 — Demonstration package.** One synthetic example shows a meaningful pass,
       deliberate failure, diagnosis, and applicable Replay, with a portable report.
 - [ ] **L3 — Support matrix.** Record OS, runtime, browser/device/provider, test app,
@@ -197,27 +212,37 @@ and rollout. Keep the date unset until the primary journey passes.
       does not certify attached CDP, Browserbase, Android, or iOS.
 - [ ] **L4 — Pilot.** Observe five external projects. Log version, task, assistance,
       blocker, time, diagnosis accuracy, and return on another day within seven days.
+      Target: four of five finish setup → assertion → deliberate failure → diagnosis
+      → focused rerun → evidence handoff without maintainer intervention.
 - [ ] **L5 — Release operation.** Assign release and support owners; review known
       issues and recovery instructions. After authorized publication, verify the exact
       registry version/dist-tag in a clean project before broad promotion.
 
-Technical preview requires Milestones 0 and 1 for its advertised scope and explicit
-limitations for everything else. Broader launch requires repeated external use,
-resolved repeated blockers, and support capacity. Publication and outreach are
+Technical preview requires Milestone 0 and UX1–UX3 for its advertised scope and
+explicit limitations for everything else. Broader launch requires repeated external
+use, resolved repeated blockers, and support capacity. Publication and outreach are
 owner actions, not side effects of editing this roadmap.
 
 ## Later capabilities
 
-Retain these from the earlier roadmap without committing dates:
+Retain these without committing dates. Pilot evidence decides their order.
 
+- F4 plan maintenance beyond the cache: decide from observed needs whether durable
+  authored revisions are required; if built, verify review, full-Scenario validation,
+  activation, rollback, eviction survival, and historical provenance end to end.
+- F5 visual comparison: compare compatible screenshots or regions, explain
+  unavailable or incompatible baselines, and review intentional baseline changes.
+- F6 simple suite health: pass/flake rate, duration, cache usage, inference count,
+  and measured cost where available, with defined denominators and missing data.
+- F7 reusable flows and project knowledge: reuse authentication, data, and journeys
+  with parameters and repository-owned terms; show dependency impact.
 - Execution controls: individual Scenario cancellation, manual evidence capture,
   safe pause-after-step, concurrent target filmstrip, and picture-in-picture.
   Follow-mode pause must remain distinct from suspending execution.
-- Agent integration: read-and-run local MCP for readiness, run control, events,
-  results, and artifacts; add authoring and maintenance operations over shared contracts.
+- Agent authoring: MCP authoring and maintenance operations over shared contracts.
 - Planned authoring: coverage exploration, approved plan-to-draft generation,
-  built-in authoring, selected-step preview, semantic review, grounded autocomplete,
-  and observed journey/variant coverage. Preserve source and exploration provenance.
+  selected-step preview, semantic review, grounded autocomplete, and observed
+  journey/variant coverage. Preserve source and exploration provenance.
 - Guarded maintenance: evidence-based failure classification with override,
   bounded repair proposals, full validation, suite circuit breaker, quarantine
   with owner/expiry, and explicit delivery policy. Never heal application regressions.
@@ -235,7 +260,7 @@ Use `passed`, `failed`, `blocked`, or `not run`; keep implementation status sepa
 
 Track first-green timing, correct failure diagnosis without rerun, failed-step
 evidence completeness, successful maintenance and rerun, Replay eligibility/hits,
-inference count, and seven-day repeat use. Initial aspirations remain two minutes
-from ready prerequisites to first green and 80% diagnosis without rerun; neither
-has been measured here. Measure plan-to-passing time only when built-in authoring
+inference count, and seven-day repeat use. Initial aspirations are five minutes
+from `pickle init` to first green with a key present and 80% diagnosis without
+rerun; neither has been measured here. Measure plan-to-passing time only when built-in authoring
 exists, and repair/selection safety only when those features are available.

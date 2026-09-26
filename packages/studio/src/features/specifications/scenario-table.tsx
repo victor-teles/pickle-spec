@@ -15,19 +15,14 @@ import {
   isSelectedCell,
   type MatrixCell,
 } from '../runs/result/run-view'
-import { RunControlButton } from '../runs/run-control-button'
-import { isBusyOrigin, type RunOrigin } from '../runs/run-origin'
 
 type ScenarioTableProps = {
   cells: readonly MatrixCell[]
   focusRequest: number
   focusedScenarioId?: string
   focusTargetId?: string
-  onRun: (scenario: StudioScenario) => void
   onSelect: (cell: MatrixCell) => void
-  origin?: RunOrigin
   profiles: readonly string[]
-  running: boolean
   scenarios: readonly StudioScenario[]
   selected?: MatrixCell
 }
@@ -76,9 +71,6 @@ export function ScenarioTable(props: ScenarioTableProps) {
                 {profile}
               </TableHead>
             ))}
-            <TableHead className="w-[16%] px-1.5 text-right sm:w-20 sm:px-3">
-              <span className="sr-only">Run</span>
-            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -91,11 +83,8 @@ export function ScenarioTable(props: ScenarioTableProps) {
                 cells={cellsByScenarioAndProfile}
                 focused={scenario.id === props.focusedScenarioId}
                 onRegister={registerRow}
-                onRun={props.onRun}
                 onSelect={props.onSelect}
-                origin={props.origin}
                 profiles={props.profiles}
-                running={props.running}
                 scenario={scenario}
                 selected={props.selected}
               />
@@ -111,7 +100,7 @@ function EmptyScenarioRow({ profileCount }: { profileCount: number }) {
   return (
     <TableRow>
       <TableCell
-        colSpan={2 + profileCount}
+        colSpan={1 + profileCount}
         className="py-5 text-muted-foreground"
       >
         This Specification has no Scenarios.
@@ -124,11 +113,8 @@ type ScenarioRowProps = {
   cells: ReadonlyMap<string, MatrixCell>
   focused: boolean
   onRegister: (id: string, row: HTMLTableRowElement | null) => void
-  onRun: (scenario: StudioScenario) => void
   onSelect: (cell: MatrixCell) => void
-  origin?: RunOrigin
   profiles: readonly string[]
-  running: boolean
   scenario: StudioScenario
   selected?: MatrixCell
 }
@@ -136,10 +122,6 @@ type ScenarioRowProps = {
 function ScenarioRow(props: ScenarioRowProps) {
   function handleRef(row: HTMLTableRowElement | null) {
     props.onRegister(props.scenario.id, row)
-  }
-
-  function handleRun() {
-    props.onRun(props.scenario)
   }
 
   return (
@@ -166,23 +148,6 @@ function ScenarioRow(props: ScenarioRowProps) {
           selected={props.selected}
         />
       ))}
-      <TableCell className="w-[16%] px-1 text-right sm:w-20 sm:px-3">
-        {props.scenario.canRun !== false ? (
-          <RunControlButton
-            size="sm"
-            variant="outline"
-            blocked={props.running}
-            busy={isBusyOrigin(props.origin, {
-              kind: 'scenario',
-              scenarioId: props.scenario.id,
-            })}
-            aria-label={`Run Scenario ${props.scenario.name}`}
-            onClick={handleRun}
-          >
-            Run
-          </RunControlButton>
-        ) : null}
-      </TableCell>
     </TableRow>
   )
 }
@@ -200,7 +165,9 @@ function ScenarioResultCell(props: ScenarioResultCellProps) {
   if (!cell) {
     return (
       <TableCell className="w-auto px-1.5 sm:w-32 sm:px-3">
-        <span className="block truncate text-muted-foreground">pending</span>
+        <span className="block truncate text-muted-foreground">
+          No result yet
+        </span>
       </TableCell>
     )
   }

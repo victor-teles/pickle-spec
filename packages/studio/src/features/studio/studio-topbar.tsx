@@ -2,11 +2,14 @@ import { SearchIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
-import { type StudioArea, studioAreas } from './use-studio-navigation'
+import {
+  type StudioArea,
+  type StudioView,
+  studioAreas,
+} from './use-studio-navigation'
 
 type StudioTopbarProps = {
-  area: StudioArea
-  authoring: boolean
+  view: StudioView
   projectName: string
   running: boolean
   onAreaChange: (area: StudioArea) => void
@@ -35,37 +38,33 @@ export function StudioTopbar(props: StudioTopbarProps) {
           {props.projectName}
         </span>
       </div>
-      {props.authoring ? null : (
-        <nav
-          aria-label="Studio"
-          className="order-3 flex w-full items-center gap-0.5 sm:order-none sm:ml-auto sm:w-auto"
-        >
-          {studioAreas.map((area) => (
-            <StudioAreaButton
-              key={area}
-              area={area}
-              currentArea={props.area}
-              onSelect={props.onAreaChange}
-            />
-          ))}
-        </nav>
-      )}
-      {props.authoring ? null : (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="sm:w-44 sm:justify-start lg:w-52"
-          aria-label="Open Studio commands"
-          onClick={props.onOpenCommands}
-        >
-          <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" />
-          <span className="hidden sm:inline">Commands</span>
-          <kbd className="ml-auto font-mono text-[0.6875rem] text-muted-foreground">
-            ⌘K
-          </kbd>
-        </Button>
-      )}
+      <nav
+        aria-label="Studio"
+        className="order-3 flex w-full items-center gap-0.5 sm:order-none sm:ml-auto sm:w-auto"
+      >
+        {studioAreas.map((area) => (
+          <StudioAreaButton
+            key={area}
+            area={area}
+            currentView={props.view}
+            onSelect={props.onAreaChange}
+          />
+        ))}
+      </nav>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="sm:w-44 sm:justify-start lg:w-52"
+        aria-label="Open Studio commands"
+        onClick={props.onOpenCommands}
+      >
+        <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" />
+        <span className="hidden sm:inline">Commands</span>
+        <kbd className="ml-auto font-mono text-[0.6875rem] text-muted-foreground">
+          ⌘K
+        </kbd>
+      </Button>
       {props.running ? (
         <Badge role="status" variant="running">
           running
@@ -77,12 +76,12 @@ export function StudioTopbar(props: StudioTopbarProps) {
 
 type StudioAreaButtonProps = {
   area: StudioArea
-  currentArea: StudioArea
+  currentView: StudioView
   onSelect: (area: StudioArea) => void
 }
 
 function StudioAreaButton(props: StudioAreaButtonProps) {
-  const current = props.area === props.currentArea
+  const current = props.area === props.currentView
 
   function handleClick() {
     props.onSelect(props.area)

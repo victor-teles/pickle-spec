@@ -84,15 +84,20 @@ class StudioRequestRouter {
   private async studioPage(context: RequestContext): Promise<Response | null> {
     if (context.request.method !== 'GET') return null
     const routeKind = parseStudioRoute(context.url.href).kind
-    if (context.url.pathname !== '/index.html' && routeKind === 'not-found') {
-      return null
-    }
+    const unknownPage =
+      context.url.pathname !== '/index.html' && routeKind === 'not-found'
+    if (unknownPage && !isPageNavigation(context)) return null
     const response = await this.options.runtime.startResponse(context.request)
     response.headers.append(
       'set-cookie',
       `${sessionCookie}=${encodeURIComponent(this.options.token)}; Path=/; HttpOnly; SameSite=Strict`,
     )
-    return response
+    if (!unknownPage) return response
+    // Unknown Studio URLs render the client not-found view with a 404 status.
+    return new Response(response.body, {
+      status: 404,
+      headers: response.headers,
+    })
   }
 
   private authenticated(context: RequestContext) {
@@ -126,4 +131,13 @@ export function createStudioRequestHandler(
 ): StudioRequestHandler {
   const router = new StudioRequestRouter(options)
   return (request) => router.handle(request)
+}
+
+function isPageNavigation(context: RequestContext): boolean {
+  const { pathname } = context.url
+  if (pathname.startsWith('/api/') || pathname.startsWith('/_serverFn/')) {
+    return false
+  }
+  if (/\.[a-z0-9]+$/i.test(pathname)) return false
+  return context.request.headers.get('accept')?.includes('text/html') ?? false
 }

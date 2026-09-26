@@ -85,7 +85,6 @@ export interface PickleConfig {
   /** Legacy schema-version 1 input. New configuration uses executionTargetProfiles. */
   executionTargetProfile?: ExecutionTargetProfile
   applicationRevision?: string
-  web?: WebAdapterOptions
   selection?: SelectionOptions
   execution?: ExecutionSettings
   concurrency?: number
@@ -122,17 +121,21 @@ function selectedExecutionTargetProfiles(
     return ids.map((id) => {
       const profile = profiles[id]
       if (!profile) {
-        throw new Error(`Unknown execution target profile "${id}"`)
+        throw new Error(
+          `Unknown execution target profile "${id}". Available profiles: ${Object.keys(profiles).join(', ')}.`,
+        )
       }
       return toExecutionTargetProfile(id, profile)
     })
   }
   if (profileIds?.length) {
-    throw new Error(`Unknown execution target profile "${profileIds[0]}"`)
+    throw new Error(
+      `Unknown execution target profile "${profileIds[0]}". Define executionTargetProfiles in the configuration first.`,
+    )
   }
   return [
     toExecutionTargetProfile(
-      config.executionTargetProfile?.id ?? (config.web ? 'web' : 'custom'),
+      config.executionTargetProfile?.id ?? 'custom',
       config.executionTargetProfile ?? {},
     ),
   ]
@@ -143,18 +146,27 @@ export function hasBuiltInExecutionTarget(
   profileId?: string,
 ): boolean {
   if (!profileId) {
-    return (
-      Boolean(config.web) ||
-      Object.keys(config.executionTargetProfiles ?? {}).some((id) =>
-        hasBuiltInExecutionTarget(config, id),
-      )
+    return Object.keys(config.executionTargetProfiles ?? {}).some((id) =>
+      hasBuiltInExecutionTarget(config, id),
     )
   }
   const profile = config.executionTargetProfiles?.[profileId]
   if (!profile) return false
   if (profile.adapter === 'mobile') return Boolean(profile.mobile)
-  if (profile.adapter === 'web') return Boolean(profile.web ?? config.web)
+  if (profile.adapter === 'web') return Boolean(profile.web)
   return false
+}
+
+/** Web options for every configured web execution target profile. */
+export function webProfileOptions(
+  config: PickleConfig,
+): { id: string; web: WebAdapterOptions }[] {
+  return Object.entries(config.executionTargetProfiles ?? {}).flatMap(
+    ([id, profile]) =>
+      profile.adapter === 'web' && profile.web
+        ? [{ id, web: profile.web }]
+        : [],
+  )
 }
 
 export function runConfigurationFrom(
@@ -445,10 +457,51 @@ const pickleConfigSchema = strictObject('configuration', {
     .optional(),
 })
 
-const validateConfig = configurationParser(
+const validateConfigInput = configurationParser(
   pickleConfigSchema,
   'Invalid configuration',
 )
+
+type PickleConfigInput = ReturnType<typeof validateConfigInput>
+
+/**
+ * Moves the legacy top-level `web` block into execution target profiles, the
+ * single configuration shape the rest of Pickle Spec reads.
+ */
+export function normalizeWebConfiguration(
+  input: PickleConfigInput,
+): PickleConfig {
+  const { web, ...config } = input
+  if (!web) return config
+  if (config.executionTargetProfiles) {
+    return {
+      ...config,
+      executionTargetProfiles: Object.fromEntries(
+        Object.entries(config.executionTargetProfiles).map(([id, profile]) => [
+          id,
+          profile.adapter === 'web' && !profile.web
+            ? { ...profile, web }
+            : profile,
+        ]),
+      ),
+    }
+  }
+  const { executionTargetProfile: legacyProfile, ...rest } = config
+  if (legacyProfile?.adapter && legacyProfile.adapter !== 'web') {
+    throw new Error(
+      `web requires a web execution target profile, but executionTargetProfile "${legacyProfile.id}" uses adapter "${legacyProfile.adapter}". ` +
+        'Move the web settings to executionTargetProfiles.<id>.web.',
+    )
+  }
+  const profile: ProjectExecutionTargetProfile = { adapter: 'web', web }
+  if (legacyProfile?.capabilities) {
+    profile.capabilities = legacyProfile.capabilities
+  }
+  return {
+    ...rest,
+    executionTargetProfiles: { [legacyProfile?.id ?? 'web']: profile },
+  }
+}
 
 function quotedJsonEnd(source: string, start: number): number {
   let escaped = false
@@ -523,7 +576,9 @@ export async function loadConfig(
   }
 
   try {
-    return validateConfig(parseJsonc(await Bun.file(absolutePath).text()))
+    return normalizeWebConfiguration(
+      validateConfigInput(parseJsonc(await Bun.file(absolutePath).text())),
+    )
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     throw new Error(
@@ -531,6 +586,16 @@ export async function loadConfig(
       { cause: error },
     )
   }
+}
+
+/** Whether a configuration file still declares the legacy top-level `web` block. */
+export async function usesLegacyWebConfiguration(
+  absolutePath: string,
+): Promise<boolean> {
+  const source = z
+    .record(z.string(), z.json())
+    .safeParse(parseJsonc(await Bun.file(absolutePath).text()))
+  return source.success && Object.hasOwn(source.data, 'web')
 }
 
 export async function saveConfig(
@@ -542,7 +607,7 @@ export async function saveConfig(
   if (!selectedPath.endsWith('.jsonc') && !selectedPath.endsWith('.json')) {
     throw new Error('Configuration must use pickle.config.jsonc')
   }
-  validateConfig(config)
+  validateConfigInput(config)
   await Bun.write(
     resolve(root, selectedPath),
     `${JSON.stringify(config, null, 2)}\n`,

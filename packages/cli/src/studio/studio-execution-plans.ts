@@ -144,19 +144,10 @@ function profileFor(
   return {
     adapter:
       resolved.adapter ??
-      ((config.executionTargetProfiles?.[profileId]?.web ?? config.web)
-        ? 'web'
-        : 'custom'),
+      (config.executionTargetProfiles?.[profileId]?.web ? 'web' : 'custom'),
     capabilities: resolved.capabilities,
-    web: config.executionTargetProfiles?.[profileId]?.web ?? config.web,
+    web: config.executionTargetProfiles?.[profileId]?.web,
   }
-}
-
-function webOptions(
-  config: PickleConfig,
-  profile: ProjectExecutionTargetProfile,
-): WebAdapterOptions | undefined {
-  return profile.web ?? config.web
 }
 
 function matchingCandidate(
@@ -305,7 +296,7 @@ async function loadSelectedWebCache(
     dependencies.resolveApplicationRevision,
   )
   if ('state' in context) return context
-  const options = webOptions(project.config, context.profile)
+  const options = context.profile.web
   if (!options) {
     return unavailable(
       'unsupported-adapter',
@@ -622,9 +613,8 @@ async function captureDraft(
 function revisionApplies(
   revisionScope: PlanScope,
   context: ResolvedPlanContext,
-  project: ExecutionPlanProject,
 ): boolean {
-  const options = webOptions(project.config, context.profile)
+  const options = context.profile.web
   if (!options) return false
   const expectedScope = {
     ...revisionScope,
@@ -687,7 +677,7 @@ async function editDraft(
   if (!parent.ok) return parent
   if (!parent.value)
     return draftFailure('The parent draft was not found', 'missing-revision')
-  if (!revisionApplies(parent.value.scope, context, project)) {
+  if (!revisionApplies(parent.value.scope, context)) {
     return draftFailure(
       'The parent draft does not apply to this Scenario',
       'inapplicable',
@@ -859,7 +849,7 @@ export function createStudioExecutionPlanGateway(
       )
       const profileIds = config.executionTargetProfiles
         ? Object.keys(config.executionTargetProfiles)
-        : [config.executionTargetProfile?.id ?? (config.web ? 'web' : 'custom')]
+        : [config.executionTargetProfile?.id ?? 'custom']
       const unsupportedProfileIds = new Set(
         profileIds.filter((id) => {
           if (overrides?.adapterIds.has(id)) return true

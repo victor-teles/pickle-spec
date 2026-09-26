@@ -36,6 +36,38 @@ describe('gherkinCompletions', () => {
   })
 })
 
+describe('step completion after the keyword', () => {
+  const catalog = {
+    tags: [],
+    steps: [
+      'Given I am on the home page',
+      'When I am on the home page',
+      'Then payment is captured',
+    ],
+  }
+
+  test('matches the text typed after the keyword', () => {
+    const items = gherkinCompletions({ line: '    Given I am o', catalog })
+    expect(items).toEqual([
+      {
+        label: 'I am on the home page',
+        insertText: 'I am on the home page',
+        detail: 'Project step',
+        kind: 'step',
+        replaceFrom: 10,
+      },
+    ])
+  })
+
+  test('offers every distinct step right after the keyword', () => {
+    const items = gherkinCompletions({ line: '  And ', catalog })
+    expect(items.map((item) => item.label)).toEqual([
+      'I am on the home page',
+      'payment is captured',
+    ])
+  })
+})
+
 describe('catalogFromSource', () => {
   test('collects tags and steps from a Gherkin document', () => {
     expect(catalogFromSource(checkout)).toEqual({

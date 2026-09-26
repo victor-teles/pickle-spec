@@ -112,6 +112,9 @@ test('serves the Runs index, active lifecycle, compatibility alias, and deep lin
     },
     gateway,
     history: {
+      async latestResults() {
+        return { results: [], scannedRuns: 0, truncated: false }
+      },
       async list() {
         return {
           runs: [],
@@ -258,6 +261,15 @@ test('serves the Runs index, active lifecycle, compatibility alias, and deep lin
     `${origin}/runs/run-live/results/scenario/chrome/1?specification=features%2Fcheckout.feature&token=runs-token`,
   )
   expect(legacyPath.status).toBe(404)
+  const unknownPage = await fetch(`${origin}/does-not-exist?token=runs-token`, {
+    headers: { accept: 'text/html' },
+  })
+  expect(unknownPage.status).toBe(404)
+  expect(unknownPage.headers.get('content-type')).toContain('text/html')
+  const unknownAsset = await fetch(`${origin}/missing.js?token=runs-token`, {
+    headers: { accept: 'text/html' },
+  })
+  expect(unknownAsset.headers.get('content-type')).not.toContain('text/html')
   const indexAsset = await fetch(`${origin}/index.html?token=runs-token`)
   expect(indexAsset.status).toBe(200)
   expect(indexAsset.headers.get('content-type')).toContain('text/html')

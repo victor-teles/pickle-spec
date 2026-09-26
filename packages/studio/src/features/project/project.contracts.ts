@@ -123,6 +123,7 @@ export interface StudioProject {
   suites: readonly string[]
   specifications: readonly StudioSpecification[]
   model?: StudioAuthoringModel
+  proposalsAvailable?: boolean
   links?: Readonly<Record<string, string>>
   suiteDetails?: readonly StudioSuite[]
   profileDetails?: readonly StudioProfile[]

@@ -16,6 +16,7 @@ export {
   defaultModelName,
   webProfiles,
 } from './src/adapter/configuration/web-options'
+export { modelApiKeyEnvNames } from './src/adapter/session/web-browser-options'
 export type { WebLogicalSession } from './src/adapter/session/web-pool'
 export {
   IsolationVerificationError,

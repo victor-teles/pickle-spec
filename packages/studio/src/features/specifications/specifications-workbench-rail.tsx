@@ -25,6 +25,7 @@ import type {
   StudioSpecification,
 } from '../../server/contracts'
 import type { ResultInspectionLocation } from '../runs/result/result-inspection'
+import type { MatrixCell } from '../runs/result/run-view'
 import { durationLabel } from '../runs/run-format'
 import type {
   BatchWorkbenchModel,
@@ -32,18 +33,20 @@ import type {
   WorkbenchTarget,
   WorkbenchTotals,
 } from './specifications-workbench-model'
+import { worstScenarioState } from './specification-result-cells'
 
 type WorkbenchRailProps = {
   canRun: boolean
   model: SpecificationsWorkbenchModel
-  onCancel: () => void
   onInspectLocation: (location: ResultInspectionLocation) => void
   onRun: (request: StudioRunRequest) => void
   onSelectScenario: (
     specification: StudioSpecification,
     scenario: StudioScenario,
   ) => void
+  onNewSpecification?: () => void
   onSelectSpecification: (id: string) => void
+  resultCellsFor: (specification: StudioSpecification) => MatrixCell[]
   running: boolean
   selectedScenarioId?: string
   selectedSpecificationId?: string
@@ -51,8 +54,6 @@ type WorkbenchRailProps = {
 
 export function WorkbenchRail(props: WorkbenchRailProps) {
   const runKey = props.model.kind === 'batch' ? props.model.runId : 'browse'
-  const canCancel =
-    props.model.kind === 'batch' && props.model.phase === 'running'
   const runAllLabel =
     props.model.kind === 'batch'
       ? `Run all ${props.model.totals.scheduled}`
@@ -94,6 +95,17 @@ export function WorkbenchRail(props: WorkbenchRailProps) {
           value="specifications"
           className="min-h-0 overflow-auto p-2"
         >
+          {props.onNewSpecification ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mb-2 w-full"
+              onClick={props.onNewSpecification}
+            >
+              New Specification
+            </Button>
+          ) : null}
           <SpecificationTargets {...props} onRun={handleRun} />
         </TabsContent>
       </Tabs>
@@ -107,11 +119,6 @@ export function WorkbenchRail(props: WorkbenchRailProps) {
           <HugeiconsIcon icon={PlayCircleIcon} strokeWidth={2} aria-hidden />
           {runAllLabel}
         </Button>
-        {canCancel ? (
-          <Button type="button" variant="outline" onClick={props.onCancel}>
-            Cancel run
-          </Button>
-        ) : null}
       </div>
     </aside>
   )
@@ -204,6 +211,7 @@ function SpecificationTarget(
   const selected =
     props.specification.id === props.selectedSpecificationId &&
     !props.selectedScenarioId
+  const cells = props.resultCellsFor(props.specification)
 
   return (
     <AccordionItem
@@ -228,7 +236,12 @@ function SpecificationTarget(
       <AccordionContent className="p-2">
         <ul className="space-y-0.5">
           {props.specification.scenarios.map((scenario) => (
-            <ScenarioTarget key={scenario.id} {...props} scenario={scenario} />
+            <ScenarioTarget
+              key={scenario.id}
+              {...props}
+              lastState={worstScenarioState(cells, scenario.id)}
+              scenario={scenario}
+            />
           ))}
         </ul>
       </AccordionContent>
@@ -238,6 +251,7 @@ function SpecificationTarget(
 
 function ScenarioTarget(
   props: WorkbenchRailProps & {
+    lastState?: MatrixCell['state']
     scenario: StudioScenario
     specification: StudioSpecification
   },
@@ -267,6 +281,7 @@ function ScenarioTarget(
           : 'flex min-w-0 items-stretch gap-1 rounded-lg hover:bg-muted'
       }
     >
+      <LastResultMark state={props.lastState} />
       <Button
         type="button"
         size="sm"
@@ -297,6 +312,24 @@ function ScenarioTarget(
         Run
       </Button>
     </li>
+  )
+}
+
+function LastResultMark(props: { state?: MatrixCell['state'] }) {
+  const label = props.state ? `Last result: ${props.state}` : 'No result yet'
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="flex w-5 shrink-0 items-center justify-center self-center"
+    >
+      {props.state === 'running' ? (
+        <Spinner className="text-primary" />
+      ) : (
+        <ResultMark state={props.state ?? 'idle'} />
+      )}
+    </span>
   )
 }
 

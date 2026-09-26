@@ -180,9 +180,25 @@ describe('createWebAdapter options', () => {
           scenario,
         }),
       ).rejects.toThrow(
-        'Model inference requires a provider API key or a Browserbase session',
+        'Model "google/gemini-3.6-flash" requires an API key. Set GOOGLE_GENERATIVE_AI_API_KEY or GOOGLE_API_KEY or GEMINI_API_KEY',
       )
     })
+  })
+
+  test('names web.browser.modelApiKey for a provider without a known environment variable', async () => {
+    const adapter = createWebAdapter({
+      baseUrl: 'https://example.test',
+      browser: { modelName: 'ollama/llama3' },
+    })
+    await expect(
+      adapter.openSession({
+        executionTargetProfile: { id: 'web' },
+        specification,
+        scenario,
+      }),
+    ).rejects.toThrow(
+      'Model "ollama/llama3" requires an API key. Set web.browser.modelApiKey',
+    )
   })
 
   test('does not grant Browserbase model credentials to a direct CDP caller', async () => {
@@ -202,7 +218,7 @@ describe('createWebAdapter options', () => {
           scenario,
         }),
       ).rejects.toThrow(
-        'Model inference requires a provider API key or a Browserbase session',
+        'Model "google/gemini-3.6-flash" requires an API key. Set GOOGLE_GENERATIVE_AI_API_KEY or GOOGLE_API_KEY or GEMINI_API_KEY',
       )
     })
   })

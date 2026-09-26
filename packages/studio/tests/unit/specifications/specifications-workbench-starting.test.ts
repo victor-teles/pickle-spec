@@ -17,9 +17,11 @@ test('opens the queue with immediate feedback while a run is starting', () => {
   })
   const markup = renderToStaticMarkup(
     createElement(SpecificationsWorkbench, {
+      api: () => new Promise<never>(() => {}),
+      focusRequest: 0,
+      results: { cellsFor: () => [], onOpenResult: () => {}, truncated: false },
       canRunAll: true,
       model,
-      onCancel: () => {},
       onDismissFinishedRun: () => {},
       onInspectLocation: () => {},
       onInspectTimelineEntry: () => {},

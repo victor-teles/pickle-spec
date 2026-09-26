@@ -27,6 +27,12 @@ describe('Studio route contract', () => {
         suite: 'smoke/rápido',
       },
     },
+    {
+      kind: 'specification-edit',
+      specificationId: 'specification/slash space % café',
+    },
+    { kind: 'settings' },
+    { kind: 'settings', section: 'credentials' },
     { kind: 'run', runId: 'run/slash space % 測試' },
     {
       kind: 'run',
@@ -161,6 +167,20 @@ describe('Studio route contract', () => {
     })
   })
 
+  test('writes Settings and edit paths', () => {
+    expect(studioRouteHref({ kind: 'settings' })).toBe('/settings')
+    expect(studioRouteHref({ kind: 'settings', section: 'profiles' })).toBe(
+      '/settings#profiles',
+    )
+    expect(
+      studioRouteHref({
+        kind: 'specification-edit',
+        specificationId: 'features/home.feature',
+      }),
+    ).toBe('/specifications/features%2Fhome.feature/edit')
+    expect(parseStudioRoute('/settings#unknown')).toEqual({ kind: 'settings' })
+  })
+
   test('ignores unsupported Runs filters and result tabs', () => {
     expect(parseStudioRoute('/runs?state=unknown')).toEqual({
       kind: 'runs',
@@ -184,6 +204,9 @@ describe('Studio route contract', () => {
 
   const rejectedPaths = [
     '/unknown',
+    '/does-not-exist',
+    '/settings/credentials',
+    '/specifications/specification/edit/trailing',
     '/index.html',
     '/specifications/',
     '/specifications/specification/scenarios',

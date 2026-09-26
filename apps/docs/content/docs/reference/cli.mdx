@@ -12,19 +12,19 @@ npx pickle --help
 npx pickle run --help
 ```
 
-| Command                                | Purpose                                                                |
-| -------------------------------------- | ---------------------------------------------------------------------- |
-| `init`                                 | Create a project configuration shell and custom-adapter example.       |
-| `check`                                | Validate project files.                                                |
-| `doctor`                               | Diagnose environment readiness; add `--verbose` to show passed checks. |
-| `migrate`                              | Preview and apply Specification metadata migrations.                   |
-| `studio`                               | Open Studio; supports `--port`, `--no-open`, and `--remote`.           |
-| `run [specifications]`                 | Execute selected Specifications.                                       |
-| `apps --platform android`              | List applications; supports `ios` and `--all`.                         |
-| `cache inspect` / `cache clear`        | Inspect or clear the Execution cache.                                  |
-| `compare <baseline-id> <candidate-id>` | Compare persisted Test runs.                                           |
-| `import <archive>`                     | Import a Test run archive.                                             |
-| `export <id> --output <format=path>`   | Export a persisted Test run.                                           |
+| Command                                | Purpose                                                                                              |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `init`                                 | Create a runnable project; supports `--yes`, `--url`, `--model`, and `--adapter`.                    |
+| `check`                                | Validate project files.                                                                              |
+| `doctor`                               | Check project files, browser, application URL, and model key; add `--verbose` to show passed checks. |
+| `migrate`                              | Preview and apply Specification metadata migrations.                                                 |
+| `studio`                               | Open Studio; supports `--port`, `--no-open`, and `--remote`.                                         |
+| `run [specifications]`                 | Execute selected Specifications.                                                                     |
+| `apps --platform android`              | List applications; supports `ios` and `--all`.                                                       |
+| `cache inspect` / `cache clear`        | Inspect or clear the Execution cache.                                                                |
+| `compare <baseline-id> <candidate-id>` | Compare persisted Test runs.                                                                         |
+| `import <archive>`                     | Import a Test run archive.                                                                           |
+| `export <id> --output <format=path>`   | Export a persisted Test run.                                                                         |
 
 ## Run selection
 

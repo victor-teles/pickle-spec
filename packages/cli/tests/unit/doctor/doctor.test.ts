@@ -32,6 +32,10 @@ test('validates statically before diagnosing and reports unchecked custom adapte
         calls.push('load')
         return customConfig
       },
+      async setup() {
+        calls.push('setup')
+        return []
+      },
       async diagnose() {
         calls.push('diagnose')
         return {
@@ -64,6 +68,7 @@ test('validates statically before diagnosing and reports unchecked custom adapte
     'check',
     'load',
     'progress:update',
+    'setup',
     'diagnose',
     'progress:stop',
   ])
@@ -101,6 +106,9 @@ test('renders remediation and returns 2 for blocked environments', async () => {
       async check() {},
       async load() {
         return customConfig
+      },
+      async setup() {
+        return []
       },
       async diagnose() {
         return report
@@ -145,34 +153,98 @@ test('shows passed checks and semantic colors only when requested', () => {
   expect(verbose.join('\n')).not.toContain('--verbose')
 })
 
-test('stops terminal progress when project validation fails', async () => {
+test('reports invalid project files together with setup and environment checks', async () => {
   let stopped = false
+  const output: string[] = []
 
-  await expect(
-    runDoctorCommand(
-      { verbose: false },
-      {
-        cwd: '/project',
-        async check() {
-          throw new Error('Invalid project')
-        },
-        async load() {
-          return customConfig
-        },
-        async diagnose() {
-          throw new Error('Environment checks must not run')
-        },
-        color: false,
-        progress: {
-          start() {},
-          update() {},
-          stop() {
-            stopped = true
-          },
-        },
-        report() {},
+  const exitCode = await runDoctorCommand(
+    { verbose: false },
+    {
+      cwd: '/project',
+      async check() {
+        throw new Error(
+          'Specification path "features/**/*.feature" matches no files',
+        )
       },
-    ),
-  ).rejects.toThrow('Invalid project')
+      async load() {
+        return customConfig
+      },
+      async setup() {
+        return [
+          {
+            profileIds: ['web'],
+            diagnostic: {
+              id: 'web.model-credential',
+              kind: 'blocked',
+              message: 'No API key for model "anthropic/claude-sonnet-4-6"',
+              remediation: [{ summary: 'Set ANTHROPIC_API_KEY in .env' }],
+            },
+          },
+        ]
+      },
+      async diagnose() {
+        return { ready: true, diagnostics: [], uncheckedProfileIds: [] }
+      },
+      color: false,
+      progress: {
+        start() {},
+        update() {},
+        stop() {
+          stopped = true
+        },
+      },
+      report(message) {
+        output.push(message)
+      },
+    },
+  )
+
+  expect(exitCode).toBe(2)
   expect(stopped).toBe(true)
+  expect(output).toEqual([
+    '0/2 checks passed. 2 checks failed. Possible issues detected:',
+    '',
+    '✖ Project files',
+    '  Specification path "features/**/*.feature" matches no files',
+    'Advice:',
+    '  Correct the file named above, then run pickle doctor again.',
+    '✖ Model API key [profile: web]',
+    '  No API key for model "anthropic/claude-sonnet-4-6"',
+    'Advice:',
+    '  Set ANTHROPIC_API_KEY in .env',
+  ])
+})
+
+test('skips environment checks when the configuration cannot load', async () => {
+  const output: string[] = []
+
+  const exitCode = await runDoctorCommand(
+    { verbose: false },
+    {
+      cwd: '/project',
+      async check() {
+        throw new Error('Invalid configuration pickle.config.jsonc')
+      },
+      async load() {
+        throw new Error('Invalid configuration pickle.config.jsonc')
+      },
+      async setup() {
+        throw new Error('Setup checks must not run')
+      },
+      async diagnose() {
+        throw new Error('Environment checks must not run')
+      },
+      color: false,
+      progress: silentProgress,
+      report(message) {
+        output.push(message)
+      },
+    },
+  )
+
+  expect(exitCode).toBe(2)
+  expect(output[0]).toBe(
+    '0/1 check passed. 1 check failed. Possible issue detected:',
+  )
+  expect(output).toContain('  Invalid configuration pickle.config.jsonc')
 })
