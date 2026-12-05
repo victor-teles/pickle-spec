@@ -71,8 +71,9 @@ for (const requiredText of [
   'pickle init',
   'examples/web-quick-start/pickle.config.jsonc',
   'examples/web-quick-start/features/example.feature',
-  'npx pickle check',
-  'npx pickle run --profile web',
+  'npx pickle doctor',
+  'npx pickle run',
+  'npx pickle studio',
 ]) {
   if (!quickStart.includes(requiredText)) {
     throw new Error(`Web quick start is missing: ${requiredText}`)
@@ -93,6 +94,21 @@ const exampleFeature = await Bun.file(
 ).text()
 if (!exampleFeature.includes('@pickle:state:active')) {
   throw new Error('Web quick-start Feature must declare the active state')
+}
+
+const { studioShortcuts } = await import(
+  resolve(
+    docsRoot,
+    '../../packages/studio/src/features/studio/studio-shortcuts',
+  )
+)
+const studioGuide = await Bun.file(
+  resolve(contentRoot, 'guides/studio.mdx'),
+).text()
+for (const shortcut of studioShortcuts) {
+  if (!studioGuide.includes(shortcut.description)) {
+    throw new Error(`Studio guide is missing shortcut: ${shortcut.description}`)
+  }
 }
 
 const cliPath = resolve(docsRoot, '../../packages/cli/src/cli.ts')

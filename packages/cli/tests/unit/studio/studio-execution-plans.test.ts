@@ -15,7 +15,10 @@ import {
   webTargetConfigurationFingerprint,
 } from '@pickle-spec/web'
 import { afterEach, describe, expect, test } from 'vitest'
-import type { PickleConfig } from '../../../src/configuration/config'
+import {
+  normalizeWebConfiguration,
+  type PickleConfig,
+} from '../../../src/configuration/config'
 import { requiredValue } from '../../../src/required-value'
 import { createStudioExecutionPlanService } from '../../../src/studio/studio-execution-plans'
 
@@ -252,7 +255,11 @@ describe('Studio readable execution plan service', () => {
     const { cache } = await fixture('app-1', 'web')
     const service = createStudioExecutionPlanService({
       loadProject: async () => ({
-        config: { schemaVersion: 1, applicationRevision: 'app-1', web },
+        config: normalizeWebConfiguration({
+          schemaVersion: 1,
+          applicationRevision: 'app-1',
+          web,
+        }),
         specifications: [specification],
       }),
       openCache: async () => cache,

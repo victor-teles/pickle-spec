@@ -252,6 +252,12 @@ test('restores a running inspection from an active snapshot and schedule', () =>
       scenarioName: scenario.name,
       profileId: 'chrome',
       state: 'running',
+      location: expect.objectContaining({
+        attempt: 1,
+        profileId: 'chrome',
+        scenarioId: scenario.id,
+        specificationUri,
+      }),
     },
   ])
 })
@@ -641,6 +647,12 @@ test('represents incomplete evidence while a Scenario attempt is still running',
       scenarioName: scenario.name,
       profileId: 'chrome',
       state: 'running',
+      location: expect.objectContaining({
+        attempt: 1,
+        profileId: 'chrome',
+        scenarioId: scenario.id,
+        specificationUri,
+      }),
     },
   ])
 

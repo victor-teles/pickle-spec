@@ -5,6 +5,7 @@ import {
 } from '@pickle-spec/runner'
 import { expect, test } from 'vitest'
 import { requiredValue } from '../../../src/required-value'
+import { nextStepLines } from '../../../src/run/run-report'
 import {
   createRunReporter,
   terminalReporterCapabilities,
@@ -870,5 +871,22 @@ test('separates infrastructure diagnostics and renders profiles, messages, and a
   )
   expect(output.indexOf('Specification  Checkout')).toBeLessThan(
     output.indexOf('Specification  Search'),
+  )
+})
+
+test('names the Test run and the commands that continue from it', () => {
+  expect(nextStepLines('run-1', { exitCode: 1, interrupted: false })).toEqual([
+    '',
+    ' Test run        run-1',
+    ' Inspect         pickle studio',
+    ' Rerun failures  pickle run --rerun run-1 --failures',
+  ])
+  expect(nextStepLines('run-2', { exitCode: 0, interrupted: false })).toEqual([
+    '',
+    ' Test run        run-2',
+    ' Inspect         pickle studio',
+  ])
+  expect(nextStepLines('run-3', { exitCode: 130, interrupted: true })).toEqual(
+    [],
   )
 })

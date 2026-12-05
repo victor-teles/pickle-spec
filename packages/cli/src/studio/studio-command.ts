@@ -7,7 +7,12 @@ import type {
 import { createCredentialStore, startStudio } from '@pickle-spec/studio'
 import { defaultModelName } from '@pickle-spec/web'
 import type { StudioCommandInput } from '../command-inputs'
-import { defaultSpecificationGlob, loadConfig } from '../configuration/config'
+import {
+  defaultSpecificationGlob,
+  loadConfig,
+  webProfileOptions,
+} from '../configuration/config'
+import { resolveConfigSecrets } from '../configuration/secrets'
 import { diagnoseProjectEnvironment } from '../doctor/project-environment'
 import {
   loadExtensions,
@@ -37,7 +42,6 @@ import {
 import {
   loadStudioProject,
   patchStudioConfig,
-  resolveConfigSecrets,
   saveStudioCredential,
   studioRunReadiness,
   studioRunReadinessWithEnvironment,
@@ -209,6 +213,7 @@ function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
                 : undefined,
               failures: request?.failures,
               refreshCache: request?.refreshCache,
+              cacheOnly: request?.cacheOnly,
             },
           })
         }
@@ -251,7 +256,9 @@ export async function runStudioCommand(
   const config = await loadConfig(args.configPath, root)
   const extensions = await loadExtensions(args.extensionsPath, root)
   const specificationGlobs = config.specifications ?? defaultSpecificationGlob
-  const model = authoringModel(config.web?.browser?.modelName)
+  const model = authoringModel(
+    webProfileOptions(config)[0]?.web.browser?.modelName,
+  )
   async function loadProject() {
     return loadStudioProject(project)
   }

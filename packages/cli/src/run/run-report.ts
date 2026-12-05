@@ -555,6 +555,23 @@ function testResultSummary(results: readonly TestResult[]): string {
   return `${labels.join(' | ')} (${results.length})`
 }
 
+/** Names the persisted Test run and the commands that continue from it. */
+export function nextStepLines(
+  runId: string,
+  exitStatus: TestRunExitStatus,
+): string[] {
+  if (exitStatus.interrupted) return []
+  const lines = [
+    '',
+    ` Test run        ${runId}`,
+    ' Inspect         pickle studio',
+  ]
+  if (exitStatus.exitCode === 1) {
+    lines.push(` Rerun failures  pickle run --rerun ${runId} --failures`)
+  }
+  return lines
+}
+
 export function summaryLines(
   specifications: readonly SpecificationGroup[],
   results: readonly TestResult[],

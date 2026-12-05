@@ -16,6 +16,7 @@ import {
 import { requiredValue } from '../../required-value'
 import {
   type BrowserOptions,
+  cdpEndpointOrigin,
   defaultModelName,
   resolveBrowserConnection,
 } from '../configuration/web-options'
@@ -86,17 +87,27 @@ async function launchStagehandBrowser(
         extensionId: connection.extensionId,
       })
     } catch {
-      throw new Error('Could not connect to web.browser.cdpUrl')
+      // The underlying error can echo the tokenized CDP URL; report only its origin.
+      throw new Error(
+        `Could not connect to web.browser.cdpUrl at ${cdpEndpointOrigin(connection.cdpUrl) ?? 'an invalid URL'}. ` +
+          'Check that the browser is running with remote debugging enabled.',
+      )
     }
   }
   if (connection.kind === 'browserbase') {
     return browserbase.launch({
       apiKey:
         options.browserbaseApiKey ??
-        requiredValue(process.env.BROWSERBASE_API_KEY),
+        requiredValue(
+          process.env.BROWSERBASE_API_KEY,
+          'Browserbase requires an API key. Set BROWSERBASE_API_KEY or web.browser.browserbaseApiKey.',
+        ),
       projectId:
         options.browserbaseProjectId ??
-        requiredValue(process.env.BROWSERBASE_PROJECT_ID),
+        requiredValue(
+          process.env.BROWSERBASE_PROJECT_ID,
+          'Browserbase requires a project ID. Set BROWSERBASE_PROJECT_ID or web.browser.browserbaseProjectId.',
+        ),
     })
   }
   return localBrowser.launch({ headless: options.headless ?? true })

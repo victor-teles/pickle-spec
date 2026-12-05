@@ -2,11 +2,8 @@
 
 import type { CliActions } from './command-inputs'
 import { createCliProgram } from './command-program'
-import {
-  checkProject,
-  initializeProject,
-  migrateProject,
-} from './configuration/project'
+import { checkProject, migrateProject } from './configuration/project'
+import { initializeProject } from './configuration/project-init'
 import { runDoctorCommand } from './doctor/doctor'
 import { runCacheCommand } from './execution-cache/cache'
 import { runAppsCommand } from './mobile/apps'
@@ -22,8 +19,8 @@ import { errorMessage } from './terminal/command-error'
 const actions: CliActions = {
   run: runCommand,
   studio: runStudioCommand,
-  async init() {
-    await initializeProject()
+  async init(input) {
+    await initializeProject(input)
     return 0
   },
   async check(input) {

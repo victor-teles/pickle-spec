@@ -17,17 +17,23 @@ import type {
 
 export const studioRunRequestSchema: z.ZodType<StudioRunRequest> = z.union([
   z.strictObject({ planValidation: planValidationRequestSchema }),
-  z.object({
-    planValidation: z.never().optional(),
-    suite: z.string().optional(),
-    profiles: z.array(z.string()).optional(),
-    paths: z.array(z.string()).optional(),
-    scenarioName: z.string().optional(),
-    scenarioId: z.string().optional(),
-    rerunId: z.string().optional(),
-    failures: z.boolean().optional(),
-    refreshCache: z.boolean().optional(),
-  }),
+  z
+    .object({
+      planValidation: z.never().optional(),
+      suite: z.string().optional(),
+      profiles: z.array(z.string()).optional(),
+      paths: z.array(z.string()).optional(),
+      scenarioName: z.string().optional(),
+      scenarioId: z.string().optional(),
+      rerunId: z.string().optional(),
+      failures: z.boolean().optional(),
+      refreshCache: z.boolean().optional(),
+      cacheOnly: z.boolean().optional(),
+    })
+    .refine((request) => !(request.cacheOnly && request.refreshCache), {
+      message: 'Replay only cannot be combined with Cache refresh',
+      path: ['cacheOnly'],
+    }),
 ])
 const scheduledResultSchema = z.object({
   specification: specificationIdentitySchema,

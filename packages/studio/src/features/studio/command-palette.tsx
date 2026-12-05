@@ -22,6 +22,7 @@ import {
   limitCommandPaletteItems,
   matchesCommandQuery,
 } from './command-palette-model'
+import { type StudioArea, studioAreas } from './use-studio-navigation'
 
 export type CurrentScenario = {
   scenario: StudioScenario
@@ -34,7 +35,14 @@ type CommandPaletteProps = {
   currentSpecification?: StudioSpecification
   index?: StudioRunsIndex
   onCancelRun: (runId: string) => void
+  failedOnlyAvailable: boolean
+  onEditSpecification: () => void
   onJumpRun: (runId: string) => void
+  onNavigate: (area: StudioArea) => void
+  onNewSpecification: () => void
+  onReplayOnly: () => void
+  onRunFailedOnly: () => void
+  onShowShortcuts: () => void
   onJumpSpecification: (
     specification: StudioSpecification,
     scenario?: StudioScenario,
@@ -301,6 +309,7 @@ function contextualActions(props: CommandPaletteProps): PaletteAction[] {
   const specificationCanRun =
     props.currentSpecification?.canRun ?? projectCanRun
   const availability = commandActionAvailability({
+    failedOnlyAvailable: props.failedOnlyAvailable,
     hasScenario: Boolean(props.currentScenario),
     hasSpecification: Boolean(props.currentSpecification),
     hasSpecifications: props.project.specifications.length > 0,
@@ -316,7 +325,43 @@ function contextualActions(props: CommandPaletteProps): PaletteAction[] {
       disabled: !availability.runAll,
       onSelect: props.onStartAll,
     },
+    {
+      label: 'Replay only (current scope)',
+      searchValue: 'Run Replay only cache-only cached current scope',
+      disabled: !availability.replayOnly,
+      onSelect: props.onReplayOnly,
+    },
+    {
+      label: 'Run failed only',
+      searchValue: 'Run failed only rerun failures',
+      disabled: !availability.runFailedOnly,
+      onSelect: props.onRunFailedOnly,
+    },
+    {
+      label: 'New Specification',
+      searchValue: 'New create add Specification feature template',
+      onSelect: props.onNewSpecification,
+    },
   ]
+  if (availability.editSpecification) {
+    actions.push({
+      label: 'Edit current Specification',
+      searchValue: 'Edit current Specification Gherkin editor',
+      onSelect: props.onEditSpecification,
+    })
+  }
+  for (const area of studioAreas) {
+    actions.push({
+      label: `Go to ${area}`,
+      searchValue: `Go to navigate open ${area}`,
+      onSelect: () => props.onNavigate(area),
+    })
+  }
+  actions.push({
+    label: 'Keyboard shortcuts',
+    searchValue: 'Keyboard shortcuts keys help ?',
+    onSelect: props.onShowShortcuts,
+  })
 
   if (props.currentSpecification) {
     const specification = props.currentSpecification

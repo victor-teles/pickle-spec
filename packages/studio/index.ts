@@ -24,6 +24,8 @@ export type {
   StudioExternalLink,
   StudioHistory,
   StudioHistoryGateway,
+  StudioLatestResult,
+  StudioLatestResults,
   StudioManagementGateway,
   StudioMobileProfile,
   StudioMobileTarget,

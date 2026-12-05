@@ -183,9 +183,7 @@ describe('ENG04 readable execution plan browser acceptance', () => {
       })
       await tabTo(page, specifications)
       await page.keyboard.press('Enter')
-      const showLeft = page.getByRole('button', { name: 'Show Left sidebar' })
-      await tabTo(page, showLeft)
-      await page.keyboard.press('Enter')
+      await page.getByRole('button', { name: 'Hide Left sidebar' }).waitFor()
       const scenario = workbenchRail(page).getByRole('button', {
         name: 'Complete cached plan',
         exact: true,

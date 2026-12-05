@@ -3,6 +3,11 @@ import type { ProjectEnvironmentReport } from './project-environment'
 
 type Colors = ReturnType<typeof createColors>
 
+export interface DoctorReport extends ProjectEnvironmentReport {
+  /** Why configuration, extensions, or Specifications failed validation. */
+  projectFilesError?: string
+}
+
 export interface DoctorReportOptions {
   color: boolean
   verbose: boolean
@@ -30,6 +35,8 @@ type DoctorCheck =
 
 const diagnosticTitles = new Map(
   Object.entries({
+    'web.model-credential': 'Model API key',
+    'web.application': 'Application URL',
     'web.local-browser': 'Local browser',
     'web.browserbase': 'Browserbase configuration',
     'web.cdp': 'CDP configuration',
@@ -55,14 +62,25 @@ function diagnosticTitle(id: string): string {
   return diagnosticTitles.get(id) ?? id
 }
 
-function doctorChecks(report: ProjectEnvironmentReport): DoctorCheck[] {
-  const checks: DoctorCheck[] = [
-    {
+function projectFilesCheck(report: DoctorReport): DoctorCheck {
+  if (!report.projectFilesError) {
+    return {
       kind: 'passed',
       title: 'Project files',
       detail: 'Configuration, extensions, and Specifications are valid.',
-    },
-  ]
+    }
+  }
+  return {
+    kind: 'failed',
+    title: 'Project files',
+    detail: report.projectFilesError,
+    advice: ['Correct the file named above, then run pickle doctor again.'],
+    profileIds: [],
+  }
+}
+
+function doctorChecks(report: DoctorReport): DoctorCheck[] {
+  const checks: DoctorCheck[] = [projectFilesCheck(report)]
   for (const item of report.diagnostics) {
     const title = diagnosticTitle(item.diagnostic.id)
     if (item.diagnostic.kind === 'ready') {
@@ -135,8 +153,11 @@ function checkLines(
   if (check.kind === 'skipped') {
     return [`${colors.yellow('○')} ${check.title}`, `  ${check.detail}`]
   }
+  const profiles = check.profileIds.length
+    ? ` ${profileLabel(check.profileIds)}`
+    : ''
   const lines = [
-    `${colors.red('✖')} ${check.title} ${profileLabel(check.profileIds)}`,
+    `${colors.red('✖')} ${check.title}${profiles}`,
     `  ${check.detail}`,
     colors.yellow('Advice:'),
   ]
@@ -145,7 +166,7 @@ function checkLines(
 }
 
 export function formatDoctorReport(
-  report: ProjectEnvironmentReport,
+  report: DoctorReport,
   options: DoctorReportOptions = { color: false, verbose: false },
 ): string[] {
   const checks = doctorChecks(report)

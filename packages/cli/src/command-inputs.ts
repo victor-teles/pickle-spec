@@ -44,6 +44,13 @@ export interface StudioCommandInput {
   port?: number
 }
 
+export interface InitCommandInput {
+  yes: boolean
+  url?: string
+  model?: string
+  adapter: 'web' | 'custom'
+}
+
 export interface ProjectCommandInput {
   configPath?: string
   extensionsPath?: string
@@ -86,7 +93,7 @@ export interface DoctorCommandInput extends ProjectCommandInput {
 export interface CliActions {
   run(input: RunCommandInput): Promise<number>
   studio(input: StudioCommandInput): Promise<number>
-  init(): Promise<number>
+  init(input: InitCommandInput): Promise<number>
   check(input: ProjectCommandInput): Promise<number>
   migrate(input: MigrateCommandInput): Promise<number>
   compare(input: CompareCommandInput): Promise<number>

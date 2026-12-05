@@ -128,6 +128,7 @@ test('limits idle collections to 20 and searched collections to 50', () => {
 test('makes contextual actions available only for runnable idle scopes', () => {
   expect(
     commandActionAvailability({
+      failedOnlyAvailable: true,
       hasScenario: true,
       hasSpecification: true,
       hasSpecifications: true,
@@ -137,13 +138,17 @@ test('makes contextual actions available only for runnable idle scopes', () => {
       specificationCanRun: true,
     }),
   ).toEqual({
+    editSpecification: true,
+    replayOnly: true,
     runAll: true,
+    runFailedOnly: true,
     runScenario: true,
     runSpecification: true,
     refreshSpecification: true,
   })
   expect(
     commandActionAvailability({
+      failedOnlyAvailable: true,
       hasScenario: true,
       hasSpecification: true,
       hasSpecifications: true,
@@ -153,11 +158,41 @@ test('makes contextual actions available only for runnable idle scopes', () => {
       specificationCanRun: true,
     }),
   ).toEqual({
+    editSpecification: true,
+    replayOnly: false,
     runAll: false,
+    runFailedOnly: false,
     runScenario: false,
     runSpecification: false,
     refreshSpecification: false,
   })
+})
+
+test('scopes Replay only to the current Scenario, Specification, or project', () => {
+  const scenarioBlocked = commandActionAvailability({
+    failedOnlyAvailable: false,
+    hasScenario: true,
+    hasSpecification: true,
+    hasSpecifications: true,
+    projectCanRun: true,
+    running: false,
+    scenarioCanRun: false,
+    specificationCanRun: true,
+  })
+  expect(scenarioBlocked.replayOnly).toBe(false)
+  expect(scenarioBlocked.runFailedOnly).toBe(false)
+  const projectScope = commandActionAvailability({
+    failedOnlyAvailable: false,
+    hasScenario: false,
+    hasSpecification: false,
+    hasSpecifications: true,
+    projectCanRun: true,
+    running: false,
+    scenarioCanRun: true,
+    specificationCanRun: true,
+  })
+  expect(projectScope.replayOnly).toBe(true)
+  expect(projectScope.editSpecification).toBe(false)
 })
 
 test('puts active runs first and deduplicates persisted summaries', () => {

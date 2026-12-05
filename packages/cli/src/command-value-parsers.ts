@@ -25,6 +25,17 @@ export function oneOf<const Value extends string>(
   }
 }
 
+export function absoluteUrl(flag: string) {
+  return (value: string): string => {
+    if (!URL.canParse(value)) {
+      throw new InvalidArgumentError(
+        `${flag} requires a full URL, such as http://localhost:3000`,
+      )
+    }
+    return value
+  }
+}
+
 export function collect<Value>(value: Value, previous?: Value[]): Value[] {
   return [...(previous ?? []), value]
 }

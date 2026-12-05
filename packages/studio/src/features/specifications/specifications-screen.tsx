@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { StudioApi } from '../../lib/studio-api'
 import type {
   StudioProject,
@@ -10,7 +10,9 @@ import type {
   ResultInspectionLocation,
   ResultInspectorTab,
 } from '../runs/result/result-inspection'
+import type { MatrixCell } from '../runs/result/run-view'
 import type { RunOrigin } from '../runs/run-origin'
+import type { NavigationGuard } from '../studio/use-studio-navigation'
 import { SpecificationHeader } from './specification-header'
 import { SpecificationsWorkbench } from './specifications-workbench'
 import type { SpecificationsWorkbenchModel } from './specifications-workbench-model'
@@ -18,6 +20,7 @@ import type { MissingSpecificationSelection } from './use-specification-selectio
 
 type SpecificationSelection = {
   currentScenario?: StudioScenario
+  focusRequest: number
   headingRef: RefObject<HTMLHeadingElement | null>
   missing?: MissingSpecificationSelection
   onSelectScenario: (
@@ -25,10 +28,6 @@ type SpecificationSelection = {
     scenario: StudioScenario,
   ) => void
   onSelect: (id: string) => void
-  onSelectCreated: (
-    specifications: readonly StudioSpecification[],
-    uri: string,
-  ) => void
   selected?: StudioSpecification
 }
 
@@ -46,15 +45,25 @@ type SpecificationRun = {
   running: boolean
 }
 
+export type SpecificationResults = {
+  cellsFor: (specification: StudioSpecification) => MatrixCell[]
+  onOpenResult: (location: ResultInspectionLocation) => void
+  truncated: boolean
+}
+
 type SpecificationsScreenProps = {
   api: StudioApi
   authoring: boolean
   error?: string
   onAuthoringChange: (authoring: boolean) => void
+  onNewSpecification: () => void
   onError: (message: string | undefined) => void
   onReloadProject: () => Promise<StudioProject>
   project: StudioProject
+  registerNavigationGuard: (guard: NavigationGuard | null) => void
+  results: SpecificationResults
   run: SpecificationRun
+  runControl?: ReactNode
   selection: SpecificationSelection
   workbench: SpecificationsWorkbenchModel
 }
@@ -73,12 +82,16 @@ export function SpecificationsScreen(props: SpecificationsScreenProps) {
   return (
     <div className="studio-stage flex min-h-0 flex-1 overflow-hidden">
       <SpecificationsWorkbench
+        api={props.api}
+        focusRequest={props.selection.focusRequest}
+        results={props.results}
+        runControl={props.runControl}
+        onNewSpecification={props.onNewSpecification}
         alertMessage={
           props.error ?? missingSpecificationMessage(props.selection.missing)
         }
         canRunAll={canRunAll}
         model={props.workbench}
-        onCancel={props.run.onCancel}
         onDismissFinishedRun={props.run.onDismissFinishedRun}
         onInspectLocation={props.run.onInspectLocation}
         onInspectTimelineEntry={props.run.onInspectTimelineEntry}
@@ -137,16 +150,6 @@ function EmptySpecificationSelection() {
   )
 }
 
-function selectCreatedSpecification(
-  props: SpecificationsScreenProps,
-  uri: string,
-): void {
-  void props.onReloadProject().then((project) => {
-    props.onAuthoringChange(false)
-    props.selection.onSelectCreated(project.specifications, uri)
-  })
-}
-
 async function reloadSpecificationCatalog(
   props: SpecificationsScreenProps,
 ): Promise<void> {
@@ -188,10 +191,10 @@ function SpecificationDetail(props: SpecificationDetailProps) {
         onAuthoringChange={props.onAuthoringChange}
         onCancelRun={props.run.onCancel}
         onCatalogChange={() => reloadSpecificationCatalog(props)}
-        onCreated={(uri) => selectCreatedSpecification(props, uri)}
         onError={props.onError}
         onRun={props.run.onRun}
         origin={props.run.origin}
+        registerNavigationGuard={props.registerNavigationGuard}
         runId={props.run.runId}
         running={props.run.running}
         runReasons={runReasons}

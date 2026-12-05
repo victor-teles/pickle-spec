@@ -21,15 +21,31 @@ const providerApiKeyEnvNames = new Map(
   }),
 )
 
-function apiKeyEnvNames(modelName: string | undefined): string[] {
+/** Environment variables that can hold the API key for a `provider/model` name. */
+export function modelApiKeyEnvNames(modelName: string | undefined): string[] {
   const provider = requiredValue((modelName ?? defaultModelName).split('/')[0])
   return providerApiKeyEnvNames.get(provider) ?? []
+}
+
+function missingModelApiKeyMessage(modelName: string | undefined): string {
+  const envNames = modelApiKeyEnvNames(modelName)
+  const model = modelName ?? defaultModelName
+  if (envNames.length === 0) {
+    return (
+      `Model "${model}" requires an API key. ` +
+      'Set web.browser.modelApiKey, or store the key with pickle studio → Settings → Credentials.'
+    )
+  }
+  return (
+    `Model "${model}" requires an API key. ` +
+    `Set ${envNames.join(' or ')} in the environment or .env, or set web.browser.modelApiKey.`
+  )
 }
 
 function modelApiKey(browser: BrowserOptions | undefined): string | undefined {
   const configured = browser?.modelApiKey?.trim()
   if (configured) return configured
-  for (const name of apiKeyEnvNames(browser?.modelName)) {
+  for (const name of modelApiKeyEnvNames(browser?.modelName)) {
     const value = process.env[name]?.trim()
     if (value) return value
   }
@@ -57,10 +73,7 @@ function resolveBrowserOptions({
     resolveBrowserConnection(resolvedBrowser).kind !== 'browserbase' &&
     !resolvedBrowser.modelApiKey
   ) {
-    throw new Error(
-      'Model inference requires a provider API key or a Browserbase session. ' +
-        `Set ${apiKeyEnvNames(resolvedBrowser.modelName).join(', ')}, or web.browser.modelApiKey.`,
-    )
+    throw new Error(missingModelApiKeyMessage(resolvedBrowser.modelName))
   }
   return resolvedBrowser
 }

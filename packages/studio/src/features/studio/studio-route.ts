@@ -22,6 +22,16 @@ export type RunsFilters = {
   suite?: string
 }
 
+export const settingsSections = [
+  'execution-cache',
+  'suites',
+  'profiles',
+  'credentials',
+  'repository',
+] as const
+
+export type SettingsSection = (typeof settingsSections)[number]
+
 export type ResultArtifactLocation = {
   result: ResultInspectionLocation
   artifactIndex: number
@@ -35,6 +45,8 @@ export type StudioRoute =
       specificationId: string
       scenarioId: string
     }
+  | { kind: 'specification-edit'; specificationId: string }
+  | { kind: 'settings'; section?: SettingsSection }
   | { kind: 'runs'; filters: RunsFilters }
   | {
       kind: 'run'
@@ -46,6 +58,7 @@ export type StudioRoute =
   | { kind: 'not-found' }
 
 const specificationRoutePattern = /^\/specifications\/([^/]+)$/
+const specificationEditRoutePattern = /^\/specifications\/([^/]+)\/edit$/
 const scenarioRoutePattern = /^\/specifications\/([^/]+)\/scenarios\/([^/]+)$/
 const runRoutePattern = /^\/runs\/([^/]+)$/
 const resultRoutePattern =
@@ -62,6 +75,10 @@ export function parseStudioRoute(input: string): StudioRoute {
   if (url.pathname === '/runs') {
     return { kind: 'runs', filters: parseRunsFilters(url.searchParams) }
   }
+  if (url.pathname === '/settings') return parseSettingsRoute(url.hash)
+
+  const editMatch = url.pathname.match(specificationEditRoutePattern)
+  if (editMatch) return parseSpecificationEditRoute(editMatch)
 
   const scenarioMatch = url.pathname.match(scenarioRoutePattern)
   if (scenarioMatch) return parseScenarioRoute(scenarioMatch)
@@ -86,6 +103,12 @@ export function studioRouteHref(
   }
   if (route.kind === 'scenario') {
     return `/specifications/${encodeURIComponent(route.specificationId)}/scenarios/${encodeURIComponent(route.scenarioId)}`
+  }
+  if (route.kind === 'specification-edit') {
+    return `/specifications/${encodeURIComponent(route.specificationId)}/edit`
+  }
+  if (route.kind === 'settings') {
+    return route.section ? `/settings#${route.section}` : '/settings'
   }
   if (route.kind === 'runs') {
     const query = runsFilterQuery(route.filters)
@@ -113,6 +136,19 @@ function parseSpecificationRoute(match: RegExpMatchArray): StudioRoute {
   return specificationId
     ? { kind: 'specification', specificationId }
     : { kind: 'not-found' }
+}
+
+function parseSpecificationEditRoute(match: RegExpMatchArray): StudioRoute {
+  const specificationId = decodeSegment(match[1])
+  return specificationId
+    ? { kind: 'specification-edit', specificationId }
+    : { kind: 'not-found' }
+}
+
+function parseSettingsRoute(hash: string): StudioRoute {
+  const requested = hash.replace(/^#/, '')
+  const section = settingsSections.find((candidate) => candidate === requested)
+  return section ? { kind: 'settings', section } : { kind: 'settings' }
 }
 
 function parseScenarioRoute(match: RegExpMatchArray): StudioRoute {

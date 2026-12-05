@@ -167,7 +167,7 @@ async function expectSpecificationAccordionLayout(
   )
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.getByRole('button', { name: 'Show Left sidebar' }).click()
+  await page.getByRole('button', { name: 'Hide Left sidebar' }).waitFor()
   const searchTrigger = catalog.getByRole('button', { name: /Search/ })
   await searchTrigger.click()
   expect(await searchTrigger.getAttribute('aria-expanded')).toBe('true')
@@ -332,10 +332,16 @@ Feature: Search
       ).toBe('false')
       expect(
         await page.getByRole('heading', { name: 'Browser preview' }).count(),
+      ).toBe(0)
+      expect(
+        await page.getByRole('heading', { name: 'Checkout', level: 2 }).count(),
       ).toBe(1)
       expect(
-        await page.getByRole('button', { name: 'Run Specification' }).count(),
-      ).toBe(0)
+        await page
+          .getByRole('group', { name: 'Run controls' })
+          .getByRole('button', { name: 'Run Specification' })
+          .count(),
+      ).toBe(1)
       expect(
         await page.getByRole('button', { name: 'Show Right sidebar' }).count(),
       ).toBe(1)
@@ -457,12 +463,21 @@ Feature: Search
         .getByRole('heading', { name: 'Run your first green Scenario' })
         .waitFor()
       await page.getByText('Setup needed', { exact: true }).waitFor()
+      const credentialReason =
+        'Store ANTHROPIC_API_KEY in Settings → Credentials, or set it in .env, before a web test run'
       await page
-        .getByText(
-          'Store a model credential in the system keychain before a web test run',
-          { exact: true },
-        )
+        .getByLabel('First-run readiness')
+        .getByText(credentialReason, { exact: true })
         .waitFor()
+      const blockedRun = page
+        .getByRole('group', { name: 'Run controls' })
+        .getByRole('button', { name: 'Run Specification' })
+      expect(await blockedRun.isDisabled()).toBe(true)
+      const reasonId = await blockedRun.getAttribute('aria-describedby')
+      expect(reasonId).toBeTruthy()
+      expect(await page.locator(`[id="${reasonId}"]`).textContent()).toContain(
+        credentialReason,
+      )
       await page.getByRole('button', { name: 'Open Settings' }).click()
       await page
         .getByRole('heading', { name: 'Credentials', exact: true })
@@ -492,7 +507,7 @@ Feature: Search
       ).toBe(1)
       expect(
         await page.getByRole('button', { name: 'Run Specification' }).count(),
-      ).toBe(0)
+      ).toBe(1)
     } finally {
       await page.close()
       child.kill()
@@ -514,7 +529,7 @@ Feature: Search
     const page = await browser.newPage()
     try {
       await page.goto(url)
-      await page.getByRole('heading', { name: 'Checkout' }).waitFor()
+      await page.getByRole('heading', { name: 'Checkout', level: 2 }).waitFor()
 
       await page.keyboard.press('Meta+k')
       const palette = page.getByRole('dialog', { name: 'Studio commands' })
@@ -526,7 +541,7 @@ Feature: Search
         .filter({ hasText: 'Query the catalog' })
         .click()
 
-      await page.getByRole('heading', { name: 'Search' }).waitFor()
+      await page.getByRole('heading', { name: 'Search', level: 2 }).waitFor()
 
       const trigger = page.getByRole('button', {
         name: 'Open Studio commands',
@@ -618,7 +633,7 @@ Feature: Search
     const page = await browser.newPage()
     try {
       await page.goto(url)
-      await page.getByRole('heading', { name: 'Checkout' }).waitFor()
+      await page.getByRole('heading', { name: 'Checkout', level: 2 }).waitFor()
       expect(
         await page.getByRole('button', { name: 'Refresh cache' }).count(),
       ).toBe(0)
@@ -984,7 +999,7 @@ export default {
       expect(await failedResults.first().textContent()).toContain(
         'Pay for the order',
       )
-      await page.getByRole('heading', { name: 'Checkout' }).waitFor()
+      await page.getByRole('heading', { name: 'Checkout', level: 2 }).waitFor()
       await page
         .getByText('Pay for the order', { exact: true })
         .last()
@@ -2257,7 +2272,7 @@ Feature: Restart recovery
       expect(await page.locator('.monaco-editor').count()).toBe(0)
       expect(
         await page.getByRole('button', { name: 'Run Specification' }).count(),
-      ).toBe(0)
+      ).toBe(1)
       await showWorkbenchDetails(page)
       const runBox = await page
         .getByRole('button', { name: 'Run Specification' })
@@ -2430,16 +2445,20 @@ Feature: Disk edit
     try {
       await page.goto(url)
       expect(await page.getByLabel('Active model').count()).toBe(0)
-      await editSpecification(page)
-      await page
+      await workbenchRail(page)
+        .getByRole('button', { name: 'New Specification' })
+        .click()
+      const dialog = page.getByRole('dialog', { name: 'New Specification' })
+      await dialog.getByRole('tab', { name: 'Describe it' }).click()
+      await dialog
         .getByRole('textbox', { name: 'AI prompt' })
         .fill('Search the catalog')
-      await page
-        .getByRole('textbox', { name: 'New Specification path' })
+      await dialog
+        .getByRole('textbox', { name: 'Path' })
         .fill('features/search.feature')
-      await page.getByRole('button', { name: 'Propose Specification' }).click()
-      const dialog = page.getByRole('dialog', { name: 'Review AI proposal' })
-      await dialog.waitFor()
+      await dialog
+        .getByRole('button', { name: 'Propose Specification' })
+        .click()
       expect(
         await page.getByRole('region', { name: 'Source diff' }).textContent(),
       ).toContain('+Feature: Search')
@@ -2462,11 +2481,9 @@ Feature: Disk edit
       ).text()
       expect(written).toContain('@pickle:state:draft')
       expect(written).not.toContain('@pickle:state:active')
-      const catalog = workbenchRail(page)
-      await catalog.getByRole('tab', { name: 'Specifications' }).click()
-      await catalog.getByRole('button', { name: /^Search\s+\d+$/ }).click()
-      await showWorkbenchDetails(page)
-      await page.getByRole('heading', { name: 'Search', exact: true }).waitFor()
+      await page
+        .getByRole('heading', { name: 'Search', exact: true, level: 2 })
+        .waitFor()
       expect(
         await page
           .getByRole('region', { name: 'Specification outline' })

@@ -21,7 +21,7 @@ To inspect environment readiness, including passed checks:
 npx pickle doctor --verbose
 ```
 
-For web execution, check browser availability and model credentials. For native execution, check Node.js and the configured Emulator or Simulator.
+For web execution, the doctor launches local Chrome, checks that each application URL responds, and confirms that each model has an API key. For native execution, it checks Node.js and the configured Emulator or Simulator. Invalid project files are reported alongside these checks, so one run lists every setup problem.
 
 ## Explain a cache-only failure
 

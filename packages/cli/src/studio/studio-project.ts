@@ -29,6 +29,10 @@ import {
   runConfigurationFrom,
   saveConfig,
 } from '../configuration/config'
+import {
+  type MissingModelCredential,
+  missingModelCredentials,
+} from '../configuration/secrets'
 import type { ProjectEnvironmentReport } from '../doctor/project-environment'
 import {
   loadProjectSpecifications,
@@ -111,8 +115,8 @@ function profileDetails(config: PickleConfig): StudioProfile[] {
   }
   const profile = config.executionTargetProfile
   const item: StudioProfile = {
-    id: profile?.id ?? (config.web ? 'web' : 'custom'),
-    adapter: profile?.adapter ?? (config.web ? 'web' : 'custom'),
+    id: profile?.id ?? 'custom',
+    adapter: profile?.adapter ?? 'custom',
   }
   if (profile?.capabilities) item.capabilities = [...profile.capabilities]
   return [item]
@@ -222,27 +226,12 @@ function validateReadinessTargets(
   )
 }
 
-function hasEnvironmentModelCredential(config: PickleConfig): boolean {
-  return Boolean(
-    config.web?.browser?.modelApiKey ||
-    process.env.OPENAI_API_KEY ||
-    process.env.ANTHROPIC_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
-  )
-}
-
-async function hasReferencedModelCredential(
-  context: StudioProjectContext,
-  config: PickleConfig,
-): Promise<boolean> {
-  for (const [name, ref] of Object.entries(config.secrets ?? {})) {
-    if (process.env[name] || (await context.credentials.has(ref.keychain))) {
-      return true
-    }
+function studioModelCredentialReason(missing: MissingModelCredential): string {
+  const variable = missing.envNames[0]
+  if (!variable) {
+    return `Model "${missing.modelName}" needs an API key. Set web.browser.modelApiKey or store a credential in Settings.`
   }
-  return false
+  return `Store ${variable} in Settings → Credentials, or set it in .env, before a web test run`
 }
 
 async function appendCredentialReadiness(
@@ -250,17 +239,8 @@ async function appendCredentialReadiness(
   config: PickleConfig,
   reasons: string[],
 ): Promise<void> {
-  const usesWeb = profileDetails(config).some(
-    (profile) => profile.adapter === 'web',
-  )
-  if (!usesWeb || hasEnvironmentModelCredential(config)) return
-  const secretNames = Object.keys(config.secrets ?? {})
-  if (await hasReferencedModelCredential(context, config)) return
-  reasons.push(
-    secretNames.length === 0
-      ? 'Store a model credential in the system keychain before a web test run'
-      : 'The referenced model credential is not available',
-  )
+  const missing = await missingModelCredentials(config, context.credentials)
+  reasons.push(...new Set(missing.map(studioModelCredentialReason)))
 }
 
 function readinessCheck(
@@ -495,32 +475,4 @@ export async function saveStudioCredential(
     context.root,
   )
   return loadStudioProject(context)
-}
-
-export async function resolveConfigSecrets(
-  config: PickleConfig,
-  credentials: CredentialStore,
-): Promise<PickleConfig> {
-  if (!config.web) return config
-  if (config.web.browser?.modelApiKey) return config
-  let modelApiKey: string | undefined
-  for (const [name, ref] of Object.entries(config.secrets ?? {})) {
-    const value =
-      process.env[name]?.trim() || (await credentials.get(ref.keychain))
-    if (value) {
-      modelApiKey = value
-      break
-    }
-  }
-  if (!modelApiKey) return config
-  return {
-    ...config,
-    web: {
-      ...config.web,
-      browser: {
-        ...config.web.browser,
-        modelApiKey,
-      },
-    },
-  }
 }

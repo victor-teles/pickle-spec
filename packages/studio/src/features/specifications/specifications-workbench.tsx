@@ -4,7 +4,7 @@ import {
   PanelRightIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { ButtonGroup } from '../../components/ui/button-group'
 import { Spinner } from '../../components/ui/spinner'
@@ -13,6 +13,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '../../components/ui/tooltip'
+import type { StudioApi } from '../../lib/studio-api'
 import type {
   StudioRunRequest,
   StudioScenario,
@@ -23,6 +24,8 @@ import type {
   ResultInspectionLocation,
   ResultInspectorTab,
 } from '../runs/result/result-inspection'
+import { SpecificationOverview } from './specification-overview'
+import type { SpecificationResults } from './specifications-screen'
 import {
   EvidenceDock,
   WorkbenchDetails,
@@ -39,9 +42,13 @@ import { WorkbenchRail } from './specifications-workbench-rail'
 
 type SpecificationsWorkbenchProps = {
   alertMessage?: string
+  api: StudioApi
+  focusRequest: number
+  onNewSpecification?: () => void
+  results: SpecificationResults
+  runControl?: ReactNode
   canRunAll: boolean
   model: SpecificationsWorkbenchModel
-  onCancel: () => void
   onDismissFinishedRun: () => void
   onInspectLocation: (location: ResultInspectionLocation) => void
   onInspectTimelineEntry: (entryId: string) => void
@@ -74,7 +81,7 @@ export function SpecificationsWorkbench(props: SpecificationsWorkbenchProps) {
     setVisibility(
       orientation === 'horizontal'
         ? { bottom: true, left: true, right: false }
-        : { bottom: false, left: false, right: false },
+        : { bottom: false, left: true, right: false },
     )
   }, [orientation])
 
@@ -115,8 +122,9 @@ function WorkbenchPanels(props: WorkbenchPanelsProps) {
       left={
         <WorkbenchRail
           canRun={props.canRunAll}
+          resultCellsFor={props.results.cellsFor}
+          onNewSpecification={props.onNewSpecification}
           model={props.model}
-          onCancel={props.onCancel}
           onInspectLocation={props.onInspectLocation}
           onRun={props.onRun}
           onSelectScenario={props.onSelectScenario}
@@ -126,12 +134,7 @@ function WorkbenchPanels(props: WorkbenchPanelsProps) {
           selectedSpecificationId={props.selectedSpecificationId}
         />
       }
-      center={
-        <WorkbenchPreview
-          model={props.model}
-          selectedScenario={props.selectedScenario}
-        />
-      }
+      center={<WorkbenchCenter {...props} />}
       bottom={
         <EvidenceDock
           model={props.model}
@@ -145,16 +148,37 @@ function WorkbenchPanels(props: WorkbenchPanelsProps) {
       }
       right={
         <WorkbenchDetails
-          canRun={props.canRunAll}
           model={props.model}
-          onEditSpecification={props.onEditSpecification}
-          onRun={props.onRun}
-          running={props.running}
           selectedScenario={props.selectedScenario}
           selectedSpecification={props.selectedSpecification}
-          profiles={props.profiles ?? []}
         />
       }
+    />
+  )
+}
+
+function WorkbenchCenter(props: SpecificationsWorkbenchProps) {
+  const specification = props.selectedSpecification
+  if (props.model.kind === 'batch' || !specification) {
+    return (
+      <WorkbenchPreview
+        model={props.model}
+        selectedScenario={props.selectedScenario}
+      />
+    )
+  }
+
+  return (
+    <SpecificationOverview
+      api={props.api}
+      cells={props.results.cellsFor(specification)}
+      focusRequest={props.focusRequest}
+      focusedScenarioId={props.selectedScenario?.id}
+      olderResultsTruncated={props.results.truncated}
+      onEdit={props.onEditSpecification}
+      onOpenResult={props.results.onOpenResult}
+      profiles={props.profiles ?? []}
+      specification={specification}
     />
   )
 }
@@ -178,8 +202,9 @@ function WorkbenchActionBar(props: WorkbenchActionBarProps) {
   }
 
   return (
-    <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2 sm:px-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <header className="flex shrink-0 flex-wrap items-start gap-2 border-b border-border px-3 py-2 sm:px-4">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {props.runControl}
         {props.model.kind === 'batch' &&
         props.model.report.state === 'available' ? (
           <RunReportMenu runId={props.model.report.runId} />

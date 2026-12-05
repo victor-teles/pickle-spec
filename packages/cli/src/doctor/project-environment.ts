@@ -81,10 +81,10 @@ function configuredProfiles(config: PickleConfig): ConfiguredProfile[] {
     )
   }
   const configured = config.executionTargetProfile
-  const adapter = configured?.adapter ?? (config.web ? 'web' : 'custom')
+  const adapter = configured?.adapter ?? 'custom'
   return [
     {
-      id: configured?.id ?? (config.web ? 'web' : 'custom'),
+      id: configured?.id ?? 'custom',
       profile: { adapter },
     },
   ]
@@ -101,11 +101,10 @@ function selectedProfiles(
 }
 
 function webProbe(
-  config: PickleConfig,
   profileId: string,
   profile: ProjectExecutionTargetProfile,
 ): EnvironmentProbe | undefined {
-  const options = profile.web ?? config.web
+  const options = profile.web
   if (!options) return undefined
   return {
     key: `web:${webEnvironmentProbeKey(options)}`,
@@ -148,7 +147,7 @@ function planProfile(
 ): EnvironmentProbe | UncheckedProfile | undefined {
   const { id, profile } = configured
   if (profile.adapter === 'web') {
-    return webProbe(config, id, profile) ?? { kind: 'unchecked', profileId: id }
+    return webProbe(id, profile) ?? { kind: 'unchecked', profileId: id }
   }
   if (profile.adapter === 'mobile') {
     return mobileProbe(id, profile) ?? { kind: 'unchecked', profileId: id }

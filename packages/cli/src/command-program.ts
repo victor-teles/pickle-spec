@@ -5,10 +5,11 @@ import cliPackage from '../package.json' with { type: 'json' }
 import type {
   AppsCommandInput,
   CliActions,
+  InitCommandInput,
   ProjectCommandInput,
   StudioCommandInput,
 } from './command-inputs'
-import { collect, integer, oneOf } from './command-value-parsers'
+import { absoluteUrl, collect, integer, oneOf } from './command-value-parsers'
 import { parseTestRunOutput } from './run/output-arguments'
 import { addRunCommand } from './run-command-definition'
 
@@ -31,6 +32,13 @@ interface StudioOptions {
 interface ProjectOptions {
   config?: string
   extensions?: string
+}
+
+interface InitOptions {
+  yes?: boolean
+  url?: string
+  model?: string
+  adapter: InitCommandInput['adapter']
 }
 
 interface MigrateOptions {
@@ -105,11 +113,35 @@ function addProjectCommands(
   actions: CliActions,
   setExit: SetExit,
 ): void {
-  program
+  const init = program
     .command('init')
-    .description('initialize a Pickle Spec project')
+    .description(
+      'create a runnable project: configuration, a first Specification, and key setup',
+    )
+    .option('-y, --yes', 'accept detected defaults without prompting')
+    .option('--url <url>', 'application URL to test', absoluteUrl('--url'))
+    .option(
+      '--model <provider/model>',
+      'model for Adaptive execution, such as anthropic/claude-sonnet-4-6',
+    )
+    .option(
+      '--adapter <adapter>',
+      'execution target adapter: web or custom',
+      oneOf('--adapter', ['web', 'custom'] as const),
+      'web',
+    )
     .allowExcessArguments(false)
-    .action(async () => setExit(await actions.init()))
+  init.action(async () => {
+    const options = init.opts<InitOptions>()
+    setExit(
+      await actions.init({
+        yes: options.yes ?? false,
+        url: options.url,
+        model: options.model,
+        adapter: options.adapter,
+      }),
+    )
+  })
 
   const check = addProjectOptions(
     program.command('check').description('validate project files'),
@@ -251,8 +283,17 @@ function addCommands(
   addDoctorCommand(program, actions, setExit)
 }
 
-function commandError(error: CommanderError): Error {
-  return new Error(error.message.replace(/^error: /, ''))
+function commandError(
+  error: CommanderError,
+  program: Command,
+  argv: readonly string[],
+): Error {
+  const message = error.message.replace(/^error: /, '').replace(/\.?$/, '.')
+  const command = program.commands.find((item) => item.name() === argv[0])
+  const help = command
+    ? `Run pickle ${command.name()} --help for usage.`
+    : 'Run pickle --help for commands.'
+  return new Error(`${message} ${help}`)
 }
 
 export function createCliProgram(
@@ -290,7 +331,7 @@ export function createCliProgram(
       } catch (error) {
         if (!(error instanceof CommanderError)) throw error
         if (error.exitCode === 0) return 0
-        throw commandError(error)
+        throw commandError(error, program, argv)
       }
     },
   }

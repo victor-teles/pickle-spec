@@ -9,6 +9,12 @@ import { specificationsWorkbenchModel } from '../../../src/features/specificatio
 import { workbenchBrowserFrame } from '../../../src/features/specifications/workbench-browser-frame'
 import type { StudioRunsIndex } from '../../../src/server/contracts'
 
+const workbenchDataProps = {
+  api: () => new Promise<never>(() => {}),
+  focusRequest: 0,
+  results: { cellsFor: () => [], onOpenResult: () => {}, truncated: false },
+}
+
 const noEvidence: ScenarioAttempt['evidenceAvailability'] = [
   { kind: 'screenshot', state: 'not-requested' },
   { kind: 'trace', state: 'not-requested' },
@@ -379,10 +385,10 @@ describe('Specifications workbench model', () => {
     })
     const markup = renderToStaticMarkup(
       createElement(SpecificationsWorkbench, {
+        ...workbenchDataProps,
         alertMessage: 'Specification missing was not found in this project.',
         canRunAll: true,
         model,
-        onCancel: () => {},
         onDismissFinishedRun: () => {},
         onInspectLocation: () => {},
         onInspectTimelineEntry: () => {},
@@ -405,9 +411,11 @@ describe('Specifications workbench model', () => {
     expect(markup).toContain('Queue')
     expect(markup).toContain('Specifications')
     expect(markup).toContain('Checkout')
-    expect(markup).toContain('Browser preview')
-    expect(markup).toContain('Scenario ready to run')
-    expect(markup).toContain('Run Scenario')
+    expect(markup).not.toContain('Browser preview')
+    expect(markup).toContain('id="specification-overview-title"')
+    expect(markup).toContain('Edit Specification')
+    expect(markup).toContain('No result yet')
+    expect(markup).toContain('Run Scenario Pay')
     expect(markup).toContain('data-slot="button-group"')
     expect(markup).toContain('aria-label="Workbench panels"')
     expect(markup).toContain('Hide Left sidebar')
@@ -433,9 +441,9 @@ describe('Specifications workbench model', () => {
     })
     const markup = renderToStaticMarkup(
       createElement(SpecificationsWorkbench, {
+        ...workbenchDataProps,
         canRunAll: true,
         model,
-        onCancel: () => {},
         onDismissFinishedRun: () => {},
         onInspectLocation: () => {},
         onInspectTimelineEntry: () => {},
@@ -466,7 +474,8 @@ describe('Specifications workbench model', () => {
     expect(markup).toContain('Artifacts 1')
     expect(markup).toContain('When the customer signs in')
     expect(markup).toMatch(/Total.*Queued.*Passed.*Failed/s)
-    expect(markup).toMatch(/Run all 4.*Cancel run/s)
+    expect(markup).toContain('Run all 4')
+    expect(markup).not.toContain('Cancel run')
     expect(markup).toContain('Show Right sidebar')
     expect(markup).not.toContain('Current step')
     const removedContent = />Running<\/dt>|<footer|Run selected|Concurrency/
@@ -485,9 +494,9 @@ describe('Specifications workbench model', () => {
     })
     const markup = renderToStaticMarkup(
       createElement(SpecificationsWorkbench, {
+        ...workbenchDataProps,
         canRunAll: true,
         model,
-        onCancel: () => {},
         onDismissFinishedRun: () => {},
         onInspectLocation: () => {},
         onInspectTimelineEntry: () => {},
@@ -536,9 +545,9 @@ describe('Specifications workbench model', () => {
     })
     const markup = renderToStaticMarkup(
       createElement(SpecificationsWorkbench, {
+        ...workbenchDataProps,
         canRunAll: true,
         model,
-        onCancel: () => {},
         onDismissFinishedRun: () => {},
         onInspectLocation: () => {},
         onInspectTimelineEntry: () => {},
@@ -581,9 +590,9 @@ describe('Specifications workbench model', () => {
     })
     const markup = renderToStaticMarkup(
       createElement(SpecificationsWorkbench, {
+        ...workbenchDataProps,
         canRunAll: true,
         model: preparing,
-        onCancel: () => {},
         onDismissFinishedRun: () => {},
         onInspectLocation: () => {},
         onInspectTimelineEntry: () => {},

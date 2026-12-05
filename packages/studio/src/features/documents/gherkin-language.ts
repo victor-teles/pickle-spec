@@ -7,6 +7,8 @@ export type GherkinCompletion = {
   insertText: string
   detail: string
   kind: GherkinCompletionKind
+  /** Zero-based column where the inserted text starts replacing the line. */
+  replaceFrom?: number
 }
 
 export type GherkinCatalog = {
@@ -64,10 +66,40 @@ function currentToken(line: string): string {
   return match?.[1] ?? ''
 }
 
+const stepKeywordPattern = /^(\s*(?:Given|When|Then|And|But)\s+)(.*)$/
+const stepTextPattern = /^(?:Given|When|Then|And|But)\s+(.+)$/
+
+// Localized keywords are not matched here; completion falls back to tokens.
+function stepCompletions(
+  line: string,
+  catalog: GherkinCatalog | undefined,
+): GherkinCompletion[] | undefined {
+  const match = line.match(stepKeywordPattern)
+  if (!match) return undefined
+  const replaceFrom = match[1]?.length ?? 0
+  const typed = (match[2] ?? '').toLowerCase()
+  const texts = uniqueSorted(
+    (catalog?.steps ?? []).map(
+      (step) => step.match(stepTextPattern)?.[1] ?? step,
+    ),
+  )
+  return texts
+    .filter((text) => text.toLowerCase().startsWith(typed))
+    .map((text) => ({
+      label: text,
+      insertText: text,
+      detail: 'Project step',
+      kind: 'step' as const,
+      replaceFrom,
+    }))
+}
+
 export function gherkinCompletions(input: {
   line: string
   catalog?: GherkinCatalog
 }): GherkinCompletion[] {
+  const steps = stepCompletions(input.line, input.catalog)
+  if (steps) return steps
   const token = currentToken(input.line)
   const prefix = token.toLowerCase()
   const items: GherkinCompletion[] = [

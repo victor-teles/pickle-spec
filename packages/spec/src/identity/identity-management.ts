@@ -261,13 +261,8 @@ function validateSpecificationState(
     )
     return
   }
-  if (states.length === 0) {
-    errors.push(
-      `Invalid Specification ${uri}: Feature is missing a Specification state. ` +
-        'Run pickle migrate to add missing metadata.',
-    )
-    return
-  }
+  // A Feature without a state tag is active; pickle migrate can add the tag.
+  if (states.length === 0) return
   if (!specificationStates.some((state) => state === states[0])) {
     errors.push(
       `Invalid Specification ${uri}: Feature has a malformed Specification state "${states[0]}". ` +

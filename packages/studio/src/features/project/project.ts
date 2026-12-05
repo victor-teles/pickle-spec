@@ -21,6 +21,7 @@ export function createProjectModule(
       return {
         ...project,
         model: options.authoring?.model ?? project.model,
+        proposalsAvailable: Boolean(options.authoring?.propose),
       }
     },
   }

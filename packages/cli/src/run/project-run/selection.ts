@@ -70,7 +70,8 @@ function requireSelections(
   throw new Error(
     rerun
       ? 'No Scenarios match the current rerun selection'
-      : 'No Scenarios match the current selection',
+      : 'No Scenarios match the current selection. ' +
+          'Check the path, --tag, --scenario, and suite filters; draft and deprecated Features run only with --state.',
   )
 }
 
@@ -162,7 +163,12 @@ export async function prepareRunSelection(
   )
   const suiteSelection = args.suite ? config.suites?.[args.suite] : undefined
   if (args.suite && !suiteSelection) {
-    throw new Error(`Unknown test suite "${args.suite}"`)
+    const suites = Object.keys(config.suites ?? {})
+    throw new Error(
+      suites.length
+        ? `Unknown test suite "${args.suite}". Available suites: ${suites.join(', ')}.`
+        : `Unknown test suite "${args.suite}". Define suites in the configuration first.`,
+    )
   }
   const baseSelection = suiteSelection ?? config.selection
   const shardSelection = args.selection?.shard ?? baseSelection?.shard

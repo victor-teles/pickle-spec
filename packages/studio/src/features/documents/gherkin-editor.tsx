@@ -11,6 +11,7 @@ import {
   gherkinCompletions,
   gherkinMonarch,
 } from './gherkin-language'
+import type { GherkinDiagnostic } from './gherkin-diagnostics'
 import { oklchToMonacoHex } from './monaco-theme-color'
 
 const monaco = await loadMonaco()
@@ -106,8 +107,12 @@ function completionSuggestions(
       range: {
         startLineNumber: position.lineNumber,
         endLineNumber: position.lineNumber,
-        startColumn: word.startColumn,
-        endColumn: word.endColumn,
+        startColumn:
+          item.replaceFrom === undefined
+            ? word.startColumn
+            : item.replaceFrom + 1,
+        endColumn:
+          item.replaceFrom === undefined ? word.endColumn : position.column,
       },
     })),
   }
@@ -141,6 +146,7 @@ function useCreateGherkinEditor(input: {
   editorRef: RefObject<monacoEditor.IStandaloneCodeEditor | null>
   catalogRef: RefObject<GherkinCatalog>
   onChangeRef: RefObject<(source: string) => void>
+  onSaveRef: RefObject<(() => void) | undefined>
   emittedSource: RefObject<string>
   initialSource: RefObject<string>
 }): void {
@@ -149,6 +155,7 @@ function useCreateGherkinEditor(input: {
     editorRef,
     catalogRef,
     onChangeRef,
+    onSaveRef,
     emittedSource,
     initialSource,
   } = input
@@ -181,6 +188,9 @@ function useCreateGherkinEditor(input: {
       wordBasedSuggestions: 'off',
     })
     editorRef.current = instance
+    instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () =>
+      onSaveRef.current?.(),
+    )
     const subscription: IDisposable = instance.onDidChangeModelContent(() => {
       const next = instance.getValue()
       emittedSource.current = next
@@ -198,31 +208,64 @@ function useCreateGherkinEditor(input: {
     hostRef,
     initialSource,
     onChangeRef,
+    onSaveRef,
   ])
 }
+
+function useGherkinMarkers(
+  editorRef: RefObject<monacoEditor.IStandaloneCodeEditor | null>,
+  diagnostics: readonly GherkinDiagnostic[],
+): void {
+  useEffect(() => {
+    const model = editorRef.current?.getModel()
+    if (!model) return
+    monaco.editor.setModelMarkers(
+      model,
+      'pickle-gherkin',
+      diagnostics.map((diagnostic) => ({
+        severity: monaco.MarkerSeverity.Error,
+        message: diagnostic.message,
+        startLineNumber: diagnostic.line,
+        startColumn: diagnostic.column,
+        endLineNumber: diagnostic.line,
+        endColumn: model.getLineMaxColumn(
+          Math.min(diagnostic.line, model.getLineCount()),
+        ),
+      })),
+    )
+  }, [diagnostics, editorRef])
+}
+
+const noDiagnostics: readonly GherkinDiagnostic[] = []
 
 export function GherkinEditor(props: {
   source: string
   catalog: GherkinCatalog
+  diagnostics?: readonly GherkinDiagnostic[]
   onChange: (source: string) => void
+  onSave?: () => void
 }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<monacoEditor.IStandaloneCodeEditor | null>(null)
   const catalogRef = useRef(props.catalog)
   const onChangeRef = useRef(props.onChange)
+  const onSaveRef = useRef(props.onSave)
   const emittedSource = useRef(props.source)
   const initialSource = useRef(props.source)
   catalogRef.current = props.catalog
   onChangeRef.current = props.onChange
+  onSaveRef.current = props.onSave
 
   useCreateGherkinEditor({
     hostRef,
     editorRef,
     catalogRef,
     onChangeRef,
+    onSaveRef,
     emittedSource,
     initialSource,
   })
+  useGherkinMarkers(editorRef, props.diagnostics ?? noDiagnostics)
 
   useEffect((): (() => void) | undefined => {
     const instance = editorRef.current

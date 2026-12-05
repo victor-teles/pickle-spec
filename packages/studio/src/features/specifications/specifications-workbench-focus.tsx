@@ -25,7 +25,6 @@ import {
   TabsTrigger,
 } from '../../components/ui/tabs'
 import type {
-  StudioRunRequest,
   StudioScenario,
   StudioSpecification,
 } from '../../server/contracts'
@@ -464,14 +463,9 @@ function CompactDiagnostics(props: { model: SpecificationsWorkbenchModel }) {
 }
 
 export type WorkbenchDetailsProps = {
-  canRun: boolean
   model: SpecificationsWorkbenchModel
-  onEditSpecification: () => void
-  onRun: (request: StudioRunRequest) => void
-  running: boolean
   selectedScenario?: StudioScenario
   selectedSpecification?: StudioSpecification
-  profiles: readonly string[]
 }
 
 export function WorkbenchDetails(props: WorkbenchDetailsProps) {
@@ -507,18 +501,6 @@ function BrowseDetails(props: WorkbenchDetailsProps) {
   const specification = props.selectedSpecification
   if (!specification) return <EmptyFocus />
 
-  const handleRunSpecification = () => {
-    props.onRun({ paths: [specification.uri] })
-  }
-
-  const handleRunScenario = () => {
-    if (!props.selectedScenario) return
-    props.onRun({
-      paths: [specification.uri],
-      scenarioId: props.selectedScenario.id,
-    })
-  }
-
   return (
     <aside className="flex h-full min-h-0 min-w-0 flex-col overflow-auto bg-muted/10">
       <header className="space-y-1 border-b border-border p-4">
@@ -541,44 +523,13 @@ function BrowseDetails(props: WorkbenchDetailsProps) {
             <h3 id="selected-scenario-title" className="text-sm font-medium">
               {props.selectedScenario.name}
             </h3>
-            <Button
-              type="button"
-              className="w-full"
-              disabled={
-                props.running ||
-                !props.canRun ||
-                specification.canRun === false ||
-                props.selectedScenario.canRun === false
-              }
-              onClick={handleRunScenario}
-            >
-              Run Scenario
-            </Button>
           </section>
         ) : (
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Select a Scenario in the sidebar to inspect it or run it directly.
+            Select a Scenario in the sidebar to inspect it. Run and edit it from
+            the action bar and the Specification overview.
           </p>
         )}
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          disabled={
-            props.running || !props.canRun || specification.canRun === false
-          }
-          onClick={handleRunSpecification}
-        >
-          Run Specification
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className="w-full"
-          onClick={props.onEditSpecification}
-        >
-          Edit Specification
-        </Button>
       </div>
     </aside>
   )

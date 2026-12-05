@@ -1,75 +1,81 @@
 ---
 title: Quick start for web
-description: Run a Gherkin Scenario against local Chrome.
+description: Go from install to a green Scenario against your web application.
 ---
 
-This tutorial runs one Specification against [Example Domain](https://example.com). You need Bun 1.4.2 or newer, local Chrome, and an Anthropic API key. You can install and invoke Pickle with npm, pnpm, Yarn, or Bun; choose a tab in the command examples below. Bun must be installed because it runs the CLI.
+This tutorial runs one Specification against your web application in local Chrome. You need Bun 1.4.2 or newer, local Chrome, and an API key for a supported model provider. You can install and invoke Pickle with npm, pnpm, Yarn, or Bun; choose a tab in the command examples below. Bun must be installed because it runs the CLI.
 
 <Steps>
 <Step>
 
-### Install and initialize Pickle Spec
+### Install Pickle Spec
 
 From your application repository, run:
 
 ```npm
 npm install --save-dev @pickle-spec/cli
-npx pickle init
-mkdir -p features
 ```
-
-`pickle init` creates a configuration shell and a custom-adapter example. This tutorial uses the built-in web adapter, so delete the generated `pickle.extensions.ts` file.
 
 </Step>
 <Step>
 
-### Configure the web target
+### Initialize the project
 
-Replace `pickle.config.jsonc` with this file:
+```npm
+npx pickle init
+```
+
+`pickle init` asks for your application URL and model provider. It detects the dev server port from your `package.json` scripts. Pass `--yes` to accept the detected values, or `--url <url>` to set the URL directly.
+
+For `https://example.com`, it creates this configuration:
 
 <include cwd lang="jsonc" meta='title="pickle.config.jsonc"'>
   examples/web-quick-start/pickle.config.jsonc
 </include>
 
-The named `web` profile selects the built-in web adapter. `applicationRevision` lets a later matching run use the Execution cache.
-
-</Step>
-<Step>
-
-### Add the Specification
-
-Create `features/example.feature`:
+It also creates a first Specification. The assertion uses the first heading on the page, or the page title if there is no heading:
 
 <include cwd lang="gherkin" meta='title="features/example.feature"'>
   examples/web-quick-start/features/example.feature
 </include>
 
-The Feature state is required. Pickle derives durable IDs unless you add explicit `@pickle:id:*` tags.
+If Pickle cannot reach the URL, the file uses placeholder text and the command tells you to edit it. When your project has a `dev` or `start` script, `pickle init` can also add an [Application server](/docs/guides/application-server) entry. `pickle run` then starts your application when it is not already running.
 
 </Step>
 <Step>
 
 ### Add the model key
 
-Create `.env` in your project root:
+`pickle init` writes `.env.example` with the variable for your provider and adds `.env` to `.gitignore`. Create `.env` next to it:
 
 ```dotenv
 ANTHROPIC_API_KEY=your-api-key
 ```
 
-Bun loads `.env` automatically. Do not commit API keys.
+Bun loads `.env` automatically. Do not commit API keys. You can also store the key in Studio under **Settings → Credentials**.
 
 </Step>
 <Step>
 
-### Check and run the project
+### Check the setup
 
 ```npm
-npx pickle check
-npx pickle run --profile web
+npx pickle doctor
 ```
 
-`pickle check` validates the configuration, Gherkin, Feature state, and identity metadata without opening Chrome. The run opens a clean browser session and reports the Scenario result in the terminal.
+`pickle doctor` validates project files, launches and closes local Chrome, checks that your application URL responds, and confirms that a model key is available. Every failed check includes the command or setting that fixes it.
+
+</Step>
+<Step>
+
+### Run and inspect
+
+```npm
+npx pickle run
+npx pickle studio
+```
+
+The run opens a clean browser session and prints each Scenario result. It then prints the Test run ID and the next commands. Studio opens on the same project, so you can inspect steps, screenshots, and diagnostics, and rerun failures.
 
 </Step>
 </Steps>

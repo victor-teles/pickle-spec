@@ -217,7 +217,7 @@ Feature: Search
       await page.getByRole('button', { name: 'Pickle Spec' }).click()
 
       expect(new URL(page.url()).pathname).toBe('/')
-      await page.getByRole('heading', { name: 'Checkout' }).waitFor()
+      await page.getByRole('heading', { name: 'Checkout', level: 2 }).waitFor()
     } finally {
       await page.close()
       child.kill()

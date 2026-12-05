@@ -1,7 +1,8 @@
 import { openTestRunStore } from '@pickle-spec/runner'
 import cliPackage from '../../package.json' with { type: 'json' }
 import type { RunCommandInput } from '../command-inputs'
-import { loadConfig, type PickleConfig } from '../configuration/config'
+import type { PickleConfig } from '../configuration/config'
+import { loadConfigWithStoredSecrets } from '../configuration/secrets'
 import {
   commandErrorFrom,
   withRecoveryFailure,
@@ -13,6 +14,7 @@ import {
   testRunExportFailed,
   writeRunOutputs,
 } from './run-outputs'
+import { nextStepLines } from './run-report'
 import { createRunReporter, terminalReporterCapabilities } from './run-reporter'
 import {
   createRunReportingSession,
@@ -83,6 +85,9 @@ async function executeRunCommand(context: RunCommandContext): Promise<number> {
   )
   const reporterFailure = context.reporting.failure()
   if (reporterFailure) throw reporterFailure.error
+  if (context.args.reporter !== 'ndjson') {
+    for (const line of nextStepLines(started.id, exitStatus)) console.log(line)
+  }
   return testRunExportFailed(outputOutcomes) ? 2 : exitStatus.exitCode
 }
 
@@ -174,7 +179,7 @@ async function recoverRunCommand(
 }
 
 export async function runCommand(args: RunCommandInput): Promise<number> {
-  const config = await loadConfig(args.configPath)
+  const config = await loadConfigWithStoredSecrets(args.configPath)
   const root = process.cwd()
   const controller = new AbortController()
   const onSigint = () => controller.abort()

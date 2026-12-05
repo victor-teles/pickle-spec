@@ -35,6 +35,7 @@ import {
 type FirstRunOnboardingProps = {
   activeProfileId?: string
   currentSpecification?: StudioSpecification
+  onNewSpecification: () => void
   onOpenSettings: () => void
   onRun: (request: StudioRunRequest) => Promise<void>
   project: StudioProject
@@ -153,7 +154,10 @@ function DismissFirstRunButton(props: { onDismiss: () => void }) {
   )
 }
 
-function EmptyProjectOnboarding(props: { onDismiss: () => void }) {
+function EmptyProjectOnboarding(props: {
+  onDismiss: () => void
+  onNewSpecification: () => void
+}) {
   return (
     <section
       aria-labelledby="first-run-title"
@@ -171,6 +175,11 @@ function EmptyProjectOnboarding(props: { onDismiss: () => void }) {
             <DismissFirstRunButton onDismiss={props.onDismiss} />
           </CardAction>
         </CardHeader>
+        <CardContent>
+          <Button type="button" onClick={props.onNewSpecification}>
+            New Specification
+          </Button>
+        </CardContent>
       </Card>
     </section>
   )
@@ -299,7 +308,12 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   const state = firstRunOnboardingState(props)
   if (dismissed || state.kind === 'complete') return null
   if (state.kind === 'empty-project') {
-    return <EmptyProjectOnboarding onDismiss={handleDismiss} />
+    return (
+      <EmptyProjectOnboarding
+        onDismiss={handleDismiss}
+        onNewSpecification={props.onNewSpecification}
+      />
+    )
   }
   return (
     <ActiveFirstRunOnboarding

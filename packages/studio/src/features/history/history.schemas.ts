@@ -1,4 +1,5 @@
 import type { TestRunComparison } from '@pickle-spec/runner'
+import type { StudioLatestResults } from './history.contracts'
 import { testResultSchema } from '@pickle-spec/runner/schemas'
 import { z } from 'zod'
 
@@ -45,3 +46,26 @@ export const historyPinSchema = z.object({
   pinned: z.boolean(),
 })
 export const historyDeletionSchema = z.object({ removed: z.array(z.string()) })
+export const latestResultsSchema: z.ZodType<StudioLatestResults> = z.object({
+  results: z.array(
+    z.object({
+      specificationUri: z.string(),
+      scenarioId: z.string(),
+      examplesRowId: z.string().optional(),
+      profileId: z.string(),
+      scenarioName: z.string(),
+      state: z.enum([
+        'passed',
+        'failed',
+        'skipped',
+        'cancelled',
+        'infrastructure-error',
+      ]),
+      runId: z.string(),
+      finishedAt: z.string().optional(),
+      attempt: z.number().int().positive(),
+    }),
+  ),
+  scannedRuns: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+})

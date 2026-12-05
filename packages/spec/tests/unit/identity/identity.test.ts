@@ -98,19 +98,21 @@ Feature: Checkout
     ).not.toThrow()
   })
 
-  test('rejects missing state, duplicate, malformed, and conflicting metadata', () => {
+  test('accepts a Feature without a state tag as active', () => {
     expect(() =>
       validateSpecificationMetadata([
         {
-          uri: 'features/missing.feature',
-          source: `Feature: Missing
-  Scenario: Needs identity
-    Then validation fails
+          uri: 'features/untagged.feature',
+          source: `Feature: Untagged
+  Scenario: Runs as active
+    Then validation passes
 `,
         },
       ]),
-    ).toThrow(/missing a Specification state/)
+    ).not.toThrow()
+  })
 
+  test('rejects duplicate, malformed, and conflicting metadata', () => {
     expect(() =>
       validateSpecificationMetadata([
         {

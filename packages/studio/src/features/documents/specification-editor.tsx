@@ -16,10 +16,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../components/ui/dialog'
-import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Textarea } from '../../components/ui/textarea'
 import type { StudioApi } from '../../lib/studio-api'
+import {
+  type GherkinDiagnostic,
+  previewDiagnostics,
+} from './gherkin-diagnostics'
+import type { NavigationGuard } from '../studio/use-studio-navigation'
 import { GherkinEditor } from './gherkin-editor'
 import type { GherkinCatalog } from './gherkin-language'
 import { SpecificationMetadataForm } from './specification-metadata'
@@ -65,10 +69,13 @@ type SpecificationEditorProps = {
   linkTemplates?: Readonly<Record<string, string>>
   api: StudioApi
   onCatalogChange: () => Promise<void>
-  onCreated?: (uri: string) => void
   onError: (message?: string) => void
   onModeChange?: (mode: 'view' | 'edit') => void
+  registerNavigationGuard?: (guard: NavigationGuard | null) => void
 }
+
+const previewDelayMs = 400
+const noDiagnostics: readonly GherkinDiagnostic[] = []
 
 function useSpecificationEditorState(initialMode: 'view' | 'edit' = 'view') {
   const [mode, setMode] = useState<'view' | 'edit'>(initialMode)
@@ -77,10 +84,12 @@ function useSpecificationEditorState(initialMode: 'view' | 'edit' = 'view') {
   const [savedSource, setSavedSource] = useState('')
   const [catalog, setCatalog] = useState<GherkinCatalog>(emptyCatalog)
   const [prompt, setPrompt] = useState('')
-  const [newUri, setNewUri] = useState('')
   const [review, setReview] = useState<ReviewState>()
   const [conflict, setConflict] = useState<ConflictState>()
   const [discardOpen, setDiscardOpen] = useState(false)
+  const [diagnostics, setDiagnostics] =
+    useState<readonly GherkinDiagnostic[]>(noDiagnostics)
+  const pendingNavigationRef = useRef<(() => void) | null>(null)
   const dirtyRef = useRef(false)
   const dirty = source !== savedSource
   dirtyRef.current = dirty
@@ -88,11 +97,12 @@ function useSpecificationEditorState(initialMode: 'view' | 'edit' = 'view') {
     buffer,
     catalog,
     conflict,
+    diagnostics,
     dirty,
     dirtyRef,
     discardOpen,
+    pendingNavigationRef,
     mode,
-    newUri,
     prompt,
     review,
     savedSource,
@@ -100,9 +110,9 @@ function useSpecificationEditorState(initialMode: 'view' | 'edit' = 'view') {
     setBuffer,
     setCatalog,
     setConflict,
+    setDiagnostics,
     setDiscardOpen,
     setMode,
-    setNewUri,
     setPrompt,
     setReview,
     setSavedSource,
@@ -138,12 +148,8 @@ class SpecificationEditorController {
     this.state.setCatalog(nextCatalog)
   }
 
-  async write(
-    nextSource: string,
-    options: { create?: boolean; uri?: string } = {},
-  ): Promise<void> {
+  async write(nextSource: string): Promise<void> {
     if (!this.state.buffer) return
-    const uri = options.uri ?? this.state.buffer.uri
     let written: SpecificationBuffer
     try {
       written = await this.props.api(
@@ -153,12 +159,9 @@ class SpecificationEditorController {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
-            uri,
+            uri: this.state.buffer.uri,
             source: nextSource,
-            expectedRevision: options.create
-              ? undefined
-              : this.state.buffer.revision,
-            create: options.create,
+            expectedRevision: this.state.buffer.revision,
           }),
         },
       )
@@ -169,21 +172,6 @@ class SpecificationEditorController {
       this.state.setConflict(nextConflict)
       return
     }
-    await this.acceptWritten(written, options, this.state.buffer.uri)
-  }
-
-  private async acceptWritten(
-    written: SpecificationBuffer,
-    options: { create?: boolean; uri?: string },
-    currentUri: string,
-  ) {
-    if (options.create && options.uri && options.uri !== currentUri) {
-      this.state.setReview(undefined)
-      this.state.setConflict(undefined)
-      await this.props.onCatalogChange()
-      this.props.onCreated?.(options.uri)
-      return
-    }
     this.state.setBuffer(written)
     this.state.setSource(written.source)
     this.state.setSavedSource(written.source)
@@ -192,7 +180,31 @@ class SpecificationEditorController {
     await this.props.onCatalogChange()
   }
 
-  async save(): Promise<void> {
+  async check(): Promise<void> {
+    if (!this.state.buffer || this.state.mode !== 'edit') return
+    try {
+      await this.props.api(
+        '/api/documents/preview',
+        specificationPreviewSchema,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            uri: this.state.buffer.uri,
+            source: this.state.source,
+          }),
+        },
+      )
+      this.state.setDiagnostics(noDiagnostics)
+    } catch (reason) {
+      this.state.setDiagnostics(
+        previewDiagnostics(reason)?.diagnostics ?? noDiagnostics,
+      )
+    }
+  }
+
+  async save(): Promise<boolean> {
+    if (!this.state.dirty) return true
     this.props.onError()
     try {
       const preview = await this.props.api(
@@ -208,8 +220,19 @@ class SpecificationEditorController {
         },
       )
       await this.write(preview.source)
+      this.state.setDiagnostics(noDiagnostics)
+      return true
     } catch (reason) {
-      this.props.onError(reasonMessage(reason))
+      const failure = previewDiagnostics(reason)
+      if (failure) {
+        this.state.setDiagnostics(failure.diagnostics)
+        this.props.onError(
+          'Fix the Gherkin errors marked in the editor before saving.',
+        )
+      } else {
+        this.props.onError(reasonMessage(reason))
+      }
+      return false
     }
   }
 
@@ -217,8 +240,6 @@ class SpecificationEditorController {
     if (!this.state.buffer) return
     this.props.onError()
     try {
-      const creating = Boolean(this.state.newUri.trim())
-      const uri = creating ? this.state.newUri.trim() : this.state.buffer.uri
       const proposal = await this.props.api(
         '/api/documents/propose',
         specificationPreviewSchema,
@@ -227,8 +248,8 @@ class SpecificationEditorController {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             prompt: this.state.prompt,
-            uri,
-            currentSource: creating ? undefined : this.state.source,
+            uri: this.state.buffer.uri,
+            currentSource: this.state.source,
           }),
         },
       )
@@ -238,8 +259,7 @@ class SpecificationEditorController {
           'AI assistance proposes Gherkin. Accept to write the Specification after review.',
         diff: proposal.diff,
         confirmLabel: 'Accept proposal',
-        onConfirm: () =>
-          this.write(proposal.source, creating ? { create: true, uri } : {}),
+        onConfirm: () => this.write(proposal.source),
       })
     } catch (reason) {
       this.props.onError(reasonMessage(reason))
@@ -254,12 +274,45 @@ class SpecificationEditorController {
     this.setMode('view')
   }
 
+  savedRevision(): string | undefined {
+    return this.state.buffer?.revision
+  }
+
+  guardNavigation(proceed: () => void): boolean {
+    if (!this.state.dirtyRef.current) return false
+    this.state.pendingNavigationRef.current = proceed
+    this.state.setDiscardOpen(true)
+    return true
+  }
+
+  stay(): void {
+    this.state.pendingNavigationRef.current = null
+    this.state.setDiscardOpen(false)
+  }
+
+  async saveAndLeave(): Promise<void> {
+    if (!(await this.save())) {
+      this.stay()
+      return
+    }
+    this.leave()
+  }
+
   discardEdits(): void {
     if (!this.state.buffer) return
     this.state.setSource(this.state.buffer.source)
     this.state.setSavedSource(this.state.buffer.source)
+    this.state.setDiagnostics(noDiagnostics)
+    this.state.dirtyRef.current = false
+    this.leave()
+  }
+
+  private leave(): void {
+    const pending = this.state.pendingNavigationRef.current
+    this.state.pendingNavigationRef.current = null
     this.state.setDiscardOpen(false)
-    this.setMode('view')
+    if (pending) pending()
+    else this.setMode('view')
   }
 }
 
@@ -332,6 +385,8 @@ function watchEditorDocument(
     const event = parsed.data
     void onCatalogChange.current()
     if (event.uri !== uri) return
+    // Studio's own save arrives as a disk change with the saved revision.
+    if (event.revision === controller.current.savedRevision()) return
     if (!dirty.current) {
       void controller.current.load(uri)
       return
@@ -345,10 +400,63 @@ function watchEditorDocument(
   return () => socket.close()
 }
 
+function useEditingSafeguards(
+  props: SpecificationEditorProps,
+  controller: SpecificationEditorController,
+  state: EditorState,
+): void {
+  const controllerRef = useRef(controller)
+  controllerRef.current = controller
+  const editing = state.mode === 'edit'
+  const { registerNavigationGuard } = props
+
+  useEffect((): (() => void) | undefined => {
+    if (!editing || !registerNavigationGuard) return undefined
+    registerNavigationGuard((proceed) =>
+      controllerRef.current.guardNavigation(proceed),
+    )
+    return () => registerNavigationGuard(null)
+  }, [editing, registerNavigationGuard])
+
+  useEffect((): (() => void) | undefined => {
+    if (!editing) return undefined
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented) return
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== 's'
+      ) {
+        return
+      }
+      event.preventDefault()
+      void controllerRef.current.save()
+    }
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      if (state.dirtyRef.current) event.preventDefault()
+    }
+    addEventListener('keydown', handleKeyDown)
+    addEventListener('beforeunload', handleBeforeUnload)
+    return () => {
+      removeEventListener('keydown', handleKeyDown)
+      removeEventListener('beforeunload', handleBeforeUnload)
+    }
+  }, [editing, state.dirtyRef])
+
+  useEffect((): (() => void) | undefined => {
+    if (!editing || !state.dirty) return undefined
+    const timer = setTimeout(
+      () => void controllerRef.current.check(),
+      previewDelayMs,
+    )
+    return () => clearTimeout(timer)
+  }, [editing, state.dirty, state.source])
+}
+
 export function SpecificationEditor(props: SpecificationEditorProps) {
   const state = useSpecificationEditorState(props.initialMode)
   const controller = new SpecificationEditorController(props, state)
   useEditorSynchronization(props, controller, state)
+  useEditingSafeguards(props, controller, state)
 
   if (!state.buffer) {
     return (
@@ -441,7 +549,9 @@ function EditorWorkspace(
         <GherkinEditor
           source={state.source}
           catalog={state.catalog}
+          diagnostics={state.diagnostics}
           onChange={state.setSource}
+          onSave={() => void props.controller.save()}
         />
         <AiAssistance state={state} controller={props.controller} />
       </div>
@@ -459,27 +569,17 @@ function AiAssistance(props: {
       <Textarea
         id="specification-prompt"
         aria-label="AI prompt"
-        placeholder="Describe a change or a new Specification"
+        placeholder="Describe a change to this Specification"
         value={props.state.prompt}
         onChange={(event) => props.state.setPrompt(event.target.value)}
       />
-      <div className="space-y-1">
-        <Label htmlFor="new-specification-uri">New Specification path</Label>
-        <Input
-          id="new-specification-uri"
-          aria-label="New Specification path"
-          placeholder="features/search.feature"
-          value={props.state.newUri}
-          onChange={(event) => props.state.setNewUri(event.target.value)}
-        />
-      </div>
       <Button
         type="button"
         variant="outline"
         disabled={!props.state.prompt.trim()}
         onClick={() => void props.controller.propose()}
       >
-        Propose Specification
+        Propose change
       </Button>
     </div>
   )
@@ -581,29 +681,43 @@ function DiscardDialog(props: {
   state: EditorState
   controller: SpecificationEditorController
 }) {
+  const leaving = props.state.pendingNavigationRef.current !== null
   return (
     <Dialog
       open={props.state.discardOpen}
-      onOpenChange={props.state.setDiscardOpen}
+      onOpenChange={(open) => {
+        if (!open) props.controller.stay()
+      }}
     >
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>Discard unsaved Gherkin?</DialogTitle>
           <DialogDescription>
-            View mode will reload the last saved Specification and drop local
-            edits.
+            {leaving
+              ? 'You have unsaved edits. Save them, discard them, or stay in the editor.'
+              : 'View mode will reload the last saved Specification and drop local edits.'}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button
             type="button"
             variant="outline"
-            onClick={() => props.state.setDiscardOpen(false)}
+            onClick={() => props.controller.stay()}
           >
             Keep editing
           </Button>
-          <Button type="button" onClick={() => props.controller.discardEdits()}>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => props.controller.discardEdits()}
+          >
             Discard edits
+          </Button>
+          <Button
+            type="button"
+            onClick={() => void props.controller.saveAndLeave()}
+          >
+            Save and continue
           </Button>
         </DialogFooter>
       </DialogContent>

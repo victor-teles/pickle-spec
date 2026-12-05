@@ -276,7 +276,7 @@ Feature: Checkout
         ),
       ).toBe(0)
       await page.keyboard.press('Escape')
-      await page.getByRole('button', { name: 'Show Left sidebar' }).click()
+      await page.getByRole('button', { name: 'Hide Left sidebar' }).waitFor()
       await page.getByRole('button', { name: 'Show Bottom panel' }).click()
       const run = page.getByRole('button', { name: 'Run all Specifications' })
       await tabTo(page, run)

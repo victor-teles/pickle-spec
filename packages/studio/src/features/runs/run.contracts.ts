@@ -17,6 +17,7 @@ export interface StudioRunRequest {
   rerunId?: string
   failures?: boolean
   refreshCache?: boolean
+  cacheOnly?: boolean
 }
 
 export interface StudioRunSnapshot {

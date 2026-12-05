@@ -4,6 +4,7 @@ import type {
   ExecutionMode,
   ScenarioAttempt,
 } from '@pickle-spec/runner'
+import type { ResultInspectionLocation } from './result-inspection'
 
 export type TestResultState =
   | 'passed'
@@ -76,6 +77,7 @@ export type MatrixCell = {
   profileId: string
   state: TestResultState | 'running'
   result?: TestResult
+  location?: ResultInspectionLocation
 }
 
 export type RunView = {

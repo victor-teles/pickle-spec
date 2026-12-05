@@ -434,7 +434,7 @@ Feature: Selection
 
   expect(exitCode).toBe(2)
   expect(finalOutput).toContain(
-    'ERROR No Scenarios match the current selection',
+    'ERROR No Scenarios match the current selection. Check the path',
   )
   expect(finalOutput).not.toContain('Run failed')
   expect(finalOutput).not.toContain('Specifications  ')
