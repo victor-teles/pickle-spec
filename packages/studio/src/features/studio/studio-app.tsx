@@ -4,6 +4,11 @@ import { studioApi } from '../../lib/studio-api'
 import { NewSpecificationDialog } from '../documents/new-specification-dialog'
 import { FirstRunOnboarding } from '../onboarding/first-run-onboarding'
 import {
+  firstRunOnboardingState,
+  type SettingsLink,
+} from '../onboarding/first-run-onboarding-model'
+import { useFirstRunGuide } from '../onboarding/use-first-run-guide'
+import {
   failedOnlyRun,
   runBlock,
   runScopeRequest,
@@ -149,6 +154,7 @@ function StudioAreaContent(props: {
           onProject={data.setProject}
           onError={data.setErrorMessage}
           section={navigation.route.section}
+          field={navigation.route.field}
         />
       </div>
     )
@@ -178,6 +184,7 @@ function StudioAreaContent(props: {
 
 function StudioWorkspace({ studio }: { studio: StudioController }) {
   const { data } = studio
+  const firstRunGuide = useFirstRunGuide()
   if (!data.project) return null
   const workbench = specificationsWorkbenchModel({
     live: studio.run.activeLive,
@@ -189,9 +196,29 @@ function StudioWorkspace({ studio }: { studio: StudioController }) {
   const batchWorkbenchVisible =
     workbench.kind === 'batch' && specificationsWorkbenchVisible
 
-  function handleOpenSettings() {
-    studio.actions.selectArea('Settings')
+  function handleOpenSettings(link?: SettingsLink) {
+    if (!link) {
+      studio.actions.selectArea('Settings')
+      return
+    }
+    studio.navigation.navigate({
+      kind: 'settings',
+      section: link.section,
+      field: link.field,
+    })
   }
+
+  const firstRunInput = {
+    activeProfileId: studio.activeProfileId,
+    currentSpecification: studio.selection.selected,
+    project: data.project,
+    readinessAttempt: studio.run.readinessAttempt,
+    running: studio.run.running,
+    runsIndex: data.runsIndex,
+  }
+  const firstRunGuideHidden =
+    firstRunGuide.dismissed &&
+    firstRunOnboardingState(firstRunInput).kind !== 'complete'
 
   const scope = studio.runScope
   const failedOnly = failedOnlyRun(data.runsIndex, scope)
@@ -223,6 +250,8 @@ function StudioWorkspace({ studio }: { studio: StudioController }) {
           }
         }}
         onShowShortcuts={() => studio.shortcuts.setOpen(true)}
+        firstRunGuideHidden={firstRunGuideHidden}
+        onShowFirstRunGuide={firstRunGuide.reopen}
         onJumpRun={studio.actions.jumpRun}
         onJumpSpecification={studio.selection.jumpToSpecification}
         onOpenChange={studio.commandPalette.setVisibility}
@@ -241,15 +270,15 @@ function StudioWorkspace({ studio }: { studio: StudioController }) {
       />
       {studio.authoring ? null : (
         <FirstRunOnboarding
-          activeProfileId={studio.activeProfileId}
+          {...firstRunInput}
+          dismissed={firstRunGuide.dismissed}
+          focusRequest={firstRunGuide.focusRequest}
+          onDismiss={firstRunGuide.dismiss}
           onNewSpecification={() => studio.newSpecification.setOpen(true)}
-          currentSpecification={studio.selection.selected}
           onOpenSettings={handleOpenSettings}
-          onRun={studio.run.startRun}
-          project={data.project}
-          readinessAttempt={studio.run.readinessAttempt}
-          running={studio.run.running}
-          runsIndex={data.runsIndex}
+          onRun={async (request) => {
+            await studio.run.startRun(request)
+          }}
         />
       )}
       <StudioAreaContent studio={studio} workbench={workbench} />
@@ -267,6 +296,12 @@ function StudioWorkspace({ studio }: { studio: StudioController }) {
           })
         }}
         onOpenChange={studio.newSpecification.setOpen}
+        onOpenCredentials={() =>
+          studio.navigation.navigate({
+            kind: 'settings',
+            section: 'credentials',
+          })
+        }
         open={studio.newSpecification.open}
         proposalsAvailable={data.project.proposalsAvailable ?? false}
       />

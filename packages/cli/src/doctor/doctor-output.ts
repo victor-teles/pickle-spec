@@ -13,7 +13,7 @@ export interface DoctorReportOptions {
   verbose: boolean
 }
 
-type DoctorCheck =
+export type DoctorCheck =
   | {
       kind: 'passed'
       title: string
@@ -79,7 +79,7 @@ function projectFilesCheck(report: DoctorReport): DoctorCheck {
   }
 }
 
-function doctorChecks(report: DoctorReport): DoctorCheck[] {
+export function doctorChecks(report: DoctorReport): DoctorCheck[] {
   const checks: DoctorCheck[] = [projectFilesCheck(report)]
   for (const item of report.diagnostics) {
     const title = diagnosticTitle(item.diagnostic.id)

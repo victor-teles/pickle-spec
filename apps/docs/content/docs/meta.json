@@ -1,12 +1,16 @@
 {
   "title": "Pickle Spec",
   "pages": [
+    "---Pickle Spec---",
     "index",
     "installation",
     "web",
     "concepts",
     "native",
     "guides",
+    "recipes",
+    "migration",
+    "examples",
     "reference",
     "extending",
     "contributing"

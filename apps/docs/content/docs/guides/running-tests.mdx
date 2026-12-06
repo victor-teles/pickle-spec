@@ -31,6 +31,24 @@ npx pickle run "features/**/*.feature" --shard 1/3
 npx pickle run "features/**/*.feature" --concurrency 5 --retries 1
 ```
 
+### Rerun on save
+
+Keep a terminal open while you edit Specifications. Watch mode runs the
+selection once, then reruns the Scenarios of each Feature file you save, or the
+full selection when you save `pickle.config.jsonc`:
+
+```npm
+npx pickle run --watch
+npx pickle run --watch --tag "@smoke" --cache-only
+```
+
+Filters and execution options apply to every cycle. Bursts of saves are
+combined, and a save during a run queues one rerun after it. Each cycle is a
+persisted Test run that you can open in Studio's Runs history; Studio lists it
+after its run index reloads, and does not stream a run started by another
+process live. Press Ctrl-C to cancel the active run and stop watching. See
+[Watch mode](/docs/reference/cli#watch-mode) for the options it rejects.
+
 ### Capture diagnostics
 
 Choose screenshots, application output, or evidence persistence for one run:
@@ -88,4 +106,5 @@ Use `--reporter ndjson` when an integration needs the versioned run-event and
 test-result records as newline-delimited JSON. The human reporter format is not
 a machine-readable contract.
 
-See [Test runs and exports](/docs/guides/results) for reruns, comparisons, and output formats.
+See [Test runs and exports](/docs/guides/results) for reruns, comparisons, and output formats,
+and [Run in CI](/docs/guides/ci) for a GitHub Actions workflow.

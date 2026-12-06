@@ -1,4 +1,5 @@
-import { appendFile, rm } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { appendFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { RunEvent, RunEventPayload } from '../../execution/run-scenario'
 import {
@@ -139,7 +140,16 @@ async function materializePersistedRun(
   if (state.metadata.applicationRevision) {
     manifest.applicationRevision = state.metadata.applicationRevision
   }
-  await Bun.write(state.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  // Write then rename so concurrent readers (Studio, `pickle mcp`) never see a
+  // truncated manifest while a run is still materializing.
+  const stagedPath = `${state.manifestPath}.${randomUUID()}.tmp`
+  await Bun.write(stagedPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  try {
+    await rename(stagedPath, state.manifestPath)
+  } catch (error) {
+    await rm(stagedPath, { force: true })
+    throw error
+  }
   await state.onMaterialize(manifest)
   return manifest
 }

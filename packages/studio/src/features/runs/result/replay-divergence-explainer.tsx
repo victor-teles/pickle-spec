@@ -7,6 +7,11 @@ import {
   CardHeader,
   CardTitle,
 } from '../../../components/ui/card'
+import {
+  displayGlossary,
+  replayDivergenceHeadline,
+} from '../../glossary/display-glossary'
+import { GlossaryTerm } from '../../glossary/glossary-term'
 import type { ReplayDivergenceExplanation } from './replay-divergence'
 
 type ReplayDivergenceExplainerProps = {
@@ -16,6 +21,19 @@ type ReplayDivergenceExplainerProps = {
 function stepCountLabel(stepCount: number): string {
   if (stepCount === 0) return 'No steps replayed'
   return `${stepCount} ${stepCount === 1 ? 'step' : 'steps'} replayed and sealed`
+}
+
+function StageLabel(props: {
+  number: number
+  id: 'divergence' | 'sealed-prefix' | 'adaptive-fallback'
+}) {
+  return (
+    <p className="text-xs font-medium text-foreground">
+      <GlossaryTerm id={props.id}>
+        {props.number} · {displayGlossary[props.id].label}
+      </GlossaryTerm>
+    </p>
+  )
 }
 
 export function ReplayDivergenceExplainer(
@@ -45,18 +63,19 @@ export function ReplayDivergenceExplainer(
       <CardHeader>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <CardTitle id={titleId} role="heading" aria-level={4}>
-            Replay divergence
+            {replayDivergenceHeadline(divergence.stepIndex + 1, fallback.kind)}
           </CardTitle>
           <Badge>Adaptive fallback</Badge>
         </div>
         <CardDescription>
-          Replay stopped matching at this step. Adaptive execution took over.
+          Replay stopped matching the application at this step, so model
+          inference ran from there. This result counts as Adaptive, not Replay.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <ol className="grid min-w-0 gap-4 @2xl/replay:grid-cols-3">
           <li className="min-w-0 space-y-2 border-t border-border pt-3">
-            <Badge>1 · Divergence</Badge>
+            <StageLabel number={1} id="divergence" />
             <p className="font-mono text-xs leading-relaxed text-foreground [overflow-wrap:anywhere]">
               {divergence.stepText}
             </p>
@@ -66,7 +85,7 @@ export function ReplayDivergenceExplainer(
             </p>
           </li>
           <li className="min-w-0 space-y-2 border-t border-border pt-3">
-            <Badge>2 · Sealed prefix</Badge>
+            <StageLabel number={2} id="sealed-prefix" />
             <p className="text-sm font-medium text-foreground">
               {stepCountLabel(sealedPrefix.stepCount)}
             </p>
@@ -75,7 +94,7 @@ export function ReplayDivergenceExplainer(
             </p>
           </li>
           <li className="min-w-0 space-y-2 border-t border-border pt-3">
-            <Badge>3 · Adaptive</Badge>
+            <StageLabel number={3} id="adaptive-fallback" />
             <p className="text-sm font-medium text-foreground">
               {fallbackTitle}
             </p>

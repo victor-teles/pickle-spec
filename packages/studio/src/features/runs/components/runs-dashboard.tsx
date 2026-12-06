@@ -23,7 +23,7 @@ type RunsDashboardProps = {
   runsBlocked: boolean
   onCancel: (runId: string) => void
   onNavigate: (route: StudioRoute, replace?: boolean) => void
-  onRerun: (request: StudioRunRequest) => Promise<void>
+  onRerun: (request: StudioRunRequest) => Promise<string | undefined>
   reloadIndex: () => Promise<StudioRunsIndex>
 }
 

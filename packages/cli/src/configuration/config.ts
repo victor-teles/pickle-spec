@@ -24,6 +24,7 @@ import {
 } from '@pickle-spec/web'
 import { z } from 'zod'
 import { requiredValue } from '../required-value'
+import { applyJsoncEdits, type JsoncValue, jsoncChanges } from './jsonc-edit'
 
 export const defaultConfigFile = 'pickle.config.jsonc'
 export const defaultExtensionsFile = 'pickle.extensions.ts'
@@ -612,4 +613,89 @@ export async function saveConfig(
     resolve(root, selectedPath),
     `${JSON.stringify(config, null, 2)}\n`,
   )
+}
+
+const emptyConfigSource = '{\n  "schemaVersion": 1\n}\n'
+
+/** Identifies one version of the configuration file text. */
+export function configRevision(source: string): string {
+  return new Bun.CryptoHasher('sha256').update(source).digest('hex')
+}
+
+function configFilePath(configPath: string | undefined, root: string) {
+  const selectedPath = configPath ?? defaultConfigFile
+  if (!selectedPath.endsWith('.jsonc') && !selectedPath.endsWith('.json')) {
+    throw new Error('Configuration must use pickle.config.jsonc')
+  }
+  return { selectedPath, absolutePath: resolve(root, selectedPath) }
+}
+
+/** The configuration file text, or an empty string when it does not exist. */
+export async function readConfigSource(
+  configPath: string | undefined,
+  root = process.cwd(),
+): Promise<string> {
+  const file = Bun.file(configFilePath(configPath, root).absolutePath)
+  return (await file.exists()) ? file.text() : ''
+}
+
+function jsonValue(config: PickleConfig): JsoncValue {
+  return z.json().parse(JSON.parse(JSON.stringify(config)))
+}
+
+export class ConfigRevisionConflictError extends Error {
+  constructor(selectedPath: string) {
+    super(`${selectedPath} changed on disk after it was read`)
+    this.name = 'ConfigRevisionConflictError'
+  }
+}
+
+export interface UpdateConfigFileInput {
+  configPath?: string
+  root?: string
+  /** Rejects the write when the file no longer has this revision. */
+  expectedRevision?: string
+  update(config: PickleConfig): PickleConfig
+}
+
+/**
+ * Writes configuration changes into the existing file text. Only changed values
+ * are rewritten, so comments, formatting, and untouched settings stay as written.
+ */
+export async function updateConfigFile(
+  input: UpdateConfigFileInput,
+): Promise<void> {
+  const root = input.root ?? process.cwd()
+  const { selectedPath, absolutePath } = configFilePath(input.configPath, root)
+  const existing = await readConfigSource(input.configPath, root)
+  if (
+    input.expectedRevision !== undefined &&
+    configRevision(existing) !== input.expectedRevision
+  ) {
+    throw new ConfigRevisionConflictError(selectedPath)
+  }
+  const source = existing || emptyConfigSource
+  const raw = z.record(z.string(), z.json()).parse(parseJsonc(source))
+  if (Object.hasOwn(raw, 'web')) {
+    throw new Error(
+      `${selectedPath} uses the legacy top-level "web" block. Run pickle migrate to move it to executionTargetProfiles.<id>.web, then save again.`,
+    )
+  }
+  const current = normalizeWebConfiguration(validateConfigInput(raw))
+  const next = normalizeWebConfiguration(
+    validateConfigInput(input.update(current)),
+  )
+  const text = applyJsoncEdits(
+    source,
+    jsoncChanges(jsonValue(current), jsonValue(next)),
+  )
+  const written = normalizeWebConfiguration(
+    validateConfigInput(parseJsonc(text)),
+  )
+  if (jsoncChanges(jsonValue(written), jsonValue(next)).length > 0) {
+    throw new Error(
+      `Pickle Spec could not update ${selectedPath} without changing other settings. No changes were written.`,
+    )
+  }
+  await Bun.write(absolutePath, text)
 }

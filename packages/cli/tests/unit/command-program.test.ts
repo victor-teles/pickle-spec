@@ -41,6 +41,9 @@ const defaultActions: CliActions = {
   async doctor() {
     return 0
   },
+  async mcp() {
+    return 0
+  },
 }
 
 function cliActions(overrides: Partial<CliActions> = {}): CliActions {
@@ -217,6 +220,35 @@ describe('Commander CLI boundary', () => {
       model: 'google/gemini-3.6-flash',
       adapter: 'custom',
     })
+  })
+
+  test('maps watch mode and the CI workflow provider', async () => {
+    let run: RunCommandInput | undefined
+    let init: InitCommandInput | undefined
+    const { cli } = program(
+      cliActions({
+        async run(input) {
+          run = input
+          return 0
+        },
+        async init(input) {
+          init = input
+          return 0
+        },
+      }),
+    )
+
+    await cli.parse(['run', '--watch', '--tag', '@smoke'])
+    expect(run).toMatchObject({
+      watch: true,
+      selection: { tagExpression: '@smoke' },
+    })
+
+    await cli.parse(['init', '--ci', 'github'])
+    expect(init).toEqual({ yes: false, adapter: 'web', ci: 'github' })
+    await expect(cli.parse(['init', '--ci', 'gitlab'])).rejects.toThrow(
+      '--ci requires github',
+    )
   })
 
   test('returns the selected action exit code', async () => {

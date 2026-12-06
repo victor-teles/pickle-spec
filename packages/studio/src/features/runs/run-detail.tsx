@@ -15,7 +15,8 @@ import type { LiveResultInspection } from './result/live-result-inspection'
 import type { ResultInspectionLocation } from './result/result-inspection'
 import { EvidenceDetails } from './result/evidence-details'
 import { reasonMessage, resultBadgeVariant } from './result/result-presentation'
-import { RunAttempts } from './run-attempts'
+import { RunResults } from './run-results'
+import type { SpecificationEditorLink } from './result/why-it-failed'
 import { durationLabel, inferenceCountLabel } from './run-format'
 
 type RunDetailProps = {
@@ -32,6 +33,7 @@ type RunDetailProps = {
   ) => void
   onSelectLocation: (location: ResultInspectionLocation) => void
   onRerun: (request: StudioRunRequest) => Promise<void>
+  specificationEditor?: (uri: string) => SpecificationEditorLink | undefined
 }
 
 function useFetchedRunSnapshot(props: RunDetailProps) {
@@ -179,7 +181,7 @@ function LoadedRunDetail(
 
       <RunMetadata manifest={manifest} />
 
-      <RunAttempts {...props} running={running} />
+      <RunResults {...props} running={running} />
     </section>
   )
 }

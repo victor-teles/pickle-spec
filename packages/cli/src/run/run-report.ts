@@ -533,7 +533,7 @@ export function interruptionLines(
   ]
 }
 
-function testResultSummary(results: readonly TestResult[]): string {
+export function testResultSummary(results: readonly TestResult[]): string {
   const entries: ResultSummaryPresentation[] = [
     { states: ['failed'], singular: 'failed', plural: 'failed' },
     {

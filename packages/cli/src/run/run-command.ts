@@ -1,4 +1,4 @@
-import { openTestRunStore } from '@pickle-spec/runner'
+import { openTestRunStore, type TestResult } from '@pickle-spec/runner'
 import cliPackage from '../../package.json' with { type: 'json' }
 import type { RunCommandInput } from '../command-inputs'
 import type { PickleConfig } from '../configuration/config'
@@ -8,6 +8,7 @@ import {
   withRecoveryFailure,
 } from '../terminal/command-error'
 import { startProjectRun } from './execute-run'
+import type { ProjectRunOptions } from './project-run/types'
 import {
   finalizeMaterializedEvidence,
   reportTestRunExportOutcomes,
@@ -24,6 +25,19 @@ import { evaluateTestRunExitStatus } from './test-run-exit-status'
 
 type RunRecovery = { commandError: Error; exitCode?: number }
 
+/** Run command input plus the Specification files a watch cycle narrows to. */
+export type RunCycleInput = RunCommandInput &
+  Pick<ProjectRunOptions, 'specificationUris'> & {
+    /** Cancels this cycle, including before the Test run starts. */
+    signal?: AbortSignal
+  }
+
+export interface RunCycleOutcome {
+  exitCode: number
+  runId?: string
+  results: TestResult[]
+}
+
 const dayMs = 24 * 60 * 60 * 1000
 
 interface RunCommandState {
@@ -32,7 +46,7 @@ interface RunCommandState {
 }
 
 interface RunCommandContext {
-  args: RunCommandInput
+  args: RunCycleInput
   config: PickleConfig
   root: string
   controller: AbortController
@@ -41,7 +55,9 @@ interface RunCommandContext {
   state: RunCommandState
 }
 
-async function executeRunCommand(context: RunCommandContext): Promise<number> {
+async function executeRunCommand(
+  context: RunCommandContext,
+): Promise<RunCycleOutcome> {
   const runState = context.state
   const started = await startProjectRun({
     root: context.root,
@@ -88,7 +104,11 @@ async function executeRunCommand(context: RunCommandContext): Promise<number> {
   if (context.args.reporter !== 'ndjson') {
     for (const line of nextStepLines(started.id, exitStatus)) console.log(line)
   }
-  return testRunExportFailed(outputOutcomes) ? 2 : exitStatus.exitCode
+  return {
+    exitCode: testRunExportFailed(outputOutcomes) ? 2 : exitStatus.exitCode,
+    runId: started.id,
+    results: runs.map(({ result }) => result),
+  }
 }
 
 async function recoverMaterializedEvidence(
@@ -156,9 +176,15 @@ async function recoverInterruptedRun(
 async function recoverRunCommand(
   context: RunCommandContext,
   cause: Error,
-): Promise<number> {
+): Promise<RunCycleOutcome> {
   const interrupted = await recoverInterruptedRun(context, cause)
-  if (interrupted.exitCode !== undefined) return interrupted.exitCode
+  if (interrupted.exitCode !== undefined) {
+    return {
+      exitCode: interrupted.exitCode,
+      runId: context.state.startedRunId,
+      results: [],
+    }
+  }
   let commandError = await recoverMaterializedEvidence(
     context,
     interrupted.commandError,
@@ -178,11 +204,17 @@ async function recoverRunCommand(
   throw commandError
 }
 
-export async function runCommand(args: RunCommandInput): Promise<number> {
+/**
+ * Runs one persisted Test run with terminal reporting. Ctrl-C cancels the
+ * active run through its abort controller.
+ */
+export async function runCycle(args: RunCycleInput): Promise<RunCycleOutcome> {
   const config = await loadConfigWithStoredSecrets(args.configPath)
+  if (args.signal?.aborted) return { exitCode: 130, results: [] }
   const root = process.cwd()
   const controller = new AbortController()
   const onSigint = () => controller.abort()
+  args.signal?.addEventListener('abort', onSigint, { once: true })
   const reporter = createRunReporter(args.reporter ?? 'default', {
     projectRoot: root,
     version: cliPackage.version,
@@ -212,7 +244,12 @@ export async function runCommand(args: RunCommandInput): Promise<number> {
   } catch (error) {
     return recoverRunCommand(context, commandErrorFrom(error))
   } finally {
+    args.signal?.removeEventListener('abort', onSigint)
     process.off('SIGINT', onSigint)
     process.off('SIGWINCH', onResize)
   }
+}
+
+export async function runCommand(args: RunCommandInput): Promise<number> {
+  return (await runCycle(args)).exitCode
 }

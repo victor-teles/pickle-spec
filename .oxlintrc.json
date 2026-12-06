@@ -13,7 +13,49 @@
     "no-nested-ternary": "error",
     "no-param-reassign": "error",
     "typescript/no-non-null-assertion": "error",
-    "no-restricted-imports": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "express",
+            "message": "Use Bun.serve() (Studio: TanStack routes and server functions)."
+          },
+          {
+            "name": "better-sqlite3",
+            "message": "Use bun:sqlite."
+          },
+          {
+            "name": "ioredis",
+            "message": "Use Bun.redis."
+          },
+          {
+            "name": "pg",
+            "message": "Use Bun.sql."
+          },
+          {
+            "name": "postgres",
+            "message": "Use Bun.sql."
+          },
+          {
+            "name": "ws",
+            "message": "Use the built-in WebSocket."
+          },
+          {
+            "name": "execa",
+            "message": "Use Bun.$."
+          },
+          {
+            "name": "dotenv",
+            "message": "Bun loads .env automatically."
+          },
+          {
+            "name": "jest",
+            "message": "Tests use Vitest via each package's test script."
+          }
+        ]
+      }
+    ],
     "max-classes-per-file": [
       "error",
       {
@@ -49,7 +91,11 @@
       {
         "allow": ["**/*.css"]
       }
-    ]
+    ],
+    "pickle/no-cast-helper": "error",
+    "pickle/no-inline-cast-type": "error",
+    "pickle/no-screaming-snake-case": "error",
+    "pickle/studio-ui-primitives": "error"
   },
   "plugins": ["oxc", "typescript", "unicorn", "import"],
   "options": {
@@ -74,6 +120,10 @@
     {
       "name": "anti-slop",
       "specifier": "./tools/oxlint/anti-slop/index.ts"
+    },
+    {
+      "name": "pickle",
+      "specifier": "./tools/oxlint/pickle/index.ts"
     }
   ],
   "ignorePatterns": [
@@ -90,6 +140,7 @@
     ".windsurf/**",
     ".conductor/**",
     ".impeccable/**",
-    "tools/oxlint/anti-slop/**"
+    "tools/oxlint/anti-slop/**",
+    "tools/oxlint/pickle/**"
   ]
 }

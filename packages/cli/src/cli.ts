@@ -6,6 +6,7 @@ import { checkProject, migrateProject } from './configuration/project'
 import { initializeProject } from './configuration/project-init'
 import { runDoctorCommand } from './doctor/doctor'
 import { runCacheCommand } from './execution-cache/cache'
+import { runMcpCommand } from './mcp/mcp-command'
 import { runAppsCommand } from './mobile/apps'
 import {
   compareRuns,
@@ -13,11 +14,12 @@ import {
   importRunArchiveCommand,
 } from './run/run-archive-commands'
 import { runCommand } from './run/run-command'
+import { runWatchCommand } from './run/run-watch'
 import { runStudioCommand } from './studio/studio-command'
 import { errorMessage } from './terminal/command-error'
 
 const actions: CliActions = {
-  run: runCommand,
+  run: (input) => (input.watch ? runWatchCommand(input) : runCommand(input)),
   studio: runStudioCommand,
   async init(input) {
     await initializeProject(input)
@@ -37,6 +39,7 @@ const actions: CliActions = {
   apps: runAppsCommand,
   cache: runCacheCommand,
   doctor: runDoctorCommand,
+  mcp: runMcpCommand,
 }
 
 try {

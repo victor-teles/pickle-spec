@@ -1,0 +1,138 @@
+---
+title: From Playwright Test
+description: Map Playwright Test files, fixtures, projects, and reporters to Pickle Spec Specifications and configuration.
+---
+
+Playwright Test runs tests written as TypeScript or JavaScript code. Each test
+drives a page through locators and checks it with `expect`. Pickle Spec runs
+Gherkin Specifications instead. The web adapter resolves each step in a browser
+with a model (Adaptive execution), stores deterministic instructions in the
+Execution cache, and Replays them later without model calls.
+
+A migration rewrites tests as Scenarios. It does not convert code.
+
+## Concept map
+
+| Playwright Test                                       | Pickle Spec                                                                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Test file                                             | Specification: one `.feature` file with one Feature.                                                                |
+| `test.describe`                                       | Feature, or a `Rule` inside a Feature.                                                                              |
+| `test`                                                | Scenario.                                                                                                           |
+| `test.step`                                           | Gherkin step: `Given`, `When`, or `Then`.                                                                           |
+| Parameterized tests                                   | `Scenario Outline` with `Examples`.                                                                                 |
+| Locators                                              | No selectors in Specifications. Studio shows cached locators in the [Execution plan](/docs/guides/execution-plans). |
+| `expect` and web-first assertions                     | `Then` steps that state the visible outcome.                                                                        |
+| Fixtures (`page`, `context`, custom fixtures)         | None. Each Scenario attempt gets a new browser context.                                                             |
+| `beforeEach`, `afterEach`, global setup               | No hooks. Start and reset the application with [`server.command`](/docs/guides/application-server).                 |
+| `webServer` (`command`, `url`, `reuseExistingServer`) | `server` (`command`, `url`, `reuseExisting`) and `--reuse-server`.                                                  |
+| `use.baseURL`                                         | `web.baseUrl` in an execution target profile.                                                                       |
+| Projects                                              | Execution target profiles; select with `--profile`.                                                                 |
+| `retries`                                             | `execution.functionalRetries`, separate from `execution.infrastructureRetries`.                                     |
+| `workers`                                             | `concurrency` or `--concurrency`.                                                                                   |
+| `--shard=1/3`                                         | `--shard 1/3`.                                                                                                      |
+| `--grep` and tags                                     | `--scenario` for names, `--tag` for Gherkin tag expressions.                                                        |
+| `--last-failed`                                       | `--rerun <id> --failures`.                                                                                          |
+| Reporters (`list`, `junit`, `html`, `json`)           | Terminal reporter `default` or `ndjson`; `--output junit=…`, `html`, `json`, `ndjson`, `allure`, `archive`.         |
+| Screenshots and traces                                | Evidence per the evidence policy, shown in Studio and in the HTML export.                                           |
+| UI mode                                               | [Studio](/docs/guides/studio), for authoring Specifications and inspecting Test runs.                               |
+
+## Rewrite a test as a Scenario
+
+A Playwright test:
+
+```ts
+test("customer adds the backpack to the cart", async ({ page }) => {
+  await page.goto("/inventory");
+  await page.getByRole("button", { name: "Add to cart" }).first().click();
+  await expect(page.getByTestId("cart-badge")).toHaveText("1");
+});
+```
+
+The same behavior as a Scenario:
+
+```gherkin
+@pickle:state:active
+Feature: Shopping cart
+
+  Scenario: Customer adds the backpack to the cart
+    Given I am on the inventory page
+    When I add "Sauce Labs Backpack" to the cart
+    Then the shopping cart badge should show 1 item
+```
+
+- Name what a person sees, not how the page is built. Test IDs and CSS
+  selectors do not belong in steps; see
+  [Writing web scenarios](/docs/web/scenarios).
+- Give `Then` steps exact expectations, such as text or a count. Assertions on
+  values that the page does not show have no direct equivalent.
+- Setup that a test did through `request`, a database client, or a fixture
+  moves to the application's reset command or seed data. See
+  [Isolate test data](/docs/recipes/test-data-isolation).
+
+## Move the configuration
+
+Map `playwright.config.ts` settings to `pickle.config.jsonc`:
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "specifications": "features/**/*.feature",
+  "executionTargetProfiles": {
+    "web": {
+      "adapter": "web",
+      "web": {
+        "baseUrl": "http://localhost:3000",
+        "browser": {
+          "environment": "local",
+          "modelName": "anthropic/claude-sonnet-4-6",
+          "headless": true,
+        },
+      },
+    },
+  },
+  "server": {
+    "command": "npm run start",
+    "url": "http://localhost:3000",
+  },
+  "applicationRevision": "git:HEAD",
+  "execution": {
+    "infrastructureRetries": 1,
+    "functionalRetries": 1,
+  },
+  "concurrency": 2,
+}
+```
+
+The first run of each Scenario is Adaptive and needs the key for the configured
+model provider. With `applicationRevision` set, later runs against the same
+revision Replay without model calls. See
+[Adaptive execution and Replay](/docs/guides/replay).
+
+## Run both during the migration
+
+Pickle Spec reads only the `.feature` files that `specifications` matches, and
+Playwright Test reads only its test files. Both can live in one repository and
+run in the same CI pipeline while you move tests one at a time.
+
+## What does not translate
+
+- **Test code.** Loops, conditionals, helpers, and page objects have no place
+  to run.
+- **Fixtures and hooks.** No code runs before or after a Scenario.
+- **Network interception and API testing.** Pickle Spec has no equivalent of
+  `page.route` or the `request` fixture.
+- **Signed-in state.** There is no `storageState` equivalent. Each attempt
+  starts signed out. Reusing a signed-in session is planned and not available.
+- **Visual comparison.** There is no `toHaveScreenshot` equivalent. Visual
+  comparison is planned and not available.
+- **Browsers and devices.** The web adapter runs Chrome or Chromium: local,
+  attached through CDP, or a Browserbase session. Firefox, WebKit, and
+  Playwright device emulation are not targets.
+- **Component testing.** Pickle Spec runs Specifications against a running
+  application only.
+- **Merged shard reports.** Each shard is its own Test run with its own
+  outputs. Pickle Spec has no command that merges shard results.
+
+Check target status before you plan a migration: the
+[support matrix](/docs/reference/support-matrix) lists every target as
+unverified for the current release.

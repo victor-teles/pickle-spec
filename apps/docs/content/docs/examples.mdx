@@ -1,0 +1,50 @@
+---
+title: Examples
+description: Find the sample Specifications, configuration, and acceptance fixture in the Pickle Spec repository.
+---
+
+The Pickle Spec repository contains one example project and one quick-start
+example. Separate example repositories are planned; none exist yet.
+
+## SauceDemo example project
+
+[`apps/example`](https://github.com/victor-teles/pickle-spec/tree/main/apps/example)
+tests the public [SauceDemo](https://www.saucedemo.com/) practice storefront.
+Its [README](https://github.com/victor-teles/pickle-spec/blob/main/apps/example/README.md)
+explains how to run it.
+
+| File                                                                                                                                    | What it shows                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| [`pickle.config.jsonc`](https://github.com/victor-teles/pickle-spec/blob/main/apps/example/pickle.config.jsonc)                         | A `web` profile for a local browser, `smoke` and `regression` suites, timeouts, and `applicationRevision`. |
+| [`features/authentication.feature`](https://github.com/victor-teles/pickle-spec/blob/main/apps/example/features/authentication.feature) | Sign-in, rejected sign-in, required fields, and logout.                                                    |
+| [`features/catalog.feature`](https://github.com/victor-teles/pickle-spec/blob/main/apps/example/features/catalog.feature)               | Inventory completeness, price sorting, and product details.                                                |
+| [`features/cart.feature`](https://github.com/victor-teles/pickle-spec/blob/main/apps/example/features/cart.feature)                     | Adding, removing, and keeping products in the cart.                                                        |
+| [`features/checkout.feature`](https://github.com/victor-teles/pickle-spec/blob/main/apps/example/features/checkout.feature)             | The complete checkout journey, required customer information, and cancellation.                            |
+| [`package.json`](https://github.com/victor-teles/pickle-spec/blob/main/apps/example/package.json)                                       | Scripts for the smoke suite, the regression suite, one journey, and Studio.                                |
+
+The example uses Adaptive execution, so its first run needs a model key. It
+reads `GOOGLE_GENERATIVE_AI_API_KEY` for the configured Google model. Later
+runs against the same `applicationRevision` Replay from the local Execution
+cache.
+
+## Acceptance fixture
+
+[`apps/example/acceptance`](https://github.com/victor-teles/pickle-spec/tree/main/apps/example/acceptance)
+is a synthetic checkout application with one
+[Scenario](https://github.com/victor-teles/pickle-spec/blob/main/apps/example/acceptance/checkout.feature).
+It runs in three variants: the original application, a changed checkout
+target, and a wrong order total. The repository's browser tests use it to check
+failure and Replay behavior without a model key or external application.
+
+Its [README](https://github.com/victor-teles/pickle-spec/blob/main/apps/example/acceptance/README.md)
+explains how to run the checks, and
+[`verification.md`](https://github.com/victor-teles/pickle-spec/blob/main/apps/example/acceptance/verification.md)
+records the revision and results of the last recorded check, including what
+the fixture does not prove.
+
+## Web quick start
+
+The [web quick start](/docs/web/quick-start) builds a minimal project. Its
+files are in
+[`apps/docs/examples/web-quick-start`](https://github.com/victor-teles/pickle-spec/tree/main/apps/docs/examples/web-quick-start):
+one configuration and one Feature.

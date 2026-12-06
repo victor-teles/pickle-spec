@@ -22,6 +22,8 @@ const requiredPages = [
   'content/docs/guides/running-tests.mdx',
   'content/docs/guides/replay.mdx',
   'content/docs/guides/results.mdx',
+  'content/docs/guides/ci.mdx',
+  'content/docs/guides/coding-agents.mdx',
   'content/docs/extending/custom-adapters.mdx',
   'content/docs/contributing/development.mdx',
   'content/docs/contributing/packages.mdx',

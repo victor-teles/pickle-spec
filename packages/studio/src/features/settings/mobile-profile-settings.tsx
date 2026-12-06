@@ -2,13 +2,12 @@ import { mobileTargetDiscoveriesSchema } from '../project/project.schemas'
 import { useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent } from '../../components/ui/card'
-import { Input } from '../../components/ui/input'
-import { Label } from '../../components/ui/label'
 import type { StudioApi } from '../../lib/studio-api'
 import type {
   StudioMobileProfile,
   StudioMobileTargetDiscovery,
 } from '../../server/contracts'
+import { SettingField } from './setting-field'
 
 type MobileProfileSettingsProps = {
   api: StudioApi
@@ -132,40 +131,35 @@ function MobileApplicationFields(props: MobileProfileSettingsProps) {
       : ''
   return (
     <div className="grid gap-3 sm:grid-cols-3">
-      <div className="space-y-1">
-        <Label htmlFor="mobile-application-id">Application id</Label>
-        <Input
-          id="mobile-application-id"
-          aria-label="Mobile application id"
-          value={props.profile.application.id}
-          onChange={(event) => updateApplicationId(event.target.value)}
-        />
-      </div>
-      <div className="space-y-1">
-        <Label htmlFor="mobile-binary-path">Application binary</Label>
-        <Input
-          id="mobile-binary-path"
-          aria-label="Mobile application binary path"
-          value={binaryPath}
-          placeholder={
-            'installed' in props.profile.application
-              ? 'Uses the installed application'
-              : undefined
-          }
-          onChange={(event) => updateBinaryPath(event.target.value)}
-        />
-      </div>
-      <div className="space-y-1">
-        <Label htmlFor="mobile-target-id">Target id</Label>
-        <Input
-          id="mobile-target-id"
-          aria-label="Mobile target id"
-          value={props.profile.targetId ?? ''}
-          onChange={(event) =>
-            props.onChange({ ...props.profile, targetId: event.target.value })
-          }
-        />
-      </div>
+      <SettingField
+        id="mobile-application-id"
+        label="Application id"
+        ariaLabel="Mobile application id"
+        description="Package name or bundle id Pickle Spec launches."
+        value={props.profile.application.id}
+        onChange={updateApplicationId}
+      />
+      <SettingField
+        id="mobile-binary-path"
+        label="Application binary"
+        ariaLabel="Mobile application binary path"
+        description="Optional APK or app path to install before the run."
+        value={binaryPath ?? ''}
+        placeholder={
+          'installed' in props.profile.application
+            ? 'Uses the installed application'
+            : undefined
+        }
+        onChange={updateBinaryPath}
+      />
+      <SettingField
+        id="mobile-target-id"
+        label="Target id"
+        ariaLabel="Mobile target id"
+        description="Emulator or simulator to use. Discover targets to pick one."
+        value={props.profile.targetId ?? ''}
+        onChange={(targetId) => props.onChange({ ...props.profile, targetId })}
+      />
     </div>
   )
 }

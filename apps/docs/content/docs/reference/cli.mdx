@@ -14,7 +14,7 @@ npx pickle run --help
 
 | Command                                | Purpose                                                                                              |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `init`                                 | Create a runnable project; supports `--yes`, `--url`, `--model`, and `--adapter`.                    |
+| `init`                                 | Create a runnable project; supports `--yes`, `--url`, `--model`, `--adapter`, and `--ci github`.     |
 | `check`                                | Validate project files.                                                                              |
 | `doctor`                               | Check project files, browser, application URL, and model key; add `--verbose` to show passed checks. |
 | `migrate`                              | Preview and apply Specification metadata migrations.                                                 |
@@ -25,6 +25,7 @@ npx pickle run --help
 | `compare <baseline-id> <candidate-id>` | Compare persisted Test runs.                                                                         |
 | `import <archive>`                     | Import a Test run archive.                                                                           |
 | `export <id> --output <format=path>`   | Export a persisted Test run.                                                                         |
+| `mcp`                                  | Serve a read-and-run MCP server over stdio for [coding agents](/docs/guides/coding-agents).          |
 
 ## Run selection
 
@@ -62,5 +63,32 @@ npx pickle run --help
 | `--output <format=path>`                          | Export a run; repeat for multiple destinations.           |
 | `--force`                                         | Allow overwriting output destinations.                    |
 | `--all-artifacts`                                 | Include all available artifacts in HTML output.           |
+| `-w, --watch`                                     | Rerun affected Scenarios when files change.               |
 
 `--refresh-cache` and `--cache-only` cannot be combined. See [Test runs and exports](/docs/guides/results) for output formats.
+
+## Watch mode
+
+`pickle run --watch` runs the selection once, then watches the selected
+Specification files and the configuration file. A saved Feature file reruns its
+Scenarios; a saved configuration file reruns the full selection. Every other
+selection and execution option applies to each cycle. Saves within 200 ms are
+combined, and changes made during a run queue one rerun that starts after the
+active run finishes. A save that does not change the file's contents does not
+start a run.
+
+Each cycle is a normal persisted Test run and ends with one summary line, such
+as `WATCH cycle 2 failed · 1 failed (1) · Test run <id>`. Ctrl-C cancels the
+active run and exits with code 130; when no run is active it exits with code 0.
+
+`--watch` cannot be combined with `--rerun`, `--failures`, `--output`, or
+`--reporter ndjson`. Export a cycle's Test run with `pickle export <id>`.
+Changes to `pickle.extensions.ts` require restarting watch mode.
+
+## Initialize CI
+
+`pickle init --ci github` writes `.github/workflows/pickle.yml`. In a project
+without `pickle.config.jsonc` it first runs the normal `init` flow; in an
+initialized project it only writes the workflow. It never overwrites an
+existing workflow file and reports the file it skipped. See
+[Run in CI](/docs/guides/ci) for what the workflow does.

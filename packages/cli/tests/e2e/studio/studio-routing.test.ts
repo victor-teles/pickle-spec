@@ -120,7 +120,7 @@ Feature: Search
       await page
         .getByRole('heading', { name: 'Pay for the order · chrome' })
         .waitFor()
-      await page.getByRole('combobox', { name: 'Attempt' }).waitFor()
+      await page.getByRole('table', { name: 'Test results' }).waitFor()
       await page.reload()
       await page
         .getByRole('heading', { name: 'Pay for the order · chrome' })

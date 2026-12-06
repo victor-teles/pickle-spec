@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from 'react'
-import type { SettingsSection } from '../studio/studio-route'
+import { cn } from '../../lib/utils'
+import type { SettingsField, SettingsSection } from '../studio/studio-route'
 import { CredentialSettings } from './credential-settings'
 import { ExecutionCacheSettings } from './execution-cache-settings'
 import { ProfileSettings } from './profile-settings'
@@ -9,34 +10,36 @@ import { SuiteSettings } from './suite-settings'
 
 type SettingsPanelProps<T extends ConfigurableProject> = SettingsProps<T> & {
   section?: SettingsSection
+  field?: SettingsField
 }
 
 export function SettingsPanel<T extends ConfigurableProject>(
   props: SettingsPanelProps<T>,
 ) {
+  const anchorProps = { section: props.section, field: props.field }
   return (
     <main className="mx-auto min-w-0 max-w-5xl space-y-6 p-4 sm:p-5">
       <header className="space-y-1">
         <h1 className="studio-display text-xl">Project settings</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Configure execution, credentials, and the local repository for this
-          project.
+          Configure the target, model keys, suites, and the local repository.
+          Changes go to pickle.config.jsonc and keep its comments.
         </p>
       </header>
-      <SettingsAnchor id="execution-cache" requested={props.section}>
-        <ExecutionCacheSettings api={props.api} />
-      </SettingsAnchor>
-      <SettingsAnchor id="suites" requested={props.section}>
-        <SuiteSettings {...props} />
-      </SettingsAnchor>
-      <SettingsAnchor id="profiles" requested={props.section}>
+      <SettingsAnchor id="profiles" first {...anchorProps}>
         <ProfileSettings {...props} />
       </SettingsAnchor>
-      <SettingsAnchor id="credentials" requested={props.section}>
+      <SettingsAnchor id="credentials" {...anchorProps}>
         <CredentialSettings {...props} />
       </SettingsAnchor>
-      <SettingsAnchor id="repository" requested={props.section}>
+      <SettingsAnchor id="suites" {...anchorProps}>
+        <SuiteSettings {...props} />
+      </SettingsAnchor>
+      <SettingsAnchor id="repository" {...anchorProps}>
         <RepositorySettingsContainer api={props.api} onError={props.onError} />
+      </SettingsAnchor>
+      <SettingsAnchor id="execution-cache" {...anchorProps}>
+        <ExecutionCacheSettings api={props.api} />
       </SettingsAnchor>
     </main>
   )
@@ -45,25 +48,37 @@ export function SettingsPanel<T extends ConfigurableProject>(
 type SettingsAnchorProps = {
   children: ReactNode
   id: SettingsSection
-  requested?: SettingsSection
+  first?: boolean
+  section?: SettingsSection
+  field?: SettingsField
 }
 
+/**
+ * Scrolls to and focuses the requested section, or the exact field when the
+ * link names one that is rendered.
+ */
 function SettingsAnchor(props: SettingsAnchorProps) {
   const ref = useRef<HTMLDivElement>(null)
-  const requested = props.requested === props.id
+  const requested = props.section === props.id
+  const field = requested ? props.field : undefined
 
   useEffect(() => {
     if (!requested) return
-    ref.current?.scrollIntoView({ block: 'start' })
-    ref.current?.focus({ preventScroll: true })
-  }, [requested])
+    const target =
+      (field ? globalThis.document.getElementById(field) : null) ?? ref.current
+    target?.scrollIntoView({ block: field ? 'center' : 'start' })
+    target?.focus({ preventScroll: true })
+  }, [requested, field])
 
   return (
     <div
       ref={ref}
       id={props.id}
       tabIndex={-1}
-      className="scroll-mt-4 outline-none"
+      className={cn(
+        'scroll-mt-4 outline-none',
+        !props.first && 'border-t border-border pt-5',
+      )}
     >
       {props.children}
     </div>

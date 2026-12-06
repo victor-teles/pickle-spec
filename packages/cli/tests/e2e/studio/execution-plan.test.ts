@@ -234,7 +234,16 @@ describe('ENG04 readable execution plan browser acceptance', () => {
         await details.evaluate((element) => element.matches(':focus')),
       ).toBe(true)
       await page.keyboard.press('Enter')
+      expect(await complete.getByText('Cache revision').isVisible()).toBe(false)
+      const technicalDetails = complete.getByRole('button', {
+        name: 'Technical details',
+      })
+      await technicalDetails.focus()
+      await page.keyboard.press('Enter')
       expect(await complete.getByText('Cache revision').isVisible()).toBe(true)
+      expect(await complete.getByText('Target fingerprint').isVisible()).toBe(
+        true,
+      )
       expect(
         await page
           .locator('html')

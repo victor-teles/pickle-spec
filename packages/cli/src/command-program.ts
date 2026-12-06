@@ -39,6 +39,7 @@ interface InitOptions {
   url?: string
   model?: string
   adapter: InitCommandInput['adapter']
+  ci?: InitCommandInput['ci']
 }
 
 interface MigrateOptions {
@@ -130,6 +131,11 @@ function addProjectCommands(
       oneOf('--adapter', ['web', 'custom'] as const),
       'web',
     )
+    .option(
+      '--ci <provider>',
+      'also write a CI workflow: github',
+      oneOf('--ci', ['github'] as const),
+    )
     .allowExcessArguments(false)
   init.action(async () => {
     const options = init.opts<InitOptions>()
@@ -139,6 +145,7 @@ function addProjectCommands(
         url: options.url,
         model: options.model,
         adapter: options.adapter,
+        ci: options.ci,
       }),
     )
   })
@@ -269,6 +276,23 @@ function addDoctorCommand(
   })
 }
 
+function addMcpCommand(
+  program: Command,
+  actions: CliActions,
+  setExit: SetExit,
+): void {
+  const mcp = addProjectOptions(
+    program
+      .command('mcp')
+      .description(
+        'serve a read-and-run Model Context Protocol server over stdio',
+      ),
+  ).allowExcessArguments(false)
+  mcp.action(async () =>
+    setExit(await actions.mcp(projectInput(mcp.opts<ProjectOptions>()))),
+  )
+}
+
 function addCommands(
   program: Command,
   actions: CliActions,
@@ -281,6 +305,7 @@ function addCommands(
   addAppsCommand(program, actions, setExit)
   addCacheCommand(program, actions, setExit)
   addDoctorCommand(program, actions, setExit)
+  addMcpCommand(program, actions, setExit)
 }
 
 function commandError(

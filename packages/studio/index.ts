@@ -8,6 +8,8 @@ export type {
   StudioAuthoringModel,
   StudioConfigPatch,
   StudioCredential,
+  StudioCredentialCheck,
+  StudioCredentialCheckResult,
   StudioExecutionCacheGateway,
   StudioExecutionCacheInspection,
   StudioExecutionPlanDraftResult,
@@ -30,6 +32,7 @@ export type {
   StudioMobileProfile,
   StudioMobileTarget,
   StudioMobileTargetDiscovery,
+  StudioModelProvider,
   StudioOptions,
   StudioProfile,
   StudioProject,
@@ -45,10 +48,15 @@ export type {
   StudioRunsIndex,
   StudioScenario,
   StudioServer,
+  StudioServerSettings,
+  StudioServerSettingsPatch,
   StudioSpecification,
   StudioSuite,
   StudioWebLocator,
+  StudioWebProfile,
+  StudioWebProfilePatch,
 } from './src/server/contracts'
+export { StudioConfigConflictError } from './src/features/project/config-conflict'
 export type { CredentialStore } from './src/server/credentials'
 export {
   createCredentialStore,
@@ -61,4 +69,5 @@ export type {
   StudioPullRequestResult,
 } from './src/server/git'
 export { createGitWorkspace } from './src/server/git'
+export { StudioAuthoringSetupError } from './src/features/documents/authoring-setup-error'
 export { startStudio } from './src/server/server'

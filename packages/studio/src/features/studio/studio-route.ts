@@ -23,14 +23,30 @@ export type RunsFilters = {
 }
 
 export const settingsSections = [
-  'execution-cache',
-  'suites',
   'profiles',
   'credentials',
+  'suites',
   'repository',
+  'execution-cache',
 ] as const
 
 export type SettingsSection = (typeof settingsSections)[number]
+
+/** Settings fields that can be linked directly, mapped to their section. */
+export const settingsFieldSections = {
+  'profile-adapter': 'profiles',
+  'web-base-url': 'profiles',
+  'web-model': 'profiles',
+  'server-command': 'profiles',
+  'credential-provider': 'credentials',
+  'credential-key': 'credentials',
+} as const satisfies Record<string, SettingsSection>
+
+export type SettingsField = keyof typeof settingsFieldSections
+
+function isSettingsField(value: string): value is SettingsField {
+  return Object.hasOwn(settingsFieldSections, value)
+}
 
 export type ResultArtifactLocation = {
   result: ResultInspectionLocation
@@ -46,7 +62,7 @@ export type StudioRoute =
       scenarioId: string
     }
   | { kind: 'specification-edit'; specificationId: string }
-  | { kind: 'settings'; section?: SettingsSection }
+  | { kind: 'settings'; section?: SettingsSection; field?: SettingsField }
   | { kind: 'runs'; filters: RunsFilters }
   | {
       kind: 'run'
@@ -108,7 +124,8 @@ export function studioRouteHref(
     return `/specifications/${encodeURIComponent(route.specificationId)}/edit`
   }
   if (route.kind === 'settings') {
-    return route.section ? `/settings#${route.section}` : '/settings'
+    const anchor = route.field ?? route.section
+    return anchor ? `/settings#${anchor}` : '/settings'
   }
   if (route.kind === 'runs') {
     const query = runsFilterQuery(route.filters)
@@ -147,6 +164,13 @@ function parseSpecificationEditRoute(match: RegExpMatchArray): StudioRoute {
 
 function parseSettingsRoute(hash: string): StudioRoute {
   const requested = hash.replace(/^#/, '')
+  if (isSettingsField(requested)) {
+    return {
+      kind: 'settings',
+      section: settingsFieldSections[requested],
+      field: requested,
+    }
+  }
   const section = settingsSections.find((candidate) => candidate === requested)
   return section ? { kind: 'settings', section } : { kind: 'settings' }
 }

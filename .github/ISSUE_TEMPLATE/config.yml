@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://github.com/victor-teles/pickle-spec/tree/main/apps/docs/content/docs
+    about: Installation, configuration, guides, and the CLI reference.
+  - name: Security vulnerability
+    url: https://github.com/victor-teles/pickle-spec/blob/main/SECURITY.md
+    about: Do not report a vulnerability in a public issue. Read the security policy first.

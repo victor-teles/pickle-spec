@@ -34,6 +34,7 @@ export interface RunCommandInput {
   reporter?: RunReporterName
   applicationOutput?: ApplicationOutputOptions
   evidencePersistence?: EvidencePersistencePolicy
+  watch?: boolean
 }
 
 export interface StudioCommandInput {
@@ -49,6 +50,7 @@ export interface InitCommandInput {
   url?: string
   model?: string
   adapter: 'web' | 'custom'
+  ci?: 'github'
 }
 
 export interface ProjectCommandInput {
@@ -90,6 +92,8 @@ export interface DoctorCommandInput extends ProjectCommandInput {
   verbose: boolean
 }
 
+export type McpCommandInput = ProjectCommandInput
+
 export interface CliActions {
   run(input: RunCommandInput): Promise<number>
   studio(input: StudioCommandInput): Promise<number>
@@ -102,4 +106,5 @@ export interface CliActions {
   apps(input: AppsCommandInput): Promise<number>
   cache(input: CacheCommandInput): Promise<number>
   doctor(input: DoctorCommandInput): Promise<number>
+  mcp(input: McpCommandInput): Promise<number>
 }

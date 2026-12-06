@@ -16,7 +16,10 @@ export {
   defaultModelName,
   webProfiles,
 } from './src/adapter/configuration/web-options'
-export { modelApiKeyEnvNames } from './src/adapter/session/web-browser-options'
+export {
+  modelApiKeyEnvNames,
+  modelApiKeyProviders,
+} from './src/adapter/session/web-browser-options'
 export type { WebLogicalSession } from './src/adapter/session/web-pool'
 export {
   IsolationVerificationError,
@@ -41,6 +44,12 @@ export {
   validateWebAdapterOptions,
   webAdapterOptionsSchema,
 } from './src/adapter/web-adapter'
+export type {
+  WebAuthoringModel,
+  WebAuthoringModelOptions,
+  WebAuthoringRequest,
+} from './src/authoring/web-authoring-model'
+export { createWebAuthoringModel } from './src/authoring/web-authoring-model'
 export { resolveWebArtifactCapture } from './src/evidence/web-artifact'
 export type {
   WebExecutionCachePayload,

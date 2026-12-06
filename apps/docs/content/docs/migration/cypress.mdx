@@ -1,0 +1,103 @@
+---
+title: From Cypress
+description: Map Cypress specs, commands, fixtures, and configuration to Pickle Spec Specifications.
+---
+
+Cypress runs specs written with Mocha's `describe` and `it`, and drives the
+application with chained `cy` commands. Pickle Spec runs Gherkin
+Specifications instead. The web adapter resolves each step in a browser with a
+model (Adaptive execution), stores deterministic instructions in the Execution
+cache, and Replays them later without model calls.
+
+A migration rewrites specs as Scenarios. It does not convert code. If you use
+a Cucumber preprocessor with Cypress, your feature files are the starting
+point; read [From Cucumber.js and Playwright](/docs/migration/cucumber-playwright)
+for the step definition part.
+
+## Concept map
+
+| Cypress                                         | Pickle Spec                                                                                                           |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Spec file                                       | Specification: one `.feature` file with one Feature.                                                                  |
+| `describe` and `context`                        | Feature, or a `Rule` inside a Feature.                                                                                |
+| `it`                                            | Scenario.                                                                                                             |
+| `cy.visit`, `cy.get`, `cy.contains`, `.click()` | `Given` and `When` steps that name the page and the visible control.                                                  |
+| `.should()` assertions                          | `Then` steps that state the visible outcome.                                                                          |
+| Selectors and `data-cy` attributes              | No selectors in Specifications. Studio shows cached locators in the [Execution plan](/docs/guides/execution-plans).   |
+| `cy.fixture` data                               | `Scenario Outline` `Examples`, data tables, or seed data in the application.                                          |
+| Custom commands                                 | None. Repeat the steps, or share them in a `Background`.                                                              |
+| `beforeEach` and `afterEach`                    | `Background` for shared steps. No code hooks.                                                                         |
+| `cy.task`                                       | None. Start and reset the application with [`server.command`](/docs/guides/application-server).                       |
+| `baseUrl`                                       | `web.baseUrl` in an execution target profile.                                                                         |
+| `retries` (`runMode`, `openMode`)               | `execution.functionalRetries`, separate from `execution.infrastructureRetries`.                                       |
+| Reporters (Mocha reporters, JUnit)              | `--output junit=…`, `html`, `json`, `ndjson`, `allure`, and `archive`.                                                |
+| `cypress open`                                  | [Studio](/docs/guides/studio), for authoring Specifications and inspecting Test runs.                                 |
+| `cypress run`                                   | `pickle run`.                                                                                                         |
+| `--spec`                                        | A path argument, `--scenario`, `--tag`, or a suite.                                                                   |
+| Parallel runs across machines                   | `--shard <index/total>` in each CI job; see [GitHub Actions](/docs/recipes/github-actions#split-the-run-into-shards). |
+
+## Rewrite a spec as a Scenario
+
+A Cypress spec:
+
+```js
+it("rejects a locked-out customer", () => {
+  cy.visit("/");
+  cy.get("[data-test=username]").type("locked_out_user");
+  cy.get("[data-test=password]").type("secret_sauce");
+  cy.get("[data-test=login-button]").click();
+  cy.contains("Sorry, this user has been locked out.").should("be.visible");
+});
+```
+
+The same behavior as a Scenario:
+
+```gherkin
+@pickle:state:active
+Feature: Customer authentication
+
+  Scenario: Locked-out customer cannot sign in
+    Given I am on the login page
+    When I fill "Username" with "locked_out_user"
+    And I fill "Password" with "secret_sauce"
+    And I click "Login"
+    Then "Epic sadface: Sorry, this user has been locked out." should be visible
+```
+
+- Name labels and visible text instead of `data-test` selectors; see
+  [Writing web scenarios](/docs/web/scenarios).
+- Give `Then` steps the exact text or state to check.
+- Move `cy.request`, `cy.task`, and fixture-driven setup into the application's
+  reset command or seed data. See
+  [Isolate test data](/docs/recipes/test-data-isolation).
+
+The first run of each Scenario is Adaptive and needs the key for the configured
+model provider. With `applicationRevision` set, later runs against the same
+revision Replay without model calls. See
+[Adaptive execution and Replay](/docs/guides/replay).
+
+## Override the base URL
+
+Cypress can override `baseUrl` from the command line. Pickle Spec has no
+command-line option for the base URL, and the configuration does not expand
+environment variables. Use a second configuration file and `--config`; see
+[Run against preview deployments](/docs/recipes/preview-deployments).
+
+## What does not translate
+
+- **Spec code.** Custom commands, `cy.task`, `cy.request`, and plugins have no
+  place to run.
+- **Network stubbing.** Pickle Spec has no equivalent of `cy.intercept`.
+- **Signed-in sessions.** There is no `cy.session` equivalent. Each attempt
+  starts signed out. Reusing a signed-in session is planned and not available.
+- **Component testing.** Pickle Spec runs Specifications against a running
+  application only.
+- **Browsers.** The web adapter runs Chrome or Chromium: local, attached
+  through CDP, or a Browserbase session.
+- **Hosted recording and dashboards.** Pickle Spec stores Test runs on your
+  computer or CI runner. Share a run with `--output archive=…` and
+  `pickle import`, or with the self-contained HTML export.
+
+Check target status before you plan a migration: the
+[support matrix](/docs/reference/support-matrix) lists every target as
+unverified for the current release.

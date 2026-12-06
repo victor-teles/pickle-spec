@@ -222,7 +222,7 @@ function CanvasWorkspace(props: PlanCanvasProps) {
   const [measurements, setMeasurements] = useState<
     Record<string, NonNullable<PlanNode['measured']>>
   >({})
-  const [view, setView] = useState<'canvas' | 'list'>('canvas')
+  const [view, setView] = useState<'canvas' | 'list'>('list')
   const flow = useReactFlow<PlanNode>()
   const nodesInitialized = useNodesInitialized()
   const workspaceRef = useRef<HTMLDivElement>(null)
@@ -374,21 +374,21 @@ function CanvasWorkspace(props: PlanCanvasProps) {
           </Button>
           <Button
             size="sm"
-            variant={view === 'canvas' ? 'secondary' : 'ghost'}
-            aria-pressed={view === 'canvas'}
-            disabled={Boolean(props.editing)}
-            onClick={() => setView('canvas')}
-          >
-            Canvas
-          </Button>
-          <Button
-            size="sm"
             variant={view === 'list' ? 'secondary' : 'ghost'}
             aria-pressed={view === 'list'}
             disabled={Boolean(props.editing)}
             onClick={() => setView('list')}
           >
             List
+          </Button>
+          <Button
+            size="sm"
+            variant={view === 'canvas' ? 'secondary' : 'ghost'}
+            aria-pressed={view === 'canvas'}
+            disabled={Boolean(props.editing)}
+            onClick={() => setView('canvas')}
+          >
+            Canvas
           </Button>
         </div>
       </div>

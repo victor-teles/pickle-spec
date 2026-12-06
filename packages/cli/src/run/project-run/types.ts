@@ -35,6 +35,8 @@ export interface ProjectRunOptions {
   applicationRevision?: string
   rerunId?: string
   scenarioIds?: string[]
+  /** Project-relative Specification files to select from; watch mode narrows to changed files. */
+  specificationUris?: readonly string[]
   failures?: boolean
   fast?: boolean
   refreshCache?: boolean
