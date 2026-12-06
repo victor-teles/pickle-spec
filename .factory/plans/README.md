@@ -6,15 +6,18 @@ honor its STOP conditions, and update your row when done.
 
 ## Execution order & status
 
-| Plan         | Title                                                                           | Priority | Effort | Depends on            | Status  |
-| ------------ | ------------------------------------------------------------------------------- | -------- | ------ | --------------------- | ------- |
-| 001 · Step 1 | Rewrite `ROADMAP.md` around UX-first milestones                                 | P1       | S      | —                     | DONE    |
-| 001 · UX1    | First green in five minutes (init, config shape, secrets, doctor, errors)       | P0       | M      | Step 1                | DONE    |
-| 001 · UX2    | Studio as the QA home → detailed in 002                                         | P1       | L      | UX1                   | See 002 |
-| 002          | Make Studio the QA home (UX2): routes, overview, Run control, New Specification | P1       | L      | 001 UX1               | DONE    |
-| 001 · UX3    | Failure to fix on one screen                                                    | P1       | M      | — (parallel with UX2) | TODO    |
-| 001 · UX4    | Configure without editing files                                                 | P1       | M      | UX1, UX2              | TODO    |
-| 001 · UX5    | Platform interaction: watch, CI, built-in authoring, MCP                        | P2       | L      | UX1                   | TODO    |
+| Plan         | Title                                                                                 | Priority | Effort | Depends on            | Status                                                    |
+| ------------ | ------------------------------------------------------------------------------------- | -------- | ------ | --------------------- | --------------------------------------------------------- |
+| 001 · Step 1 | Rewrite `ROADMAP.md` around UX-first milestones                                       | P1       | S      | —                     | DONE                                                      |
+| 001 · UX1    | First green in five minutes (init, config shape, secrets, doctor, errors)             | P0       | M      | Step 1                | DONE                                                      |
+| 001 · UX2    | Studio as the QA home → detailed in 002                                               | P1       | L      | UX1                   | See 002                                                   |
+| 002          | Make Studio the QA home (UX2): routes, overview, Run control, New Specification       | P1       | L      | 001 UX1               | DONE                                                      |
+| 001 · UX3    | Failure to fix on one screen                                                          | P1       | M      | — (parallel with UX2) | DONE (gaps in ROADMAP)                                    |
+| 001 · UX4    | Configure without editing files                                                       | P1       | M      | UX1, UX2              | DONE (gaps in ROADMAP)                                    |
+| 001 · UX5    | Platform interaction: watch, CI, built-in authoring, MCP                              | P2       | L      | UX1                   | DONE (gaps in ROADMAP)                                    |
+| 003          | Professional product: landing page, trust, docs depth, feature gaps vs e2e            | P1       | L      | 001 UX3–UX5 (P0)      | P0, A1, T1, T2 DONE; M1, M2 built (copy draft); rest TODO |
+| 004          | Core gaps vs e2e: portable cache, hand-off reasons, sessions, agent loop, CI, explore | P1       | L      | 003 P0 landed         | TODO                                                      |
+| 005          | Studio UI on Uai registry (Radix new-york, lucide, Pickle tokens)                     | P1       | L      | 003 P0 landed         | TODO                                                      |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
@@ -43,10 +46,192 @@ real application with a real model key. It is recorded as open in `ROADMAP.md`.
 - UX4 extends the Settings IA introduced in UX2.
 - Pilot (old U1/U2 real-target items, L1–L5) is gated on UX1–UX3.
 
+- 003 sequences site (M0–M2), assets (A1), trust (T1–T2), and product (P0–P7, R1) work.
+  Its P0 is plan 001 UX3–UX5; A1 screenshots wait for UX3. P1, P2, P4–P7 each get their own plan.
+
 ## Owner decisions (2026-09-24)
 
 - Pilot after UX1–UX3; UX4 config-write and UX5 MCP contracts approved; no bundled demo;
   merge web config shapes (profile shape canonical, one-time cache invalidation accepted).
+
+## Owner decisions (2026-12-05, plan 003)
+
+- D1: open source and local-first now; hosted "Pickle Cloud" later. The site shows only a
+  labelled planned card with a waitlist link (GitHub Discussions by default). H1 defines the
+  tier in its own plan.
+- D2: the home page leads with developers and coding agents. The agent surface (003 P3, which
+  includes the 001 UX5 MCP slice) is P0 and gates the landing page (M1).
+
+## 003 P0 results (2026-12-05)
+
+Delivered UX3, UX4, and UX5 in one uncommitted change set. Evidence: root lint,
+typecheck, and tests; CLI integration (41 files, 240 tests); CLI/Studio browser E2E
+(44 files, 240 passed, 2 mobile smokes skipped) against cached Chrome for Testing
+because Google Chrome is not installed locally. An independent review found no
+critical issues; its five findings were fixed (atomic manifest writes, watch stop
+signal, watcher error handling, truncated-artifact redaction, artifact identity check).
+
+Open gaps, recorded in `ROADMAP.md`: expected outcome and divergence reason are not
+in run events; watch runs are not live in Studio; `applicationRevision: git:HEAD`
+defeats cache-only CI across commits; built-in authoring and `pickle mcp` are not yet
+exercised against a real model or real agent clients; MCP implements the
+`initialize`-era protocol (up to 2025-11-25).
+
+## 003 M1 results (2026-12-05)
+
+The landing page is at `/` in `apps/docs` (`src/app/(home)/`: `page.tsx`, a `.ph`-scoped
+`home.css`, and `home-motion.tsx` for scroll reveals and the copy button). The docs stay at
+`/docs`. The hero illustration is `assets/brand/pickle-hero.webp`. The copy is a draft
+because the M0 positioning and hero have not been approved yet.
+
+The page has these sections: a hero; Built for agents (agent writes, people review, runs
+locally); a readable Gherkin Specification; review without reading test code; a run log and
+failure evidence ("Runs on its own"); a tooling grid (CLI, Specs, Init, Cloud, MCP, Review,
+Replay, Adapters); Pickle Cloud as a Planned card that points to GitHub releases; and
+"Ask your agent" with a copyable prompt.
+
+Deviations from Step 3:
+
+- The prompt installs the CLI, runs `init --yes`, and registers `pickle mcp`. It does not
+  install an agent skill, because the skill has not shipped (P3).
+- "Releases" in the nav and footer points to GitHub releases until a CHANGELOG exists (T1).
+- Step 3 parts not on this page yet: the comparison and "When to keep your current tool",
+  the FAQ, the npm/pnpm/bun/yarn install tabs, and the feature list (exports, shard,
+  compare, doctor, watch). The Studio screenshots in `assets/product/` are not used now.
+- Pickle Cloud has no prices and is described as planned and opt-in (D1). There is no
+  waitlist yet: GitHub Discussions is off for the repository, so the card points to the
+  releases page. Change the link when a waitlist exists.
+
+Several grey tokens were darkened to meet WCAG AA contrast. The page also has a skip link
+a visible focus ring, an announced "Copied" status for the prompt button, and a
+`<noscript>` style that shows all content when JavaScript is off. Lighthouse 12.8.2 on the local production build (Chrome for
+Testing): desktop scores 100 in performance, accessibility, best practices, and SEO; mobile
+scores 94 in performance (LCP 3.1 s) and 100 in the other three categories.
+
+## 003 M2 results (2026-12-05)
+
+The marketing pages share one shell in `apps/docs/src/app/(home)/layout.tsx`, which holds the
+header, the footer, and the fonts. Pages:
+
+- `/compare`: a table comparing Pickle Spec with code-first runners and hybrid agent
+  runners; "when to keep your current tool" for those two and for agent-only browsing; and
+  a "not yet" list of planned gaps taken from plan 004. Facts about other tools are dated
+  2026-12-05.
+- `/security`: what stays local, what an Adaptive run sends to the model, remote browsers,
+  what is and is not redacted, the Studio server, and outbound requests. Each claim was
+  checked against the source; the page says that step text and Outline values reach the
+  model unredacted.
+- `/changelog`: GitHub release notes (`body_html`, sanitized by GitHub), fetched at build
+  time and revalidated hourly. When GitHub cannot be reached, the page links to GitHub
+  releases instead. There is no `CHANGELOG.md` yet (T1).
+
+SEO: `sitemap.ts` (four site pages and every docs page), `robots.ts`, canonical URLs, and
+Open Graph images for the home page, the docs, and each new page (`src/lib/og-card.tsx`,
+`next/og`). `metadataBase` comes from `SITE_URL`, which falls back to localhost; set it
+where the site is deployed.
+
+`apps/docs` now declares `zod` (`catalog:`, already a root dependency) to parse the GitHub
+response, as the lint rules require.
+
+Lighthouse 12.8.2 on the local production build: `/compare`, `/security`, and `/changelog`
+score 100 in all four categories on desktop and 96–97 performance with 100 in the rest on
+mobile. A Codex (`gpt-6.2-sol`) review checked every `/security` and `/compare` claim
+against the source. It narrowed the wording about CI uploads, the scope of MCP redaction,
+outbound connections (CDP, `gh pr create --web`), which steps reach the model, and mobile
+redaction. It also nested the release-note headings under each version. All findings were
+fixed. Still open: `/docs` has no skip link, and the home entrance animation does not replay
+after client-side navigation.
+
+Found while checking claims (not fixed in M2):
+
+- GitHub private vulnerability reporting is off, so `/security` asks reporters to open an
+  issue requesting a private contact. Enable it, or add `SECURITY.md` (T1).
+- Stagehand 4.0.1 sets up an OTLP trace exporter with a placeholder endpoint that Pickle
+  Spec does not configure. It is not yet confirmed whether spans are sent. Until that is
+  confirmed, the page limits "no telemetry" to Pickle Spec's own code.
+- `guides/results.mdx` says Pickle Spec creates no runtime folders in the project, but
+  Execution plans are written under `<project>/.pickle/`.
+- Studio's non-macOS credential files are written without a restrictive file mode, and on
+  macOS the key is passed to `security` as a command-line argument.
+
+## 003 A1 results (2026-12-05)
+
+`bun run --cwd packages/cli capture:product` (source in
+`packages/cli/scripts/product-media/`) writes four Studio screenshots (1440×900 at
+2×), two CLI frames in dark and light, and a 54 s walkthrough
+(`demo-walkthrough.webm`: Gherkin → run → failure → fix → rerun → Replay only) to
+`assets/product/`. `assets/product/README.md` records how each file is made and
+what it does not prove. Two full runs produced the same file set. Before each
+screenshot and recorded scene, the script fails if the page or CLI text contains
+the temporary workspace, repository path, home directory, or user name.
+
+Deviations from Step 2:
+
+- No real Adaptive execution. The `apps/example` Specifications run through a
+  scripted fixture adapter (no model, no browser) in a temporary project. The
+  runner, Execution cache, run store, and Studio are real, so modes, cache
+  outcomes, Needs attention, and evidence are product behavior. Inference counts
+  are simulated (one per step in Adaptive). The recording has a caption overlay
+  saying so.
+- The Plan tab reads web Execution plans only, so `studio-plan.webp` uses a
+  separate web-profile project with a seeded cache entry, as the Studio E2E plan
+  fixtures do.
+- Studio is dark-only (`DESIGN.md`), so only the CLI frames have a light version.
+- The live-run screenshot shows an empty browser preview, because the fixture has
+  no browser. The queue and live Execution timeline carry the view.
+- Output is WebP (Chromium's canvas encoder) and WebM (Playwright video). No new
+  dependency. A local run needs `bunx playwright install chromium` once.
+
+The earlier hand-made `studio-specification.webp` was replaced by the generated file
+of the same name. `studio-why-it-failed.webp` is still the hand-made capture; it is
+superseded by `studio-failure.webp` and can be deleted.
+
+## 003 T1 results (2026-12-06)
+
+Added `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, three issue forms with
+`config.yml` under `.github/ISSUE_TEMPLATE/`, and `.github/pull_request_template.md`.
+`CHANGELOG.md` imports all ten GitHub releases (`v0.0.1`–`v1.5.3`, 87 entries,
+PR titles kept verbatim). GitHub private vulnerability reporting is off (checked
+with the API), so `SECURITY.md` asks reporters to open an issue that requests a
+private contact. Still open: `CODE_OF_CONDUCT.md` (needs owner approval), owner
+check of how GitHub renders the forms, and a release-tool decision (proposal:
+release-please in simple mode; it needs Conventional Commit PR titles and a PAT
+or GitHub App token; not added).
+
+## 003 T2 results (2026-12-06)
+
+New docs pages: `recipes/` (test data isolation, GitHub Actions with
+`--cache-only` and JUnit, GitLab CI, preview deployments), `migration/` (from
+Cucumber.js + Playwright, Playwright Test, Cypress), `examples.mdx`, and
+`reference/support-matrix.mdx` (transcribed from `docs/capability-status.md` at
+`05540f1`; every target Unverified). The authenticated-journey recipe waits for
+sign-in reuse (004 C3). Each recipe's commands ran locally with the scripted
+product-media adapter, and each page's "Checked on" line says that hosted CI, a
+real browser, and a model were not used.
+
+Gaps found while checking recipes (documented, not fixed):
+
+- No per-run base URL option, and config does not expand environment variables;
+  preview runs need a generated config passed with `--config`.
+- The web `baseUrl` is part of the cache identity, so preview URLs always miss
+  the cache.
+- No setting for request headers or cookies (for example a preview-protection
+  bypass token).
+- `--shard` balances by local run history; shards run one after another on one
+  machine overlapped and missed Scenarios. Fresh CI runners split correctly.
+- A Replay assertion failure under `--cache-only` reported
+  `failure-kind=cache-miss` with `cache-outcome=hit` in JUnit (likely runner bug).
+- Features without a lifecycle tag still run, although `concepts/syntax.mdx`
+  says every Feature has exactly one.
+
+## Owner decisions (2026-12-05, plans 004–005)
+
+- 004 supersedes 003 product milestones P1, P2, P4, P5, P7 (mapping table in 004).
+  P0 capabilities: C1 portable cache, C2 step-level hand-off with reasons, C3 sessions,
+  C4 agent-native loop.
+- 005: Studio moves from `base-mira`/Base UI/Hugeicons to `new-york`/Radix/lucide so Uai
+  items install unchanged; keep Pickle tokens (green, dark, compact); Studio only, not
+  `apps/docs`. Dependency swap (`radix-ui`, `lucide-react` in; Base UI and Hugeicons out) approved.
 
 ## Findings considered and rejected
 

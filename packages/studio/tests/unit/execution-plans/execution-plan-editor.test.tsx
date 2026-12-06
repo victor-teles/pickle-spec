@@ -61,7 +61,10 @@ test('opens the plan editor without a draft or activation step', () => {
     />,
   )
 
-  expect(markup).toContain('Execution plan canvas')
+  expect(markup).toContain('aria-label="Plan steps"')
+  expect(markup).not.toContain('Execution plan canvas')
+  expect(markup.indexOf('>List<')).toBeLessThan(markup.indexOf('>Canvas<'))
+  expect(markup).toMatch(/aria-pressed="true"[^>]*>List</)
   expect(markup).not.toMatch(/draft|inactive|activation/i)
   expect(markup).toContain('Reload plan')
   expect(markup).not.toContain('Edit action locator')

@@ -1,0 +1,146 @@
+/* Pickle Spec brand tokens, shared by the marketing pages and the docs.
+   Source of truth for color, ink, rules, and type families. */
+:root {
+  --bg-page: #ffffff;
+  --bg-card: #f6f6f4;
+  --bg-review-art: #f7f7f5;
+  --bg-planned: #f7f7f5;
+  --bg-closing: #f5f5f3;
+  --bg-prompt: #f7f7f4;
+
+  --ink-primary: #070706;
+  --ink-wordmark: #000000;
+  --ink-nav-active: #222222;
+  --ink-btn: #333333;
+  --ink-card-head: #444444;
+  --ink-footer-link: #555555;
+  --ink-card-copy: #666666;
+  --ink-muted: #777777;
+  --ink-subtle: #888888;
+  --ink-planned: #999999;
+  --ink-mit: #aaaaaa;
+
+  --rule-light: #eeeeee;
+  --rule-mid: #dddddd;
+  --rule-dark: #555555;
+  --rule-mit: #111111;
+
+  --accent-pickle: #7bc858;
+  --accent-glow: #d5f09e;
+  --accent-btn-bg: #d7f7a1;
+  --accent-btn-border: #96b881;
+  --accent-passed-ink: #82c867;
+  --accent-passed-border: #c4e7b6;
+
+  --tag-bg: #f3f3f0;
+  --tag-ink: #767672;
+
+  --log-bg: #242323;
+  --log-bar: #171616;
+  --log-ink: #bbbbbb;
+  --log-glyph: #62be80;
+  --log-count: #53bf77;
+  --log-dim: #34313d;
+
+  --fail-bg: #252223;
+  --fail-divider: #353333;
+  --fail-code-bg: #383435;
+  --fail-code-ink: #b7b5b5;
+  --fail-msg-bg: #393536;
+  --fail-msg-ink: #c8c5c6;
+  --fail-tab-bg: #454142;
+  --fail-tab-ink: #cccccc;
+  --fail-chrome-bg: #302d2e;
+  --fail-chrome-ink: #969192;
+  --fail-chrome-dot: #484344;
+  --fail-appbar-bg: #444142;
+  --fail-appbar-ink: #bbbbbb;
+  --fail-prod-bg: #3b3738;
+  --fail-checkout-bg: #4a4546;
+  --fail-checkout-ink: #d5d0d1;
+  --fail-link: #76bba6;
+
+  --font-sans:
+    var(--font-arimo), "Arimo", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:
+    var(--font-roboto-mono), "Roboto Mono", ui-monospace, SFMono-Regular,
+    monospace;
+}
+
+/* WCAG 2.2 AA: the smallest shifts that bring small text to 4.5:1. */
+:root {
+  --ink-muted: #6e6e6e;
+  --ink-planned: #6e6e6e;
+  --ink-mit: #6e6e6e;
+  --tag-ink: #696965;
+}
+
+/* Brand chrome shared by the marketing header and the docs header. */
+
+:is(.ph, .pd) .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 68px;
+}
+
+:is(.ph, .pd) .brand-mark {
+  width: auto;
+  height: 34px;
+  display: block;
+  flex-shrink: 0;
+}
+
+:is(.ph, .pd) .brand-wordmark {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 400;
+  letter-spacing: -0.8px;
+  color: var(--ink-wordmark);
+}
+
+:is(.ph, .pd) .site-nav {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 68px;
+}
+
+:is(.ph, .pd) .nav-link {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--ink-muted);
+  height: 68px;
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  transition: color 150ms ease;
+}
+
+:is(.ph, .pd) .nav-link.is-active {
+  color: var(--ink-nav-active);
+}
+
+:is(.ph, .pd) .nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22px;
+  height: 1px;
+  background: var(--ink-primary);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 180ms ease;
+}
+
+:is(.ph, .pd) .nav-link:hover {
+  color: var(--ink-primary);
+}
+
+:is(.ph, .pd) .nav-link:hover::after {
+  transform: scaleX(1);
+}

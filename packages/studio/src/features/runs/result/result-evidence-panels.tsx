@@ -17,6 +17,8 @@ import {
 } from '../../../components/ui/card'
 import { Input } from '../../../components/ui/input'
 import { Label } from '../../../components/ui/label'
+import { cacheOutcomeLabel } from '../../glossary/display-glossary'
+import { GlossaryTerm } from '../../glossary/glossary-term'
 import { studioRouteHref } from '../../studio/studio-route'
 import { EvidenceDetails } from './evidence-details'
 import { ArtifactViewer } from './artifact-viewer'
@@ -66,7 +68,7 @@ function diagnosticAvailability(
 }
 
 type MetadataProps = {
-  label: string
+  label: ReactNode
   value: string
   mono?: boolean
 }
@@ -142,8 +144,14 @@ export function ResultOverview(props: ResultOverviewProps) {
                 value={attempt.executionMode ?? 'Not recorded'}
               />
               <Metadata
-                label="Cache outcome"
-                value={attempt.cacheOutcome ?? 'Not recorded'}
+                label={
+                  <GlossaryTerm id="cache-outcome">Cache outcome</GlossaryTerm>
+                }
+                value={
+                  attempt.cacheOutcome
+                    ? `${cacheOutcomeLabel(attempt.cacheOutcome)} (${attempt.cacheOutcome})`
+                    : 'Not recorded'
+                }
               />
               <Metadata
                 label="Inferences"

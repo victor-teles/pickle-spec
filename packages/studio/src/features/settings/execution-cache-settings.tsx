@@ -269,10 +269,7 @@ export function ExecutionCacheSettings(props: ExecutionCacheSettingsProps) {
   const state = useExecutionCacheSettings(props.api)
 
   return (
-    <section
-      className="space-y-5 border-t border-border pt-8"
-      aria-labelledby="execution-cache-heading"
-    >
+    <section className="space-y-5" aria-labelledby="execution-cache-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h2 id="execution-cache-heading" className="studio-display text-sm">

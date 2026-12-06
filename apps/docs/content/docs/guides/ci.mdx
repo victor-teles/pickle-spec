@@ -1,0 +1,102 @@
+---
+title: Run in CI
+description: Generate a GitHub Actions workflow that runs Specifications, keeps a CI Execution cache, and uploads results.
+---
+
+## Generate the workflow
+
+Run this command from your project:
+
+```npm
+npx pickle init --ci github
+```
+
+In an initialized project, the command only writes
+`.github/workflows/pickle.yml`. In a project without `pickle.config.jsonc`, it
+first runs the normal `init` flow. It never overwrites an existing workflow
+file. It prints the remaining setup steps for your project.
+
+## What the workflow does
+
+The `Pickle Spec` workflow runs on pull requests, on pushes to `main`, and on
+manual runs. Its job runs on `ubuntu-latest`, which includes Google Chrome, and
+does these steps:
+
+1. Check out the repository and set up Bun 1.4.2.
+2. Run `bun install --frozen-lockfile`. Commit `bun.lock`, or change this step
+   to your package manager.
+3. Restore the CI Execution cache from the GitHub Actions cache.
+4. Run `bunx pickle run --cache-only` and write
+   `pickle-results/junit.xml`, `pickle-results/report.html`, and
+   `pickle-results/run.archive.json`.
+5. After an Adaptive run, save the Execution cache, even when the run failed.
+6. Upload `pickle-results/` as the `pickle-results` artifact, also when the
+   run failed.
+
+The job fails when the run exits with a non-zero code: a failed Test result or
+infrastructure error exits with `1`, and a usage error or failed output exits
+with `2`.
+
+## Model provider key
+
+The workflow reads the model provider key from a repository secret. Only the
+variable name appears in the file, for example:
+
+```yaml
+env:
+  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+The name comes from the models in `pickle.config.jsonc`. Add the secret under
+**Settings → Secrets and variables → Actions**. Cache-only runs do not use the
+key.
+
+## Fill the CI Execution cache
+
+The Execution cache is local-computer data in `~/.pickle/execution-cache.sqlite`
+and is not in the repository. Entries from your computer do not transfer to CI,
+because each entry is keyed to the project location, the application revision,
+and the execution target profile. The workflow keeps a separate CI copy in the
+GitHub Actions cache.
+
+`--cache-only` never calls a model, so it fails with a cache miss until an
+Adaptive run in CI stores an entry for the same application revision. To fill
+the cache, open **Actions → Pickle Spec → Run workflow** and select
+**adaptive**. The run uses the model key and saves the cache. Caches saved on
+`main` are available to pull requests.
+
+The application revision determines whether a later run can use the entry:
+
+- **Without `applicationRevision`**, runs do not read or write the cache, and
+  `--cache-only` cannot pass. Set `applicationRevision` in `pickle.config.jsonc`.
+- **With `"applicationRevision": "git:HEAD"`**, every new commit is a new
+  application revision. A cache filled for one commit does not apply to the
+  next one. To run Adaptive on new commits, set the repository variable
+  `PICKLE_ADAPTIVE` to `true`. Reruns of the same commit then Replay without
+  inference.
+- **With a deployment identifier**, such as a release tag passed with
+  `--application-revision`, every run against that deployment can Replay with
+  `--cache-only`.
+
+See [Adaptive execution and Replay](/docs/guides/replay) for cache identity.
+
+## Open a CI failure locally
+
+Download the `pickle-results` artifact from the workflow run, then import the
+archive and open Studio:
+
+```npm
+npx pickle import pickle-results/run.archive.json
+npx pickle studio
+```
+
+The imported Test run appears under Runs. `pickle-results/report.html` is a
+self-contained report that opens in a browser without Pickle Spec.
+
+## More CI recipes
+
+- [GitHub Actions with cache-only runs and JUnit](/docs/recipes/github-actions)
+  covers the JUnit file, shards, and local reruns.
+- [GitLab CI](/docs/recipes/gitlab-ci) adapts this workflow to GitLab.
+- [Run against preview deployments](/docs/recipes/preview-deployments) runs
+  Specifications against a preview URL.

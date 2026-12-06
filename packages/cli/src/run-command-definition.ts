@@ -40,6 +40,7 @@ interface RunOptions {
   reporter?: RunReporterName
   applicationOutput?: ApplicationOutputOptions
   evidence?: EvidencePersistencePolicy
+  watch?: boolean
 }
 
 function collectString(value: string, previous: string[]): string[] {
@@ -121,6 +122,7 @@ function runInput(
     reporter: options.reporter,
     applicationOutput: options.applicationOutput,
     evidencePersistence: options.evidence,
+    watch: options.watch,
   }
 }
 
@@ -188,6 +190,10 @@ function addRunOutputOptions(command: Command): Command {
       '--evidence <policy>',
       'evidence persistence policy',
       oneOf('--evidence', ['off', 'on-failure', 'always'] as const),
+    )
+    .option(
+      '-w, --watch',
+      'rerun affected Scenarios when Specification or configuration files change',
     )
 }
 

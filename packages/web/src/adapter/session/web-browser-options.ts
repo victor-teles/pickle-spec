@@ -21,6 +21,14 @@ const providerApiKeyEnvNames = new Map(
   }),
 )
 
+/** Model providers with known API key variables, in display order. */
+export function modelApiKeyProviders(): { id: string; variables: string[] }[] {
+  return [...providerApiKeyEnvNames].map(([id, variables]) => ({
+    id,
+    variables: [...variables],
+  }))
+}
+
 /** Environment variables that can hold the API key for a `provider/model` name. */
 export function modelApiKeyEnvNames(modelName: string | undefined): string[] {
   const provider = requiredValue((modelName ?? defaultModelName).split('/')[0])

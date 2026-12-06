@@ -111,6 +111,8 @@ export type TimelineEntry = {
   kind: TimelineEntryKind
   title: string
   context?: string
+  /** Recorded step message, shown directly on the step entry. */
+  message?: string
   state?: TestResultState | DiagnosticLevel
   causalAt?: string
   causal?: boolean
@@ -553,6 +555,7 @@ function stepTimelineEntries(
       timingPrecision: 'exact' as const,
       kind: 'Step' as const,
       title: `${step.step.keyword.trim()} ${step.step.text}`,
+      message: step.message,
       state: step.state,
       causalAt: context.causalStepId === id ? context.causalAt : undefined,
       causal: context.causalStepId === id && !context.causalAt,

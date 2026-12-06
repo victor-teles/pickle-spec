@@ -2,7 +2,16 @@ import type { TestRunSummary } from '@pickle-spec/runner'
 import type { Dispatch, SetStateAction } from 'react'
 import { Badge } from '../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../components/ui/button'
-import { Checkbox } from '../../../components/ui/checkbox'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../../components/ui/dropdown-menu'
 import { ResultMark } from '../../../components/ui/result-mark'
 import {
   Table,
@@ -12,11 +21,6 @@ import {
   TableHeader,
   TableRow,
 } from '../../../components/ui/table'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '../../../components/ui/tooltip'
 import { useVirtualWindow } from '../../../hooks/use-virtual-window'
 import type { StudioRunRequest } from '../../../server/contracts'
 import { resultBadgeVariant } from '../result/result-presentation'
@@ -25,6 +29,7 @@ import type { RunListItem } from '../runs-model'
 import { VirtualTableSpacer } from '../virtual-table-spacer'
 
 const runRowHeight = 68
+const runColumnCount = 6
 
 type RunTableProps = {
   items: readonly RunListItem[]
@@ -34,7 +39,7 @@ type RunTableProps = {
   runsBlocked: boolean
   onOpen: (runId: string) => void
   onPin: (runId: string, pinned: boolean) => void
-  onRerun: (request: StudioRunRequest) => Promise<void>
+  onRerun: (request: StudioRunRequest) => Promise<string | undefined>
   onSelect: Dispatch<SetStateAction<string[]>>
 }
 
@@ -56,27 +61,42 @@ export function RunTable(props: RunTableProps) {
       <Table aria-label="Test run history">
         <TableHeader>
           <TableRow>
-            <TableHead>Compare</TableHead>
-            <TableHead>Retention</TableHead>
-            <TableHead>Run</TableHead>
-            <TableHead>Specifications</TableHead>
-            <TableHead>Suite</TableHead>
-            <TableHead>Targets</TableHead>
-            <TableHead>Duration</TableHead>
             <TableHead>State</TableHead>
-            <TableHead>Results</TableHead>
-            <TableHead>Actions</TableHead>
+            <TableHead>Specification</TableHead>
+            <TableHead>When</TableHead>
+            <TableHead>Duration</TableHead>
+            <TableHead>Target</TableHead>
+            <TableHead>
+              <span className="sr-only">Actions</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          <VirtualTableSpacer height={runWindow.before} colSpan={10} />
+          <VirtualTableSpacer
+            height={runWindow.before}
+            colSpan={runColumnCount}
+          />
           {visibleItems.map((item) => (
             <RunTableRow {...props} {...item} key={item.summary.id} />
           ))}
-          <VirtualTableSpacer height={runWindow.after} colSpan={10} />
+          <VirtualTableSpacer
+            height={runWindow.after}
+            colSpan={runColumnCount}
+          />
         </TableBody>
       </Table>
     </section>
+  )
+}
+
+function specificationLabel(
+  summary: TestRunSummary,
+  specificationNames: ReadonlyMap<string, string>,
+): string {
+  return (
+    summary.specificationUris
+      .map((uri) => specificationNames.get(uri) ?? uri)
+      .join(', ') || 'No Specification'
   )
 }
 
@@ -84,6 +104,95 @@ function RunTableRow(props: Omit<RunTableProps, 'items'> & RunListItem) {
   const { summary, state } = props
   const selected = props.selectedRunIds.includes(summary.id)
   const pinned = props.pinnedRunIds.has(summary.id)
+  const specifications = specificationLabel(summary, props.specificationNames)
+
+  function handleOpen() {
+    props.onOpen(summary.id)
+  }
+
+  return (
+    <TableRow
+      data-state={selected ? 'selected' : undefined}
+      style={{ height: runRowHeight }}
+    >
+      <TableCell>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge
+            variant={
+              state === 'running' ? 'running' : resultBadgeVariant(state)
+            }
+          >
+            <ResultMark state={state} /> {state}
+          </Badge>
+          {pinned ? <Badge>Pinned</Badge> : null}
+        </div>
+      </TableCell>
+      <TableCell className="max-w-[24rem]">
+        <div className="flex min-w-0 flex-col items-start gap-0.5">
+          <Button
+            type="button"
+            variant="link"
+            aria-label={`Open run ${summary.id}: ${specifications}`}
+            className="h-auto max-w-full justify-start truncate p-0 text-left text-foreground active:opacity-65"
+            onClick={handleOpen}
+          >
+            <span className="truncate">{specifications}</span>
+          </Button>
+          <span className="text-muted-foreground">
+            {summary.suite ?? 'Ad hoc selection'} ·{' '}
+            {resultCountLabel(summary.resultCount)}
+            {summary.sourceRunId ? ` · Rerun of ${summary.sourceRunId}` : ''}
+          </span>
+        </div>
+      </TableCell>
+      <TableCell>
+        <div className="flex flex-col items-start gap-0.5">
+          <time dateTime={summary.startedAt}>
+            {summary.startedAt
+              ? new Date(summary.startedAt).toLocaleString()
+              : 'Starting'}
+          </time>
+          <span className="font-mono text-muted-foreground">{summary.id}</span>
+        </div>
+      </TableCell>
+      <TableCell className="font-mono tabular-nums">
+        {durationLabel(summary.durationMs)}
+      </TableCell>
+      <TableCell>
+        {summary.executionTargetProfileIds.join(', ') || 'None'}
+      </TableCell>
+      <TableCell className="text-right">
+        <RunRowMenu
+          summary={summary}
+          selected={selected}
+          pinned={pinned}
+          selectionFull={props.selectedRunIds.length === 2}
+          runsBlocked={props.runsBlocked}
+          onOpen={handleOpen}
+          onPin={props.onPin}
+          onRerun={props.onRerun}
+          onSelect={props.onSelect}
+        />
+      </TableCell>
+    </TableRow>
+  )
+}
+
+function RunRowMenu(props: {
+  summary: TestRunSummary
+  selected: boolean
+  pinned: boolean
+  selectionFull: boolean
+  runsBlocked: boolean
+  onOpen: () => void
+  onPin: (runId: string, pinned: boolean) => void
+  onRerun: (request: StudioRunRequest) => Promise<string | undefined>
+  onSelect: Dispatch<SetStateAction<string[]>>
+}) {
+  const { summary } = props
+  const rerunDisabled =
+    props.runsBlocked ||
+    (summary.state !== 'failed' && summary.state !== 'infrastructure-error')
 
   function handleSelectionChange(checked: boolean) {
     props.onSelect((current) =>
@@ -93,125 +202,51 @@ function RunTableRow(props: Omit<RunTableProps, 'items'> & RunListItem) {
     )
   }
 
-  function handlePin() {
-    props.onPin(summary.id, !pinned)
-  }
-
   return (
-    <TableRow style={{ height: runRowHeight }}>
-      <TableCell>
-        <Checkbox
-          aria-label={`Select ${summary.id} for comparison`}
-          checked={selected}
-          disabled={!selected && props.selectedRunIds.length === 2}
-          onCheckedChange={handleSelectionChange}
-        />
-      </TableCell>
-      <TableCell>
-        <Tooltip>
-          <TooltipTrigger
-            type="button"
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-            aria-pressed={pinned}
-            onClick={handlePin}
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        type="button"
+        aria-label={`Actions for run ${summary.id}`}
+        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+      >
+        Actions
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Run {summary.id}</DropdownMenuLabel>
+          <DropdownMenuItem onClick={props.onOpen}>Open run</DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={rerunDisabled}
+            onClick={() =>
+              void props.onRerun({ rerunId: summary.id, failures: true })
+            }
           >
-            {pinned ? 'Unpin' : 'Pin'}
-          </TooltipTrigger>
-          <TooltipContent side="right">
-            {pinned
-              ? 'Allow retention to delete this Test run.'
-              : 'Protect this Test run from retention deletion.'}
-          </TooltipContent>
-        </Tooltip>
-      </TableCell>
-      <TableCell>
-        <RunIdentity summary={summary} onOpen={props.onOpen} />
-      </TableCell>
-      <TableCell>
-        {summary.specificationUris
-          .map((uri) => props.specificationNames.get(uri) ?? uri)
-          .join(', ') || 'None'}
-      </TableCell>
-      <TableCell>{summary.suite ?? 'Ad hoc selection'}</TableCell>
-      <TableCell>
-        {summary.executionTargetProfileIds.join(', ') || 'None'}
-      </TableCell>
-      <TableCell>{durationLabel(summary.durationMs)}</TableCell>
-      <TableCell>
-        <Badge
-          variant={state === 'running' ? 'running' : resultBadgeVariant(state)}
-        >
-          <ResultMark state={state} /> {state}
-        </Badge>
-      </TableCell>
-      <TableCell>{resultCountLabel(summary.resultCount)}</TableCell>
-      <TableCell>
-        <RunTableActions
-          summary={summary}
-          runsBlocked={props.runsBlocked}
-          onRerun={props.onRerun}
-        />
-      </TableCell>
-    </TableRow>
-  )
-}
-
-function RunIdentity(props: {
-  summary: TestRunSummary
-  onOpen: (runId: string) => void
-}) {
-  function handleOpen() {
-    props.onOpen(props.summary.id)
-  }
-  return (
-    <div className="flex flex-col items-start gap-0.5">
-      <Button
-        type="button"
-        variant="link"
-        aria-label={`Open run ${props.summary.id}`}
-        className="h-auto gap-1.5 p-0 font-mono text-left active:opacity-65"
-        onClick={handleOpen}
-      >
-        {props.summary.id}
-      </Button>
-      <time
-        dateTime={props.summary.startedAt}
-        className="text-muted-foreground"
-      >
-        {new Date(props.summary.startedAt).toLocaleString()}
-      </time>
-    </div>
-  )
-}
-
-function RunTableActions(props: {
-  summary: TestRunSummary
-  runsBlocked: boolean
-  onRerun: (request: StudioRunRequest) => Promise<void>
-}) {
-  const rerunDisabled =
-    props.runsBlocked ||
-    (props.summary.state !== 'failed' &&
-      props.summary.state !== 'infrastructure-error')
-  function handleRerun() {
-    void props.onRerun({ rerunId: props.summary.id, failures: true })
-  }
-  return (
-    <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={rerunDisabled}
-        onClick={handleRerun}
-      >
-        Rerun failures
-      </Button>
-      {props.summary.sourceRunId ? (
-        <span className="mt-1 block text-muted-foreground">
-          Rerun of {props.summary.sourceRunId}
-        </span>
-      ) : null}
-    </>
+            Rerun failures
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuCheckboxItem
+            checked={props.selected}
+            disabled={!props.selected && props.selectionFull}
+            onCheckedChange={handleSelectionChange}
+          >
+            Select for comparison
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuItem
+            onClick={() => props.onPin(summary.id, !props.pinned)}
+          >
+            <span className="flex flex-col items-start gap-0.5">
+              <span>{props.pinned ? 'Unpin' : 'Pin'}</span>
+              <span className="text-xs text-muted-foreground">
+                {props.pinned
+                  ? 'Allow retention to delete this Test run.'
+                  : 'Protect this Test run from retention deletion.'}
+              </span>
+            </span>
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

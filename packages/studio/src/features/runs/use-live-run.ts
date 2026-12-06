@@ -250,8 +250,8 @@ async function startLiveRun(
   setters: LiveRunSetters,
   running: boolean,
   request: StudioRunRequest,
-): Promise<void> {
-  if (running) return
+): Promise<string | undefined> {
+  if (running) return undefined
   options.onClearError()
   setters.setRunId(undefined)
   setters.setLive(undefined)
@@ -283,9 +283,11 @@ async function startLiveRun(
         runId: started.id,
       }),
     )
+    return started.id
   } catch (reason) {
     setters.setOrigin(undefined)
     options.onError(reason)
+    return undefined
   } finally {
     setters.setStarting(false)
   }

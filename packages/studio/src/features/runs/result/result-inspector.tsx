@@ -27,6 +27,7 @@ import type { StudioApi } from '../../../lib/studio-api'
 import { cn } from '../../../lib/utils'
 import type { StudioRunSnapshot } from '../../../server/contracts'
 import { ExecutionPlanPanel } from '../../execution-plans/execution-plan-panel'
+import { GlossaryPopover } from '../../glossary/glossary-term'
 import type { StudioLiveViewport } from '../live-viewport'
 import {
   type FocusedAttemptProjection,
@@ -44,6 +45,8 @@ import {
 import { ResultEvidenceTimeline } from './result-evidence-timeline'
 import { projectReplayDivergenceExplanation } from './replay-divergence'
 import { ReplayDivergenceExplainer } from './replay-divergence-explainer'
+import { failedStepOf, failureSummary } from './failure-summary'
+import { type SpecificationEditorLink, WhyItFailed } from './why-it-failed'
 
 import { reasonMessage, resultBadgeVariant } from './result-presentation'
 
@@ -62,6 +65,10 @@ type ResultInspectorProps = {
   followedEntryId?: string
   onResumeFollowing?: () => void
   onPauseFollowing?: () => void
+  /** Resolves a Specification URI to its Studio editor link, when the project has it. */
+  specificationEditor?: (
+    specificationUri: string,
+  ) => SpecificationEditorLink | undefined
 }
 
 function useFetchedRunSnapshot(props: ResultInspectorProps) {
@@ -184,16 +191,19 @@ function ResultInspectorHeader(
         </p>
         <ConnectionStatus connection={props.connection} />
       </div>
-      {props.following === false && props.onResumeFollowing ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={props.onResumeFollowing}
-        >
-          Resume following
-        </Button>
-      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <GlossaryPopover />
+        {props.following === false && props.onResumeFollowing ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={props.onResumeFollowing}
+          >
+            Resume following
+          </Button>
+        ) : null}
+      </div>
     </header>
   )
 }
@@ -227,9 +237,7 @@ function ResultTimeline(props: ResultInspectorContentProps) {
 
 function ResultInspectorTabs(props: ResultInspectorContentProps) {
   const { inspected } = props.projection
-  const failedStep = inspected.attempt.steps.find(
-    (step) => step.state === 'failed' || step.state === 'infrastructure-error',
-  )
+  const failedStep = failedStepOf(inspected.attempt)
   return (
     <Tabs
       value={props.activeTab}
@@ -335,12 +343,26 @@ function InspectedResultView(props: InspectedResultViewProps) {
     ...props,
     ...projection,
   }
+  const failure = projection.inProgress
+    ? undefined
+    : failureSummary(inspected.result, inspected.attempt)
   return (
     <section
       aria-labelledby="result-inspector-title"
       className="min-h-0 flex-1 overflow-auto px-3 py-4 sm:px-5"
     >
       <ResultInspectorHeader {...contentProps} />
+      {failure ? (
+        <div className="mb-4">
+          <WhyItFailed
+            summary={failure}
+            scenarioName={inspected.result.scenario.name}
+            editor={props.specificationEditor?.(
+              inspected.result.specification.uri,
+            )}
+          />
+        </div>
+      ) : null}
       {replayDivergence ? (
         <ReplayDivergenceExplainer explanation={replayDivergence} />
       ) : null}

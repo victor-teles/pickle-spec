@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from '../../components/ui/card'
+import { EvidenceDetails } from '../runs/result/evidence-details'
 import type { StudioExecutionPlanRequest } from './execution-plan.contracts'
 import { getExecutionPlan, saveExecutionPlan } from './execution-plan.functions'
 import { ExecutionPlanEditor } from './execution-plan-editor'
@@ -207,33 +208,35 @@ function PlanCacheDetails({ plan }: { plan: AvailablePlan }) {
         <span className="font-mono">{plan.cacheKey.applicationRevision}</span>
       </p>
       <p>Recorded by run {plan.publication.sourceRunId}</p>
-      <dl className="grid min-w-0 gap-2">
-        <div>
-          <dt>Project</dt>
-          <dd className="font-mono">{plan.cacheKey.projectKey}</dd>
-        </div>
-        <div>
-          <dt>Scenario revision</dt>
-          <dd className="font-mono">{plan.cacheKey.scenarioRevision}</dd>
-        </div>
-        <div>
-          <dt>Target fingerprint</dt>
-          <dd className="font-mono">
-            {plan.cacheKey.targetConfigurationFingerprint}
-          </dd>
-        </div>
-        <div>
-          <dt>Adapter schema</dt>
-          <dd className="font-mono">
-            {plan.cacheKey.adapterKind} /{' '}
-            {plan.cacheKey.adapterCacheSchemaVersion}
-          </dd>
-        </div>
-        <div>
-          <dt>Cache revision</dt>
-          <dd className="font-mono">{plan.cacheRevision}</dd>
-        </div>
-      </dl>
+      <EvidenceDetails label="Technical details">
+        <dl className="grid min-w-0 gap-2">
+          <div>
+            <dt>Project</dt>
+            <dd className="font-mono">{plan.cacheKey.projectKey}</dd>
+          </div>
+          <div>
+            <dt>Scenario revision</dt>
+            <dd className="font-mono">{plan.cacheKey.scenarioRevision}</dd>
+          </div>
+          <div>
+            <dt>Target fingerprint</dt>
+            <dd className="font-mono">
+              {plan.cacheKey.targetConfigurationFingerprint}
+            </dd>
+          </div>
+          <div>
+            <dt>Adapter schema</dt>
+            <dd className="font-mono">
+              {plan.cacheKey.adapterKind} /{' '}
+              {plan.cacheKey.adapterCacheSchemaVersion}
+            </dd>
+          </div>
+          <div>
+            <dt>Cache revision</dt>
+            <dd className="font-mono">{plan.cacheRevision}</dd>
+          </div>
+        </dl>
+      </EvidenceDetails>
     </div>
   )
 }

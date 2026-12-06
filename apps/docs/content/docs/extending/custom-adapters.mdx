@@ -49,3 +49,18 @@ Run the custom adapter with:
 ```npm
 npx pickle run --profile custom --extensions pickle.extensions.ts
 ```
+
+## Custom Specification authoring
+
+Studio proposes Specifications with the model of the first web execution target profile. To use another author, export `authorSpecification` from `pickle.extensions.ts`. It takes precedence over the built-in author:
+
+```ts
+export default {
+  async authorSpecification({ prompt, currentSource }) {
+    // currentSource is set when the request changes an open Specification.
+    return { source: await myAuthor(prompt, currentSource) };
+  },
+};
+```
+
+Return the complete Gherkin source. Studio parses it, shows it as a diff, and writes it only after the user accepts it. Read [Propose a Specification with AI](/docs/guides/studio#propose-a-specification-with-ai) for the review flow.

@@ -8,32 +8,47 @@ import {
   type Specification,
   selectScenarios,
 } from '@pickle-spec/spec'
-import type {
-  CredentialStore,
-  StudioConfigPatch,
-  StudioCredential,
-  StudioProfile,
-  StudioProject,
-  StudioRunReadiness,
-  StudioRunReadinessCheck,
-  StudioRunReadinessCheckId,
-  StudioRunRequest,
-  StudioSpecification,
-  StudioSuite,
+import {
+  type CredentialStore,
+  type StudioConfigPatch,
+  StudioConfigConflictError,
+  type StudioCredential,
+  type StudioCredentialCheck,
+  type StudioServerSettings,
+  type StudioWebProfile,
+  type StudioProfile,
+  type StudioProject,
+  type StudioRunReadiness,
+  type StudioRunReadinessCheck,
+  type StudioRunReadinessCheckId,
+  type StudioRunRequest,
+  type StudioSpecification,
+  type StudioSuite,
 } from '@pickle-spec/studio'
 import {
+  defaultModelName,
+  modelApiKeyEnvNames,
+  modelApiKeyProviders,
+} from '@pickle-spec/web'
+import {
+  ConfigRevisionConflictError,
+  configRevision,
   defaultSpecificationGlob,
   loadConfig,
   type PickleConfig,
   type ProjectExecutionTargetProfile,
+  readConfigSource,
   runConfigurationFrom,
-  saveConfig,
+  type ServerConfig,
+  updateConfigFile,
+  webProfileOptions,
 } from '../configuration/config'
 import {
   type MissingModelCredential,
   missingModelCredentials,
 } from '../configuration/secrets'
 import type { ProjectEnvironmentReport } from '../doctor/project-environment'
+import { diagnoseModelCredentials } from '../doctor/setup-checks'
 import {
   loadProjectSpecifications,
   scenarioSelectionId,
@@ -430,14 +445,118 @@ export async function loadStudioProject(
       config,
       specifications,
     ),
+    webProfiles: studioWebProfiles(config),
+    server: studioServerSettings(config.server),
+    modelProviders: modelApiKeyProviders(),
+    configRevision: configRevision(
+      await readConfigSource(context.configPath, context.root),
+    ),
   }
 }
 
-export async function patchStudioConfig(
-  context: StudioProjectContext,
+function studioWebProfiles(config: PickleConfig): StudioWebProfile[] {
+  return webProfileOptions(config).map(({ id, web }) => {
+    const profile: StudioWebProfile = {
+      id,
+      baseUrl: web.baseUrl,
+      effectiveModelName: web.browser?.modelName ?? defaultModelName,
+      credentialVariables: modelApiKeyEnvNames(web.browser?.modelName),
+    }
+    if (web.browser?.modelName) profile.modelName = web.browser.modelName
+    return profile
+  })
+}
+
+function studioServerSettings(
+  server: ServerConfig | undefined,
+): StudioServerSettings | undefined {
+  if (!server) return undefined
+  const settings: StudioServerSettings = {}
+  if (server.command !== undefined) settings.command = server.command
+  if (server.url !== undefined) settings.url = server.url
+  if (server.port !== undefined) settings.port = server.port
+  if (server.readinessPath !== undefined) {
+    settings.readinessPath = server.readinessPath
+  }
+  if (server.reuseExisting !== undefined) {
+    settings.reuseExisting = server.reuseExisting
+  }
+  return settings
+}
+
+function patchWebProfiles(
+  profiles: Record<string, ProjectExecutionTargetProfile> | undefined,
+  patch: NonNullable<StudioConfigPatch['webProfiles']>,
+): Record<string, ProjectExecutionTargetProfile> | undefined {
+  const next = { ...profiles }
+  for (const [id, change] of Object.entries(patch)) {
+    const profile = next[id]
+    if (!profile) {
+      throw new Error(
+        `Unknown execution target profile "${id}". Available profiles: ${Object.keys(next).join(', ') || 'none'}.`,
+      )
+    }
+    if (profile.adapter !== 'web') {
+      throw new Error(
+        `Execution target profile "${id}" uses adapter "${profile.adapter}". Select the web adapter before setting a base URL or model.`,
+      )
+    }
+    const baseUrl = (change.baseUrl ?? profile.web?.baseUrl ?? '').trim()
+    if (!baseUrl) {
+      throw new Error(`Enter a base URL for execution target profile "${id}"`)
+    }
+    const browser = { ...profile.web?.browser }
+    const modelName = change.browser?.modelName
+    if (modelName === null || modelName?.trim() === '') {
+      delete browser.modelName
+    } else if (modelName !== undefined) {
+      browser.modelName = modelName.trim()
+    }
+    const web = { ...profile.web, baseUrl }
+    if (Object.keys(browser).length > 0) web.browser = browser
+    else delete web.browser
+    next[id] = { ...profile, web }
+  }
+  return next
+}
+
+function patchedValue<Value>(
+  current: Value | undefined,
+  change: Value | null | undefined,
+): Value | undefined {
+  if (change === null) return undefined
+  return change === undefined ? current : change
+}
+
+/** Trims text; an empty value clears the field like `null`. */
+function patchedText(
+  current: string | undefined,
+  change: string | null | undefined,
+): string | undefined {
+  if (change === null || change?.trim() === '') return undefined
+  return patchedValue(current, change?.trim())
+}
+
+function patchServer(
+  server: ServerConfig | undefined,
+  patch: NonNullable<StudioConfigPatch['server']>,
+): ServerConfig | undefined {
+  const next: ServerConfig = {
+    ...server,
+    command: patchedText(server?.command, patch.command),
+    url: patchedText(server?.url, patch.url),
+    port: patchedValue(server?.port, patch.port),
+    readinessPath: patchedText(server?.readinessPath, patch.readinessPath),
+    reuseExisting: patchedValue(server?.reuseExisting, patch.reuseExisting),
+  }
+  const fields = Object.entries(next).filter(([, value]) => value !== undefined)
+  return fields.length > 0 ? Object.fromEntries(fields) : undefined
+}
+
+function patchedConfig(
+  config: PickleConfig,
   patch: StudioConfigPatch,
-): Promise<StudioProject> {
-  const config = await loadConfig(context.configPath, context.root)
+): PickleConfig {
   const next: PickleConfig = { ...config }
   if (patch.suites) next.suites = patch.suites
   if (patch.links) next.links = patch.links
@@ -449,7 +568,45 @@ export async function patchStudioConfig(
     )
     next.executionTargetProfile = undefined
   }
-  await saveConfig(next, context.configPath, context.root)
+  if (patch.webProfiles) {
+    next.executionTargetProfiles = patchWebProfiles(
+      next.executionTargetProfiles,
+      patch.webProfiles,
+    )
+  }
+  if (patch.server) next.server = patchServer(config.server, patch.server)
+  return next
+}
+
+async function updateStudioConfig(
+  context: StudioProjectContext,
+  update: (config: PickleConfig) => PickleConfig,
+  expectedRevision?: string,
+): Promise<void> {
+  try {
+    await updateConfigFile({
+      configPath: context.configPath,
+      root: context.root,
+      expectedRevision,
+      update,
+    })
+  } catch (error) {
+    if (error instanceof ConfigRevisionConflictError) {
+      throw new StudioConfigConflictError()
+    }
+    throw error
+  }
+}
+
+export async function patchStudioConfig(
+  context: StudioProjectContext,
+  patch: StudioConfigPatch,
+): Promise<StudioProject> {
+  await updateStudioConfig(
+    context,
+    (config) => patchedConfig(config, patch),
+    patch.expectedRevision,
+  )
   return loadStudioProject(context)
 }
 
@@ -462,17 +619,59 @@ export async function saveStudioCredential(
   if (!name) throw new Error('A credential name is required')
   if (!secret) throw new Error('A credential secret is required')
   await context.credentials.set(name, secret)
-  const config = await loadConfig(context.configPath, context.root)
-  await saveConfig(
-    {
-      ...config,
-      secrets: {
-        ...config.secrets,
-        [name]: { keychain: name },
-      },
+  await updateStudioConfig(context, (config) => ({
+    ...config,
+    secrets: {
+      ...config.secrets,
+      [name]: { keychain: name },
     },
-    context.configPath,
-    context.root,
-  )
+  }))
   return loadStudioProject(context)
+}
+
+/**
+ * Runs the model credential check `pickle doctor` uses. Results name
+ * profiles, models, and variables only; key values never leave the store.
+ */
+export async function testStudioCredentials(
+  context: StudioProjectContext,
+): Promise<StudioCredentialCheck> {
+  const config = await loadConfig(context.configPath, context.root)
+  const diagnostics = await diagnoseModelCredentials(config, {
+    credentials: async () => context.credentials,
+  })
+  const results = diagnostics.map(({ profileIds, diagnostic }) =>
+    diagnostic.kind === 'blocked'
+      ? {
+          profileIds: [...profileIds],
+          status: 'blocked' as const,
+          message: diagnostic.message,
+          remediation: diagnostic.remediation
+            .map((item) => item.summary)
+            .join(' '),
+        }
+      : {
+          profileIds: [...profileIds],
+          status: 'ready' as const,
+          message: diagnostic.message,
+        },
+  )
+  if (results.length === 0) {
+    return {
+      ready: false,
+      results: [
+        {
+          profileIds: [],
+          status: 'blocked',
+          message: 'No web execution target profile uses a model.',
+          remediation:
+            'Select the web adapter for a profile in Settings → Target & app.',
+        },
+      ],
+    }
+  }
+  return {
+    ready: results.every((result) => result.status === 'ready'),
+    results,
+  }
 }

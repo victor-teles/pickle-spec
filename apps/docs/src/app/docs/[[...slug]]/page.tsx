@@ -1,12 +1,15 @@
+import { getBreadcrumbItems } from 'fumadocs-core/breadcrumb'
 import {
   DocsBody,
   DocsDescription,
   DocsPage,
   DocsTitle,
-} from 'fumadocs-ui/layouts/docs/page'
+} from 'fumadocs-ui/layouts/notebook/page'
 import { createRelativeLink } from 'fumadocs-ui/mdx'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { DocsPager } from '@/components/docs/docs-pager'
+import { DocsToc } from '@/components/docs/docs-toc'
 import { getMdxComponents } from '@/components/mdx'
 import { source } from '@/lib/source'
 
@@ -20,17 +23,26 @@ export default async function DocsRoute({ params }: DocsRouteProps) {
   // JSX component identifiers must start with an uppercase letter.
   // biome-ignore lint/style/useNamingConvention: compiled MDX component
   const MdxContent = page.data.body
+  const [section] = getBreadcrumbItems(page.url, source.getPageTree())
 
   return (
     <DocsPage
       toc={page.data.toc}
       full={page.data.full}
-      tableOfContent={{
-        container: { role: 'navigation', 'aria-label': 'On this page' },
-      }}
+      tableOfContent={{ component: <DocsToc /> }}
+      breadcrumb={{ enabled: false }}
+      footer={{ component: <DocsPager url={page.url} /> }}
     >
-      <DocsTitle>{page.data.title}</DocsTitle>
-      <DocsDescription>{page.data.description}</DocsDescription>
+      {section ? (
+        <div className="article-eyebrow">
+          <span className="section-tag">{section.name}</span>
+        </div>
+      ) : null}
+      <DocsTitle className="article-title">{page.data.title}</DocsTitle>
+      <DocsDescription className="article-lead">
+        {page.data.description}
+      </DocsDescription>
+      <div className="article-divider" />
       <DocsBody>
         <MdxContent
           components={getMdxComponents({
@@ -54,5 +66,6 @@ export async function generateMetadata({
   return {
     title: page.data.title,
     description: page.data.description,
+    alternates: { canonical: page.url },
   }
 }

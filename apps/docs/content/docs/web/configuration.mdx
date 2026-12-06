@@ -50,9 +50,13 @@ Create `pickle.config.jsonc` in the project root:
 }
 ```
 
+### Edit from Studio
+
+**Settings → Target & app** in [Studio](/docs/guides/studio) writes `executionTargetProfiles.<id>.web.baseUrl`, `executionTargetProfiles.<id>.web.browser.modelName`, and the top-level `server` block to this file. Studio rewrites only the values you change and keeps your comments and formatting. Other web options, such as `browser.environment`, screenshots, and fidelity, stay file-only.
+
 ## Model credentials and attached browsers
 
-Adaptive execution and Cache refresh require the API key for the configured model provider. Bun loads environment variables from `.env`. For local Chrome, set `web.browser.modelApiKey` or the provider environment variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, or `GOOGLE_GENERATIVE_AI_API_KEY`). `web.browser.modelName` must be a Stagehand-supported `provider/model` value; Pickle Spec rejects unknown names before Adaptive execution starts. Keys stored in Studio under **Settings → Credentials** are available to `pickle run`, `pickle doctor`, and Studio. A credential named after the provider variable, such as `ANTHROPIC_API_KEY`, is used for that provider's models. Replay and `--cache-only` execute browser primitives without model credentials.
+Adaptive execution and Cache refresh require the API key for the configured model provider. Bun loads environment variables from `.env`. For local Chrome, set `web.browser.modelApiKey` or the provider environment variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, or `GOOGLE_GENERATIVE_AI_API_KEY`). `web.browser.modelName` must be a Stagehand-supported `provider/model` value; Pickle Spec rejects unknown names before Adaptive execution starts. Keys stored in Studio under **Settings → Credentials** are available to `pickle run`, `pickle doctor`, and Studio. Studio stores each key under the provider variable you pick and writes only a `secrets` reference to `pickle.config.jsonc`. A credential named after the provider variable, such as `ANTHROPIC_API_KEY`, is used for that provider's models. Replay and `--cache-only` execute browser primitives without model credentials.
 
 To attach to an existing browser, set `web.browser.cdpUrl` to an absolute HTTP, HTTPS, WS, or WSS URL:
 

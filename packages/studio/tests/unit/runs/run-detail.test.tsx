@@ -87,7 +87,7 @@ const live: LiveResultInspection = {
   pinned: false,
 }
 
-test('keeps run actions and selects an attempt on the run page', () => {
+test('lists results failures first and explains the selected failure without changing tabs', () => {
   const markup = renderToStaticMarkup(
     <RunDetail
       api={async (_path, schema) => schema.parse(snapshot)}
@@ -105,7 +105,19 @@ test('keeps run actions and selects an attempt on the run page', () => {
   expect(markup).toContain('Test run run-42')
   expect(markup).toContain('Download report')
   expect(markup).toContain('Rerun failures')
-  expect(markup).toContain('id="run-attempt-select"')
+  expect(markup).not.toContain('id="run-attempt-select"')
+  expect(markup).toContain('aria-label="Test results"')
+  const failedRow = markup.indexOf(
+    'Pay for the order · chrome · Attempt 1 · failed',
+  )
+  const passedRow = markup.indexOf(
+    'Complete a purchase · chrome · Attempt 1 · passed',
+  )
+  expect(failedRow).toBeGreaterThan(-1)
+  expect(passedRow).toBeGreaterThan(failedRow)
+  expect(markup).toContain('Cache outcome')
   expect(markup).toContain('Pay for the order · chrome')
   expect(markup).toContain('Rerun selected result')
+  expect(markup).toContain('Why it failed')
+  expect(markup).toContain('What does this mean?')
 })

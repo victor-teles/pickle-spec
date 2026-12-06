@@ -5,6 +5,7 @@ import {
 import { z } from 'zod'
 import type {
   StudioConfigPatch,
+  StudioCredentialCheck,
   StudioMobileTargetDiscovery,
   StudioProject,
   StudioRunReadiness,
@@ -66,14 +67,56 @@ const profileConfigurationSchema = z.object({
   capabilities: z.array(z.string()).optional(),
   mobile: mobileProfileSchema.optional(),
 })
-export const studioConfigPatchSchema: z.ZodType<StudioConfigPatch> = z.object({
-  suites: z.record(z.string(), suiteConfigurationSchema).optional(),
-  executionTargetProfiles: z
-    .record(z.string(), profileConfigurationSchema)
-    .optional(),
-  links: z.record(z.string(), z.string()).optional(),
-  secrets: z.record(z.string(), z.object({ keychain: z.string() })).optional(),
+const serverSettingsSchema = z.strictObject({
+  command: z.string().optional(),
+  url: z.string().optional(),
+  port: z.number().int().positive().optional(),
+  readinessPath: z.string().optional(),
+  reuseExisting: z.boolean().optional(),
 })
+/**
+ * Studio may write exactly these web fields: `baseUrl`, `browser.modelName`,
+ * and the top-level dev `server`. Unknown fields are rejected, not dropped.
+ */
+const webProfilePatchSchema = z.strictObject({
+  baseUrl: z.string().optional(),
+  browser: z
+    .strictObject({ modelName: z.string().nullable().optional() })
+    .optional(),
+})
+const serverSettingsPatchSchema = z.strictObject({
+  command: z.string().nullable().optional(),
+  url: z.string().nullable().optional(),
+  port: z.number().int().positive().nullable().optional(),
+  readinessPath: z.string().nullable().optional(),
+  reuseExisting: z.boolean().nullable().optional(),
+})
+export const studioConfigPatchSchema: z.ZodType<StudioConfigPatch> =
+  z.strictObject({
+    expectedRevision: z.string().optional(),
+    webProfiles: z.record(z.string(), webProfilePatchSchema).optional(),
+    server: serverSettingsPatchSchema.optional(),
+    suites: z.record(z.string(), suiteConfigurationSchema).optional(),
+    executionTargetProfiles: z
+      .record(z.string(), profileConfigurationSchema)
+      .optional(),
+    links: z.record(z.string(), z.string()).optional(),
+    secrets: z
+      .record(z.string(), z.object({ keychain: z.string() }))
+      .optional(),
+  })
+export const studioCredentialCheckSchema: z.ZodType<StudioCredentialCheck> =
+  z.object({
+    ready: z.boolean(),
+    results: z.array(
+      z.object({
+        profileIds: z.array(z.string()),
+        status: z.enum(['ready', 'blocked']),
+        message: z.string(),
+        remediation: z.string().optional(),
+      }),
+    ),
+  })
 export const credentialWriteRequestSchema = z.object({
   name: z.string().optional(),
   secret: z.string().optional(),
@@ -116,6 +159,22 @@ export const studioProjectSchema: z.ZodType<StudioProject> = z.object({
     .array(z.object({ name: z.string(), present: z.boolean() }))
     .optional(),
   readiness: studioRunReadinessSchema.optional(),
+  webProfiles: z
+    .array(
+      z.object({
+        id: z.string(),
+        baseUrl: z.string(),
+        modelName: z.string().optional(),
+        effectiveModelName: z.string(),
+        credentialVariables: z.array(z.string()),
+      }),
+    )
+    .optional(),
+  server: serverSettingsSchema.optional(),
+  modelProviders: z
+    .array(z.object({ id: z.string(), variables: z.array(z.string()) }))
+    .optional(),
+  configRevision: z.string().optional(),
 })
 export const mobileTargetDiscoveriesSchema: z.ZodType<
   readonly StudioMobileTargetDiscovery[]

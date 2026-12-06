@@ -1,31 +1,76 @@
-import { studioProjectSchema } from '../project/project.schemas'
 import { useState } from 'react'
 import { Button } from '../../components/ui/button'
+import { Label } from '../../components/ui/label'
+import { Switch } from '../../components/ui/switch'
 import { toast } from '../../components/ui/toast'
 import type { StudioApi } from '../../lib/studio-api'
-import type { StudioMobileProfile } from '../../server/contracts'
+import type {
+  StudioConfigPatch,
+  StudioMobileProfile,
+  StudioServerSettings,
+  StudioWebProfile,
+} from '../../server/contracts'
 import { MobileProfileSettings } from './mobile-profile-settings'
-import { SettingField } from './setting-field'
+import {
+  SettingDescription,
+  SettingField,
+  type SettingOption,
+  SettingSelect,
+} from './setting-field'
 import type {
   ConfigurableProject,
   SettingsProps,
   StudioProfile,
 } from './settings-types'
-import { commaSeparatedValues, reasonMessage } from './settings-utils'
+import { commaSeparatedValues, saveConfigPatch } from './settings-utils'
 
-function initialProfileEditor(profiles: readonly StudioProfile[] | undefined) {
-  const profile = profiles?.[0]
+const builtInAdapters: readonly SettingOption[] = [
+  { value: 'web', label: 'Web (built-in browser)' },
+  { value: 'mobile', label: 'Mobile (Android or iOS)' },
+  { value: 'custom', label: 'Custom (pickle.extensions.ts)' },
+]
+
+const emptyMobileProfile: StudioMobileProfile = {
+  executionTarget: 'android-emulator',
+  application: { id: '', binaryPath: '' },
+}
+
+type ProfileEditor = {
+  id: string
+  adapter: string
+  capabilities: string
+  mobile: StudioMobileProfile
+  baseUrl: string
+  modelName: string
+}
+
+function profileEditor(
+  project: ConfigurableProject,
+  id: string,
+): ProfileEditor {
+  const profile = project.profileDetails?.find((item) => item.id === id)
+  const web = project.webProfiles?.find((item) => item.id === id)
   return {
-    id: profile?.id ?? '',
-    adapter: profile?.adapter ?? 'custom',
+    id,
+    adapter: profile?.adapter ?? 'web',
     capabilities: (profile?.capabilities ?? []).join(', '),
-    mobile:
-      profile?.mobile ??
-      ({
-        executionTarget: 'android-emulator',
-        application: { id: '', binaryPath: '' },
-      } satisfies StudioMobileProfile),
+    mobile: profile?.mobile ?? emptyMobileProfile,
+    baseUrl: web?.baseUrl ?? '',
+    modelName: web?.modelName ?? '',
   }
+}
+
+function initialProfileId(project: ConfigurableProject): string {
+  return (
+    project.webProfiles?.[0]?.id ?? project.profileDetails?.[0]?.id ?? 'web'
+  )
+}
+
+function adapterOptions(adapter: string): readonly SettingOption[] {
+  if (builtInAdapters.some((option) => option.value === adapter)) {
+    return builtInAdapters
+  }
+  return [...builtInAdapters, { value: adapter, label: adapter }]
 }
 
 function profileConfiguration(profile: StudioProfile) {
@@ -50,17 +95,9 @@ function existingProfiles(profiles: readonly StudioProfile[] | undefined) {
   )
 }
 
-function editedProfileConfiguration(
-  adapter: string,
-  capabilities: string,
-  mobileProfile: StudioMobileProfile,
-) {
-  const selectedAdapter = adapter.trim() || 'custom'
-  const nextCapabilities = commaSeparatedValues(capabilities)
-  const application = {
-    id: mobileProfile.application.id.trim(),
-    binaryPath: mobileProfile.application.binaryPath?.trim() || undefined,
-  }
+function editedProfileConfiguration(editor: ProfileEditor) {
+  const selectedAdapter = editor.adapter.trim() || 'custom'
+  const nextCapabilities = commaSeparatedValues(editor.capabilities)
   const configuration: Omit<StudioProfile, 'id'> = {
     adapter: selectedAdapter,
   }
@@ -69,32 +106,36 @@ function editedProfileConfiguration(
   }
   if (selectedAdapter === 'mobile') {
     configuration.mobile = {
-      ...mobileProfile,
-      targetId: mobileProfile.targetId?.trim() || undefined,
-      application,
+      ...editor.mobile,
+      targetId: editor.mobile.targetId?.trim() || undefined,
+      application: {
+        id: editor.mobile.application.id.trim(),
+        binaryPath: editor.mobile.application.binaryPath?.trim() || undefined,
+      },
     }
   }
   return configuration
 }
 
-function MobileAdapterConfiguration(props: {
-  adapter: string
-  api: StudioApi
-  mobileProfile: StudioMobileProfile
-  profileId: string
-  onChange: (profile: StudioMobileProfile) => void
-  onError: (message?: string) => void
-}) {
-  if (props.adapter.trim() !== 'mobile') return null
-  return (
-    <MobileProfileSettings
-      api={props.api}
-      onChange={props.onChange}
-      onError={props.onError}
-      profile={props.mobileProfile}
-      profileId={props.profileId}
-    />
-  )
+function profilePatch(
+  project: ConfigurableProject,
+  editor: ProfileEditor,
+  id: string,
+): Omit<StudioConfigPatch, 'expectedRevision'> {
+  const profiles = existingProfiles(project.profileDetails)
+  profiles[id] = editedProfileConfiguration(editor)
+  const patch: Omit<StudioConfigPatch, 'expectedRevision'> = {
+    executionTargetProfiles: profiles,
+  }
+  if (editor.adapter === 'web') {
+    patch.webProfiles = {
+      [id]: {
+        baseUrl: editor.baseUrl.trim(),
+        browser: { modelName: editor.modelName.trim() || null },
+      },
+    }
+  }
+  return patch
 }
 
 function ProfileSelector(props: {
@@ -102,8 +143,13 @@ function ProfileSelector(props: {
   selectedId: string
   onSelect: (id: string) => void
 }) {
+  if (props.profiles.length === 0) return null
   return (
-    <div className="flex flex-wrap gap-1">
+    <div
+      className="flex flex-wrap gap-1"
+      role="group"
+      aria-label="Execution target profiles"
+    >
       {props.profiles.map((profile) => (
         <Button
           key={profile.id}
@@ -120,36 +166,93 @@ function ProfileSelector(props: {
   )
 }
 
-export function ProfileSettings<T extends ConfigurableProject>(
-  props: SettingsProps<T>,
-) {
-  const initial = initialProfileEditor(props.project.profileDetails)
-  const [profileId, setProfileId] = useState(initial.id)
-  const [adapter, setAdapter] = useState(initial.adapter)
-  const [capabilities, setCapabilities] = useState(initial.capabilities)
-  const [mobileProfile, setMobileProfile] = useState<StudioMobileProfile>(
-    initial.mobile,
-  )
-  const selectProfile = (id: string) => {
-    const profile = props.project.profileDetails?.find((item) => item.id === id)
-    setProfileId(id)
-    setAdapter(profile?.adapter ?? 'custom')
-    setCapabilities((profile?.capabilities ?? []).join(', '))
-    setMobileProfile(profile?.mobile ?? initial.mobile)
-  }
-  const save = () =>
-    void saveProfile(props, { adapter, capabilities, mobileProfile, profileId })
+function WebTargetFields(props: {
+  editor: ProfileEditor
+  webProfile?: StudioWebProfile
+  onChange: (editor: ProfileEditor) => void
+}) {
+  if (props.editor.adapter !== 'web') return null
+  const defaultModel = props.webProfile?.effectiveModelName
   return (
-    <section
-      className="space-y-4 border-t border-border pt-5"
-      aria-labelledby="profiles-heading"
-    >
-      <h2 id="profiles-heading" className="studio-display text-sm">
-        Execution target profiles
-      </h2>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <SettingField
+        id="web-base-url"
+        label="Base URL"
+        ariaLabel="Web base URL"
+        description="The application address Scenarios open first, for example http://localhost:3000."
+        inputMode="url"
+        placeholder="http://localhost:3000"
+        value={props.editor.baseUrl}
+        onChange={(baseUrl) => props.onChange({ ...props.editor, baseUrl })}
+      />
+      <SettingField
+        id="web-model"
+        label="Model"
+        ariaLabel="Web model"
+        description={
+          defaultModel && !props.editor.modelName
+            ? `provider/model used for Adaptive mode. Empty uses ${defaultModel}.`
+            : 'provider/model used for Adaptive mode, for example anthropic/claude-sonnet-4-6. Empty uses the default model.'
+        }
+        placeholder={defaultModel}
+        value={props.editor.modelName}
+        onChange={(modelName) => props.onChange({ ...props.editor, modelName })}
+      />
+    </div>
+  )
+}
+
+function MobileAdapterConfiguration(props: {
+  api: StudioApi
+  editor: ProfileEditor
+  onChange: (editor: ProfileEditor) => void
+  onError: (message?: string) => void
+}) {
+  if (props.editor.adapter !== 'mobile') return null
+  return (
+    <MobileProfileSettings
+      api={props.api}
+      onChange={(mobile) => props.onChange({ ...props.editor, mobile })}
+      onError={props.onError}
+      profile={props.editor.mobile}
+      profileId={props.editor.id}
+    />
+  )
+}
+
+function ProfileForm<T extends ConfigurableProject>(props: SettingsProps<T>) {
+  const [editor, setEditor] = useState(() =>
+    profileEditor(props.project, initialProfileId(props.project)),
+  )
+  const [saving, setSaving] = useState(false)
+  const selectProfile = (id: string) =>
+    setEditor(profileEditor(props.project, id))
+
+  async function save() {
+    const id = editor.id.trim()
+    if (!id) return props.onError('An execution target profile id is required')
+    if (editor.adapter === 'web' && !editor.baseUrl.trim()) {
+      return props.onError('Enter a base URL for the web execution target')
+    }
+    setSaving(true)
+    const saved = await saveConfigPatch(
+      props,
+      profilePatch(props.project, editor, id),
+    )
+    setSaving(false)
+    if (!saved) return
+    toast.add({
+      type: 'success',
+      title: 'Execution target profile saved',
+      description: `${id} is ready for Test runs.`,
+    })
+  }
+
+  return (
+    <div className="space-y-4">
       <ProfileSelector
         profiles={props.project.profileDetails ?? []}
-        selectedId={profileId}
+        selectedId={editor.id}
         onSelect={selectProfile}
       />
       <div className="grid gap-3 sm:grid-cols-3">
@@ -157,71 +260,165 @@ export function ProfileSettings<T extends ConfigurableProject>(
           id="profile-id"
           label="Profile id"
           ariaLabel="Profile id"
-          value={profileId}
-          onChange={setProfileId}
+          description="Name used by --profile and the Target picker. A new id adds a profile."
+          value={editor.id}
+          onChange={(id) => setEditor({ ...editor, id })}
         />
-        <SettingField
+        <SettingSelect
           id="profile-adapter"
           label="Adapter"
-          ariaLabel="Profile adapter"
-          value={adapter}
-          onChange={setAdapter}
+          description="How Scenarios run: the built-in browser, a mobile device, or your own adapter."
+          options={adapterOptions(editor.adapter)}
+          value={editor.adapter}
+          onChange={(adapter) => setEditor({ ...editor, adapter })}
         />
         <SettingField
           id="profile-capabilities"
           label="Capabilities"
           ariaLabel="Profile capabilities"
-          value={capabilities}
-          onChange={setCapabilities}
+          description="Comma-separated. Scenarios tagged @pickle:requires:<capability> run only here."
+          value={editor.capabilities}
+          onChange={(capabilities) => setEditor({ ...editor, capabilities })}
         />
       </div>
+      <WebTargetFields
+        editor={editor}
+        webProfile={props.project.webProfiles?.find(
+          (item) => item.id === editor.id,
+        )}
+        onChange={setEditor}
+      />
       <MobileAdapterConfiguration
-        adapter={adapter}
         api={props.api}
-        mobileProfile={mobileProfile}
-        profileId={profileId}
-        onChange={setMobileProfile}
+        editor={editor}
+        onChange={setEditor}
         onError={props.onError}
       />
-      <Button type="button" onClick={save}>
+      <Button type="button" disabled={saving} onClick={() => void save()}>
         Save execution target profile
       </Button>
-    </section>
+    </div>
   )
 }
 
-async function saveProfile<T extends ConfigurableProject>(
-  props: SettingsProps<T>,
-  editor: {
-    adapter: string
-    capabilities: string
-    mobileProfile: StudioMobileProfile
-    profileId: string
-  },
-) {
-  const id = editor.profileId.trim()
-  if (!id) return props.onError('An execution target profile id is required')
-  const profiles = existingProfiles(props.project.profileDetails)
-  profiles[id] = editedProfileConfiguration(
-    editor.adapter,
-    editor.capabilities,
-    editor.mobileProfile,
-  )
-  props.onError()
-  try {
-    props.onProject(
-      await props.api('/api/config', studioProjectSchema, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ executionTargetProfiles: profiles }),
-      }),
-    )
+type ServerEditor = {
+  command: string
+  url: string
+  reuseExisting: boolean
+}
+
+function serverEditor(server: StudioServerSettings | undefined): ServerEditor {
+  return {
+    command: server?.command ?? '',
+    url: server?.url ?? '',
+    reuseExisting: server?.reuseExisting ?? false,
+  }
+}
+
+function ServerForm<T extends ConfigurableProject>(props: SettingsProps<T>) {
+  const [editor, setEditor] = useState(() => serverEditor(props.project.server))
+  const [saving, setSaving] = useState(false)
+
+  async function save() {
+    setSaving(true)
+    const saved = await saveConfigPatch(props, {
+      server: {
+        command: editor.command.trim() || null,
+        url: editor.url.trim() || null,
+        reuseExisting: editor.reuseExisting || null,
+      },
+    })
+    setSaving(false)
+    if (!saved) return
     toast.add({
       type: 'success',
-      title: 'Execution target profile saved',
-      description: `${id} is ready for Test runs.`,
+      title: 'Application server saved',
+      description: editor.command.trim()
+        ? 'pickle run starts the application before Test runs.'
+        : 'Test runs use an application you start yourself.',
     })
-  } catch (reason) {
-    props.onError(reasonMessage(reason))
   }
+
+  return (
+    <div
+      role="group"
+      aria-labelledby="server-heading"
+      className="space-y-3 border-t border-border pt-4"
+    >
+      <div className="space-y-1">
+        <h3 id="server-heading" className="text-sm font-medium">
+          Application server
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          Optional. pickle run starts this command and waits for the URL before
+          the first Scenario.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <SettingField
+          id="server-command"
+          label="Start command"
+          ariaLabel="Application start command"
+          description="Shell command that starts your app, for example bun run dev. Empty means you start it yourself."
+          placeholder="bun run dev"
+          value={editor.command}
+          onChange={(command) => setEditor({ ...editor, command })}
+        />
+        <SettingField
+          id="server-url"
+          label="Ready URL"
+          ariaLabel="Application ready URL"
+          description="pickle run waits for this URL to respond. Required with a start command."
+          inputMode="url"
+          placeholder="http://localhost:3000"
+          value={editor.url}
+          onChange={(url) => setEditor({ ...editor, url })}
+        />
+      </div>
+      <div className="space-y-1">
+        <div className="flex items-center gap-2">
+          <Switch
+            id="server-reuse"
+            aria-describedby="server-reuse-description"
+            checked={editor.reuseExisting}
+            onCheckedChange={(reuseExisting) =>
+              setEditor({ ...editor, reuseExisting })
+            }
+          />
+          <Label htmlFor="server-reuse">Reuse a running application</Label>
+        </div>
+        <SettingDescription id="server-reuse-description">
+          When the URL already responds, skip the start command.
+        </SettingDescription>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={saving}
+        onClick={() => void save()}
+      >
+        Save application server
+      </Button>
+    </div>
+  )
+}
+
+export function ProfileSettings<T extends ConfigurableProject>(
+  props: SettingsProps<T>,
+) {
+  return (
+    <section className="space-y-4" aria-labelledby="profiles-heading">
+      <div className="space-y-1">
+        <h2 id="profiles-heading" className="studio-display text-sm">
+          Target & app
+        </h2>
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Where Scenarios run and how Studio reaches your application. Studio
+          writes these values to pickle.config.jsonc and keeps its comments.
+        </p>
+      </div>
+      <ProfileForm {...props} />
+      <ServerForm {...props} />
+    </section>
+  )
 }

@@ -42,9 +42,13 @@ const noStoredCredentials: Pick<CredentialStore, 'has'> = {
   },
 }
 
-async function modelCredentialDiagnostics(
+/** The model key check `pickle doctor` runs for every web profile. */
+export async function diagnoseModelCredentials(
   config: PickleConfig,
-  dependencies: SetupCheckDependencies,
+  dependencies: Pick<
+    SetupCheckDependencies,
+    'credentials'
+  > = defaultSetupCheckDependencies,
 ): Promise<ProfileEnvironmentDiagnostic[]> {
   const profileIds = webProfileOptions(config).map(({ id }) => id)
   if (profileIds.length === 0) return []
@@ -141,7 +145,7 @@ export async function diagnoseProjectSetup(
   dependencies: SetupCheckDependencies = defaultSetupCheckDependencies,
 ): Promise<ProfileEnvironmentDiagnostic[]> {
   const [credentials, applications] = await Promise.all([
-    modelCredentialDiagnostics(config, dependencies),
+    diagnoseModelCredentials(config, dependencies),
     applicationDiagnostics(config, dependencies),
   ])
   return [...credentials, ...applications]

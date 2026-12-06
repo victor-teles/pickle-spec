@@ -43,6 +43,11 @@ import { ResultViewportSurface } from '../runs/result/result-inspector'
 import { resultBadgeVariant } from '../runs/result/result-presentation'
 import { TimelineEvidenceDetail } from '../runs/result/timeline-evidence-detail'
 import { TimelineWaterfall } from '../runs/result/timeline-waterfall'
+import { failureSummary } from '../runs/result/failure-summary'
+import {
+  type SpecificationEditorLink,
+  WhyItFailed,
+} from '../runs/result/why-it-failed'
 import { durationLabel } from '../runs/run-format'
 import { studioRouteHref } from '../studio/studio-route'
 import {
@@ -127,9 +132,35 @@ function WorkbenchPreviewContent(props: WorkbenchPreviewContentProps) {
   )
 }
 
+function WorkbenchFailure(props: {
+  model: SpecificationsWorkbenchModel
+  editorFor?: (specificationUri: string) => SpecificationEditorLink | undefined
+}) {
+  if (props.model.kind !== 'batch') return null
+  const focus = props.model.focus
+  if (!focus || focus.inProgress) return null
+  const summary = failureSummary(
+    focus.inspected.result,
+    focus.inspected.attempt,
+  )
+  if (!summary) return null
+  return (
+    <div className="max-h-[50%] shrink-0 overflow-auto border-b border-border p-2">
+      <WhyItFailed
+        summary={summary}
+        scenarioName={focus.inspected.result.scenario.name}
+        editor={props.editorFor?.(focus.inspected.result.specification.uri)}
+        showGlossary
+        showScreenshot={false}
+      />
+    </div>
+  )
+}
+
 export function WorkbenchPreview(props: {
   model: SpecificationsWorkbenchModel
   selectedScenario?: StudioScenario
+  editorFor?: (specificationUri: string) => SpecificationEditorLink | undefined
 }) {
   const focus = props.model.kind === 'batch' ? props.model.focus : undefined
   const scenarioName =
@@ -171,6 +202,7 @@ export function WorkbenchPreview(props: {
           </Badge>
         </div>
       </header>
+      <WorkbenchFailure model={props.model} editorFor={props.editorFor} />
       <WorkbenchPreviewContent
         model={props.model}
         scenarioName={scenarioName}
@@ -365,7 +397,11 @@ function WorkbenchTimeline(props: {
 function workbenchTimelineEntries(
   entries: readonly TimelineEntry[],
 ): readonly TimelineEntry[] {
-  return timelineEntriesOfKinds(entries, ['Step', 'Resolved action'])
+  return timelineEntriesOfKinds(entries, [
+    'Step',
+    'Resolved action',
+    'Diagnostic entry',
+  ])
 }
 
 function selectedWorkbenchTimelineEntry(

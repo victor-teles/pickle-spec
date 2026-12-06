@@ -258,6 +258,14 @@ test('projects exact spans and points without replacing occurrence time with cau
   }
   const entries = timelineFor([], inspectedAttempt, location)
 
+  expect(entries.find((entry) => entry.kind === 'Step')?.message).toBe(
+    'Payment was declined',
+  )
+  expect(
+    entries
+      .filter((entry) => entry.kind !== 'Step')
+      .every((entry) => entry.message === undefined),
+  ).toBe(true)
   expect(
     entries.map((entry) => ({
       kind: entry.kind,

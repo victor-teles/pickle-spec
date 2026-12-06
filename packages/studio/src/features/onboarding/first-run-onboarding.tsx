@@ -1,6 +1,6 @@
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import {
@@ -29,22 +29,27 @@ import type {
 import type { StudioReadinessAttempt } from '../runs/use-live-run'
 import {
   type FirstRunOnboardingState,
+  firstBlockedSettingsLink,
   firstRunOnboardingState,
+  type SettingsLink,
+  settingsLinkForCheck,
 } from './first-run-onboarding-model'
 
 type FirstRunOnboardingProps = {
   activeProfileId?: string
   currentSpecification?: StudioSpecification
+  dismissed?: boolean
+  /** Increments when the guide should take focus, such as after reopening. */
+  focusRequest?: number
+  onDismiss?: () => void
   onNewSpecification: () => void
-  onOpenSettings: () => void
+  onOpenSettings: (link?: SettingsLink) => void
   onRun: (request: StudioRunRequest) => Promise<void>
   project: StudioProject
   readinessAttempt?: StudioReadinessAttempt
   running: boolean
   runsIndex?: StudioRunsIndex
 }
-
-const firstRunDismissedKey = 'pickle-spec:first-run-onboarding-dismissed'
 
 const checkLabels: Record<StudioRunReadinessCheckId, string> = {
   selection: 'Scenario selected',
@@ -59,7 +64,13 @@ function checkState(check: StudioRunReadinessCheck) {
   return 'idle'
 }
 
-function ReadinessCheckRow({ check }: { check: StudioRunReadinessCheck }) {
+function ReadinessCheckRow(props: {
+  check: StudioRunReadinessCheck
+  onOpenSettings: (link?: SettingsLink) => void
+}) {
+  const { check } = props
+  const link =
+    check.status === 'blocked' ? settingsLinkForCheck(check.id) : undefined
   return (
     <li className="flex min-w-0 items-start gap-2 text-xs">
       <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
@@ -68,6 +79,17 @@ function ReadinessCheckRow({ check }: { check: StudioRunReadinessCheck }) {
       <div className="min-w-0">
         <p>{checkLabels[check.id]}</p>
         <ReadinessCheckDetails check={check} />
+        {link ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="link"
+            className="h-auto p-0 text-xs"
+            onClick={() => props.onOpenSettings(link)}
+          >
+            {link.label}
+          </Button>
+        ) : null}
       </div>
     </li>
   )
@@ -154,7 +176,27 @@ function DismissFirstRunButton(props: { onDismiss: () => void }) {
   )
 }
 
+function FirstRunTitle(props: { focusRequest?: number }) {
+  const ref = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (props.focusRequest) ref.current?.focus()
+  }, [props.focusRequest])
+  return (
+    <CardTitle>
+      <h2
+        ref={ref}
+        id="first-run-title"
+        tabIndex={-1}
+        className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        Run your first green Scenario
+      </h2>
+    </CardTitle>
+  )
+}
+
 function EmptyProjectOnboarding(props: {
+  focusRequest?: number
   onDismiss: () => void
   onNewSpecification: () => void
 }) {
@@ -165,9 +207,7 @@ function EmptyProjectOnboarding(props: {
     >
       <Card size="sm">
         <CardHeader>
-          <CardTitle>
-            <h2 id="first-run-title">Run your first green Scenario</h2>
-          </CardTitle>
+          <FirstRunTitle focusRequest={props.focusRequest} />
           <CardDescription>
             Add a Specification with at least one Scenario to begin.
           </CardDescription>
@@ -186,13 +226,18 @@ function EmptyProjectOnboarding(props: {
 }
 
 function FirstRunAction(props: {
-  onOpenSettings: () => void
+  onOpenSettings: (link?: SettingsLink) => void
   onRun: (request: StudioRunRequest) => Promise<void>
   state: ActiveFirstRunState
 }) {
   if (props.state.kind === 'blocked') {
+    const link = firstBlockedSettingsLink(props.state.target.readiness)
     return (
-      <Button type="button" variant="outline" onClick={props.onOpenSettings}>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => props.onOpenSettings(link)}
+      >
         Open Settings
       </Button>
     )
@@ -236,9 +281,7 @@ function ActiveFirstRunOnboarding(
     >
       <Card size="sm">
         <CardHeader>
-          <CardTitle>
-            <h2 id="first-run-title">Run your first green Scenario</h2>
-          </CardTitle>
+          <FirstRunTitle focusRequest={props.focusRequest} />
           <CardDescription>{copy.description}</CardDescription>
           <CardAction>
             <div className="flex items-center gap-1">
@@ -260,7 +303,11 @@ function ActiveFirstRunOnboarding(
                 className="grid gap-2 pt-2 sm:grid-cols-2 lg:grid-cols-3"
               >
                 {checks.map((check) => (
-                  <ReadinessCheckRow key={check.id} check={check} />
+                  <ReadinessCheckRow
+                    key={check.id}
+                    check={check}
+                    onOpenSettings={props.onOpenSettings}
+                  />
                 ))}
                 {checks.length === 0 && !props.state.target.readiness.ready ? (
                   <li className="text-xs text-muted-foreground">
@@ -285,41 +332,19 @@ function ActiveFirstRunOnboarding(
 }
 
 export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
-  const [dismissed, setDismissed] = useState(false)
-  useEffect(() => {
-    try {
-      setDismissed(
-        globalThis.localStorage.getItem(firstRunDismissedKey) === 'true',
-      )
-    } catch {
-      setDismissed(false)
-    }
-  }, [])
-
-  function handleDismiss() {
-    setDismissed(true)
-    try {
-      globalThis.localStorage.setItem(firstRunDismissedKey, 'true')
-    } catch {
-      // The current session can still dismiss the guide when storage is unavailable.
-    }
-  }
-
   const state = firstRunOnboardingState(props)
-  if (dismissed || state.kind === 'complete') return null
+  const onDismiss = props.onDismiss ?? (() => {})
+  if (props.dismissed || state.kind === 'complete') return null
   if (state.kind === 'empty-project') {
     return (
       <EmptyProjectOnboarding
-        onDismiss={handleDismiss}
+        focusRequest={props.focusRequest}
+        onDismiss={onDismiss}
         onNewSpecification={props.onNewSpecification}
       />
     )
   }
   return (
-    <ActiveFirstRunOnboarding
-      {...props}
-      onDismiss={handleDismiss}
-      state={state}
-    />
+    <ActiveFirstRunOnboarding {...props} onDismiss={onDismiss} state={state} />
   )
 }

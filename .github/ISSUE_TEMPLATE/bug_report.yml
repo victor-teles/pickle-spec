@@ -1,0 +1,97 @@
+name: Bug report
+description: Pickle Spec does something wrong or fails unexpectedly.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!WARNING]
+        > **Do not paste secrets, API keys, cookies, or tokens.** Redact URLs and logs before you paste them. This includes model keys, Browserbase keys, CDP URLs with credentials, session tokens, and passwords in step text or Scenario Outline values. Run exports and archives are not scanned for key values.
+
+        For a security vulnerability, do not use this form. Follow [SECURITY.md](https://github.com/victor-teles/pickle-spec/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Pickle Spec version
+      description: Run `pickle --version`.
+      placeholder: "1.5.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Execution target
+      description: The adapter or target the Scenario ran on.
+      options:
+        - Web, local Chrome
+        - Web, attached CDP browser
+        - Web, Browserbase
+        - Android Emulator
+        - iOS Simulator
+        - Custom adapter
+        - None (CLI or Studio only)
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where it happened
+      multiple: true
+      options:
+        - pickle run
+        - Studio
+        - pickle init
+        - pickle doctor
+        - Another CLI command
+        - Library API
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15.5, Ubuntu 24.04, Windows 11
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Bun and Node.js versions
+      description: Run `bun --version` and `node --version`.
+      placeholder: Bun 1.4.2, Node.js 24.14.0
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran and a minimal Specification, if one applies. Use placeholder URLs and test data.
+      placeholder: |
+        1. Run `pickle run features/login.feature`
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Include the exact result state (passed, failed, skipped, or infrastructure error) and whether the step ran from Replay or Adaptive fallback.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Terminal output or `pickle doctor --verbose` output. Redact URLs, keys, cookies, and tokens first.
+      render: shell
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I removed secrets, API keys, cookies, and tokens, and redacted URLs and logs.
+          required: true

@@ -1,0 +1,151 @@
+---
+title: GitLab CI
+description: Run Specifications in GitLab CI with cache-only runs, a CI Execution cache, and JUnit test reports.
+---
+
+`pickle init --ci` generates only a GitHub Actions workflow. For GitLab, add the
+pipeline below by hand. It follows the same model as
+[Run in CI](/docs/guides/ci): pipelines run cache-only without model inference,
+and a manual Adaptive pipeline fills the CI Execution cache.
+
+## Add the pipeline
+
+Create `.gitlab-ci.yml` in the repository root:
+
+```yaml
+stages:
+  - test
+
+.pickle:
+  stage: test
+  image: oven/bun:1.4.2
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends chromium
+    - bun install --frozen-lockfile
+    # Restore the CI Execution cache into ~/.pickle, where Pickle Spec reads it.
+    - mkdir -p ~/.pickle .pickle-cache
+    - cp .pickle-cache/execution-cache.sqlite* ~/.pickle/ 2>/dev/null || true
+  artifacts:
+    when: always
+    paths:
+      - pickle-results/
+    reports:
+      junit: pickle-results/junit.xml
+
+pickle:
+  extends: .pickle
+  rules:
+    - if: $PICKLE_ADAPTIVE != "true"
+  cache:
+    key: pickle-execution-cache
+    paths:
+      - .pickle-cache/
+    policy: pull
+  script:
+    - >-
+      bunx pickle run --cache-only
+      --output junit=pickle-results/junit.xml
+      --output html=pickle-results/report.html
+      --output archive=pickle-results/run.archive.json
+
+pickle-adaptive:
+  extends: .pickle
+  rules:
+    - if: $PICKLE_ADAPTIVE == "true"
+  cache:
+    key: pickle-execution-cache
+    paths:
+      - .pickle-cache/
+    policy: pull-push
+    when: always
+  script:
+    - >-
+      bunx pickle run
+      --output junit=pickle-results/junit.xml
+      --output html=pickle-results/report.html
+      --output archive=pickle-results/run.archive.json
+  after_script:
+    # Copy the Execution cache back into the project so GitLab can save it.
+    - cp ~/.pickle/execution-cache.sqlite* .pickle-cache/
+```
+
+Commit `bun.lock`, or change the install line to your package manager.
+
+## What the pipeline does
+
+- **Browser.** The job image has Bun but no browser, so `before_script`
+  installs Debian's `chromium` package. The web adapter launches Chrome or
+  Chromium through Stagehand, which adds `--no-sandbox` when the `CI` variable
+  is set. GitLab sets `CI`, which a container that runs as root needs. Run
+  `bunx pickle doctor` in the job when you change the image; it reports whether
+  the local browser launches.
+- **Execution cache.** Pickle Spec reads the cache from
+  `~/.pickle/execution-cache.sqlite`, but GitLab caches only paths inside the
+  project directory. The jobs copy the cache files between `~/.pickle` and
+  `.pickle-cache/`. Add `.pickle-cache/` to `.gitignore`.
+- **Cache-only by default.** The `pickle` job runs with `--cache-only`, never
+  calls a model, and only reads the cache (`policy: pull`).
+- **Adaptive fill.** The `pickle-adaptive` job runs when the pipeline variable
+  `PICKLE_ADAPTIVE` is `true`. It uses the model key, and saves the cache even
+  when the run fails (`when: always`).
+- **Results.** `artifacts:reports:junit` gives GitLab the JUnit file for its
+  test report. `pickle-results/` keeps the HTML report and the run archive,
+  also when the job fails.
+
+The job fails when `pickle run` exits with a non-zero code. A failed Test
+result, an infrastructure error, or a cache-only miss exits with `1`.
+
+## Add the model key
+
+Add the model provider key as a masked CI/CD variable under **Settings → CI/CD
+→ Variables**, using the variable name for your model, for example
+`ANTHROPIC_API_KEY`. GitLab passes it to the job as an environment variable.
+Cache-only runs do not use it. See
+[Model credentials](/docs/web/configuration#model-credentials-and-attached-browsers)
+for the variable names.
+
+## Fill the CI Execution cache
+
+Entries from your computer do not transfer to CI. Until an Adaptive pipeline
+stores entries, every Scenario in the `pickle` job fails with
+`Execution cache entry was not found`.
+
+1. Open **Build → Pipelines → Run pipeline**.
+2. Add the variable `PICKLE_ADAPTIVE` with the value `true`.
+3. Run the pipeline. The `pickle-adaptive` job saves the cache.
+
+Later pipelines restore it. The application revision decides when a cached
+entry applies; see
+[Fill the CI Execution cache](/docs/guides/ci#fill-the-ci-execution-cache) for
+`git:HEAD` and deployment identifiers. With `git:HEAD`, set `PICKLE_ADAPTIVE`
+to `true` as a project CI/CD variable to run Adaptive on every new commit.
+
+GitLab can keep separate caches for protected and unprotected branches. If
+merge request pipelines miss the cache that `main` filled, check the project's
+cache settings.
+
+## Open a failure locally
+
+Download the job artifacts, then import the archive:
+
+```npm
+npx pickle import pickle-results/run.archive.json
+npx pickle studio
+```
+
+To rerun only the failed Scenarios on your computer, use
+`npx pickle run --rerun <run-id> --failures`. See
+[Rerun failures locally](/docs/recipes/github-actions#rerun-failures-locally).
+
+## Verification
+
+Checked on 2026-12-06 against revision `ad625b9` plus unreleased working-tree
+changes (after `@pickle-spec/cli` 1.5.3): the file was parsed with
+`Bun.YAML.parse`, and the cache restore lines, `script`, and `after_script` of
+both jobs ran locally with `sh -e` and a scripted adapter in place of a browser
+and model. The `apt-get` and `bun install` lines were not run. A `pickle` job
+before the fill exited `1` with 11 of 11 cache misses in `junit.xml`. The
+`pickle-adaptive` job passed and copied the cache into `.pickle-cache/`. A
+second `pickle` job, with a fresh home directory, restored it and Replayed 11
+of 11 Scenarios. The hosted GitLab pipeline, the `oven/bun:1.4.2` image, and
+Chromium in that image were not run.

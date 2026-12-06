@@ -159,38 +159,55 @@ adds a key, and `pickle run` goes green against their application.
 **Priority P1.** From any failed result, see why, where, and what to do next
 without switching tabs. This continues old U2 and extends U3–U5.
 
-- [ ] A "Why it failed" block: failed step, message, expected outcome, screenshot,
+- [x] A "Why it failed" block: failed step, message, expected outcome, screenshot,
       source location, and retry count. Diagnostics appear in the workbench timeline.
-- [ ] A run results table (failures first) instead of the attempt dropdown; Rerun
+      **Gap:** expected outcome shows only when the failed step is itself a `Then`
+      step; the runner does not yet record the remaining outcome steps on the attempt.
+- [x] A run results table (failures first) instead of the attempt dropdown; Rerun
       opens the new run.
-- [ ] Plain-language explanations for Adaptive fallback, Cache outcome, divergence,
+- [x] Plain-language explanations for Adaptive fallback, Cache outcome, divergence,
       and infrastructure errors; technical fields move behind "Technical details".
-- [ ] The Plan tab opens in List view. Divergence reasons appear only where run
-      events carry them.
-- [ ] A Runs table led by state, Specification, time, duration, and target.
+      Wording lives in `packages/studio/src/features/glossary/display-glossary.ts`.
+- [x] The Plan tab opens in List view. Divergence reasons appear only where run
+      events carry them. **Gap:** `replay-diverged` events carry no reason yet.
+- [x] A Runs table led by state, Specification, time, duration, and target.
 
 ## UX4: Configure without editing files
 
 **Priority P1.** Approved contract change: Studio writes the web profile's
 `baseUrl`, `browser.modelName`, and `server` back to `pickle.config.jsonc`.
 
-- [ ] Comment-preserving configuration writes for those fields.
-- [ ] Credentials by provider, with a Test key action that uses the doctor check.
-- [ ] Settings ordered Target and app, Credentials, Suites, Repository, then
+- [x] Comment-preserving configuration writes for those fields, with revision
+      conflict detection (HTTP 409) and a refusal for legacy top-level `web` blocks.
+- [x] Credentials by provider, with a Test key action that uses the doctor check
+      (presence only; it does not call the provider).
+- [x] Settings ordered Target and app, Credentials, Suites, Repository, then
       Execution cache; selects and helper text replace free-text fields.
-- [ ] Blocked onboarding links to the exact field; the dismissed card can be reopened.
+- [x] Blocked onboarding links to the exact field; the dismissed card can be reopened.
 
 ## UX5: Platform interaction
 
 **Priority P2.** Fit into the loops developers already use.
 
-- [ ] `pickle run --watch` reruns affected Scenarios on save; Studio shows those runs live.
-- [ ] CI handoff (old F3): `pickle init --ci github` writes a workflow with
+- [x] `pickle run --watch` reruns affected Scenarios on save. **Gap:** Studio lists
+      watch runs after a reload, not live; its live stream covers only runs it started.
+- [x] CI handoff (old F3): `pickle init --ci github` writes a workflow with
       `--cache-only`, JUnit output, and correct exit codes; failures open locally
       (builds on [portable diagnosis](docs/roadmap-qa-ux-review.md#portable-diagnosis-workflow-verification)).
-- [ ] Built-in Specification proposals using the configured model; review before write.
-- [ ] Approved: a read-and-run local MCP server (`pickle mcp`) for readiness, runs,
-      events, results, and artifacts. There are no authoring writes in this slice.
+      **Gap:** with the default `applicationRevision: git:HEAD`, every new commit
+      misses the CI cache; see the CI guide. Not yet run on GitHub Actions.
+- [x] Built-in Specification proposals using the configured model; review before write.
+      **Gap:** not yet exercised against a real model; each proposal launches a
+      headless browser because Stagehand is the only model client.
+- [x] Approved: a read-and-run local MCP server (`pickle mcp`) for readiness, runs,
+      events, results, and artifacts, plus `cancel_run` for runs it started. There are
+      no authoring writes. **Gap:** not yet exercised with real Claude Code, Cursor, or
+      Codex clients; implements the `initialize` handshake (protocol up to 2025-11-25).
+
+Controlled evidence for UX3–UX5 (2026-12-05): root lint, typecheck, and tests; CLI
+integration (41 files); CLI/Studio browser E2E (44 files, 238 tests, run against cached
+Chrome for Testing because Google Chrome was not installed). Real-target acceptance
+remains with the pilot.
 
 ## Pilot and technical preview
 

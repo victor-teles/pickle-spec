@@ -24,7 +24,7 @@ type RunHistoryProps = Pick<
 > & {
   index: StudioRunsIndex
   runsBlocked: boolean
-  onRerun: (request: StudioRunRequest) => Promise<void>
+  onRerun: (request: StudioRunRequest) => Promise<string | undefined>
 }
 
 export function RunHistory(props: RunHistoryProps) {

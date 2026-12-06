@@ -89,7 +89,33 @@ export interface StudioRunReadiness {
   checks?: readonly StudioRunReadinessCheck[]
 }
 
+/** Dev-server settings Studio can edit; `null` removes a field. */
+export interface StudioServerSettings {
+  command?: string
+  url?: string
+  port?: number
+  readinessPath?: string
+  reuseExisting?: boolean
+}
+
+export type StudioServerSettingsPatch = {
+  [Key in keyof StudioServerSettings]?: StudioServerSettings[Key] | null
+}
+
+/** The web execution target fields Studio can edit for one profile. */
+export interface StudioWebProfilePatch {
+  baseUrl?: string
+  browser?: {
+    /** `null` removes the setting so the default model applies. */
+    modelName?: string | null
+  }
+}
+
 export interface StudioConfigPatch {
+  /** Revision of pickle.config.jsonc the edit is based on. */
+  expectedRevision?: string
+  webProfiles?: Record<string, StudioWebProfilePatch>
+  server?: StudioServerSettingsPatch
   suites?: Record<
     string,
     {
@@ -111,6 +137,35 @@ export interface StudioConfigPatch {
   secrets?: Record<string, { keychain: string }>
 }
 
+export interface StudioWebProfile {
+  id: string
+  baseUrl: string
+  /** The configured model, when the profile sets one. */
+  modelName?: string
+  /** The model the profile runs with, including the default. */
+  effectiveModelName: string
+  /** Environment variables that can hold this model's API key. */
+  credentialVariables: readonly string[]
+}
+
+export interface StudioModelProvider {
+  id: string
+  variables: readonly string[]
+}
+
+export interface StudioCredentialCheckResult {
+  profileIds: readonly string[]
+  status: 'ready' | 'blocked'
+  message: string
+  remediation?: string
+}
+
+/** The model credential check `pickle doctor` runs, without key values. */
+export interface StudioCredentialCheck {
+  ready: boolean
+  results: readonly StudioCredentialCheckResult[]
+}
+
 export interface StudioAuthoringModel {
   provider: string
   name: string
@@ -129,6 +184,11 @@ export interface StudioProject {
   profileDetails?: readonly StudioProfile[]
   secrets?: readonly StudioCredential[]
   readiness?: StudioRunReadiness
+  webProfiles?: readonly StudioWebProfile[]
+  server?: StudioServerSettings
+  modelProviders?: readonly StudioModelProvider[]
+  /** Revision of pickle.config.jsonc when the project was loaded. */
+  configRevision?: string
 }
 
 export interface StudioAuthoringGateway {
@@ -145,6 +205,7 @@ export interface StudioManagementGateway {
     name: string
     secret: string
   }): Promise<StudioProject>
+  testCredentials?(): Promise<StudioCredentialCheck>
   readiness(request?: StudioRunRequest): Promise<StudioRunReadiness>
   discoverMobileTargets?(): Promise<readonly StudioMobileTargetDiscovery[]>
 }

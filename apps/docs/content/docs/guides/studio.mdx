@@ -22,6 +22,24 @@ a trusted network.
 
 Studio shows the setup checks blocking the first run and starts one Scenario at a time. Complete the [web quick start](/docs/web/quick-start) or [native setup](/docs/native) to configure a target and add a meaningful assertion.
 
+Each blocked check links to the Settings field that fixes it. For example, **Add a model key** opens **Settings → Credentials** with the key field focused. If you dismiss the first-run card, select **Show first-run guide** in the command palette to bring it back.
+
+## Configure the project in Settings
+
+Settings edits `pickle.config.jsonc` in place. Studio changes only the values you save and keeps comments, blank lines, and the rest of the file as written. The sections appear in this order:
+
+| Section         | What you can change                                                                                                                                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Target & app    | Each execution target profile's id, adapter, and capabilities. For a web profile: **Base URL** (`web.baseUrl`) and **Model** (`web.browser.modelName`). The top-level `server` start command, ready URL, and reuse setting. |
+| Credentials     | Model keys. Pick the provider, enter the key, and select **Save key**. **Test key** runs the model key check from `pickle doctor`.                                                                                          |
+| Suites          | Named selections for `pickle run --suite` and the Run menu.                                                                                                                                                                 |
+| Repository      | Stage and commit local changes. Studio never pushes.                                                                                                                                                                        |
+| Execution cache | Inspect local cache revisions and clear them after confirmation.                                                                                                                                                            |
+
+Studio stores a key in the macOS Keychain, or in `~/.pickle/credentials` on other platforms, under the variable the provider reads, such as `ANTHROPIC_API_KEY`. `pickle.config.jsonc` stores only a `secrets` reference. Studio shows whether a key is present and never displays or logs its value. `pickle run` and `pickle doctor` use the stored key.
+
+If `pickle.config.jsonc` changes on disk after Studio loaded it, Studio does not overwrite it. It reloads the current settings and asks you to review them and save again. A configuration that still uses a top-level `web` block must be converted with `pickle migrate` before Studio can edit the web target.
+
 ## Create a Specification
 
 Select **New Specification** in the Specifications sidebar, in the command palette, or on the first-run card of an empty project. Enter a name, choose a template, and confirm the path. Studio writes the Feature file to your project. The path must match the `specifications` setting in `pickle.config.jsonc`.
@@ -32,7 +50,33 @@ Select **New Specification** in the Specifications sidebar, in the command palet
 | Sign-in check | Sign in with credentials that environment variables name, then check the signed-in state. |
 | Blank         | One Scenario without steps. Add an outcome before you run it.                             |
 
-When the project configures AI authoring, **Describe it** proposes Gherkin from a prompt. Studio shows the proposal as a diff and writes it as a draft only after you accept it.
+### Propose a Specification with AI
+
+**Describe it** in **New Specification** proposes a new Specification from a request. **Propose change** in the editor proposes a change to the open Specification. Both work without project extensions: Studio uses the model of the first web execution target profile in `pickle.config.jsonc` (`web.browser.modelName`) and the same API key as web runs (`web.browser.modelApiKey`, the provider environment variable, or a key saved in **Settings → Credentials**).
+
+Proposals are review-before-write:
+
+- Studio shows every proposal as a diff. Nothing is written until you select **Accept proposal**. A new Specification is written in the `draft` state.
+- The built-in author checks the proposal with the same parsing and metadata rules as `pickle check`. If the model returns Gherkin that does not pass, the proposal fails with the parse error and nothing is written.
+- With the built-in author, a proposed change must keep every existing `Then` step and its arguments. A proposal that removes or rewrites an assertion fails. Edit those steps in the editor yourself if the change is intended.
+
+If the model has no API key, the proposal fails and names the key to add. **New Specification** also links to **Settings → Credentials**. Run `pickle doctor` to check the setup.
+
+The built-in author sends only the following to the model provider:
+
+| Data                   | Source                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Request                | The text you enter in Studio.                                                                                      |
+| Gherkin language       | `language` in `pickle.config.jsonc` (default `en`).                                                                |
+| Application base URL   | `web.baseUrl` of the profile, origin and path only. User name, password, query, and fragment are removed.          |
+| Existing titles        | Feature titles of up to 100 project Specifications.                                                                |
+| Existing step phrasing | Up to 300 distinct step lines (keyword and text) from project Specifications, so the proposal reuses your wording. |
+| Current Specification  | The editor source, only for **Propose change**.                                                                    |
+| Fixed instructions     | Rules for Gherkin output: one Feature, no `@pickle:id` tags, keep existing tags and assertions.                    |
+
+Studio never sends API keys, stored credentials, `.env` contents, other configuration values, or application pages. The model runs through Stagehand, as in Adaptive web runs, on an empty headless browser page. With `web.browser.environment: "browserbase"`, that browser runs in Browserbase.
+
+To use a different author, provide `authorSpecification` in `pickle.extensions.ts`. It takes precedence over the built-in author. See [Custom adapters](/docs/extending/custom-adapters#custom-specification-authoring).
 
 ## Read and run a Specification
 

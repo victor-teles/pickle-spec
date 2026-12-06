@@ -61,7 +61,7 @@ const defaultDependencies: DoctorDependencies = {
 
 async function diagnoseConfig(
   config: PickleConfig,
-  dependencies: DoctorDependencies,
+  dependencies: Pick<DoctorDependencies, 'diagnose' | 'setup'>,
 ): Promise<ProjectEnvironmentReport> {
   const [setup, environment] = await Promise.all([
     dependencies.setup(config),
@@ -76,14 +76,19 @@ async function diagnoseConfig(
   }
 }
 
+export type DoctorCollectionDependencies = Pick<
+  DoctorDependencies,
+  'cwd' | 'check' | 'load' | 'diagnose' | 'setup' | 'progress'
+>
+
 /**
- * Reports every setup problem at once: invalid project files do not prevent
+ * Collects every setup problem at once: invalid project files do not prevent
  * the environment, model key, and application checks from running.
  */
-export async function runDoctorCommand(
-  input: DoctorCommandInput,
-  dependencies: DoctorDependencies = defaultDependencies,
-): Promise<number> {
+export async function collectDoctorReport(
+  input: Omit<DoctorCommandInput, 'verbose'>,
+  dependencies: DoctorCollectionDependencies = defaultDependencies,
+): Promise<DoctorReport> {
   let report: DoctorReport = {
     ready: true,
     diagnostics: [],
@@ -116,6 +121,14 @@ export async function runDoctorCommand(
   } finally {
     dependencies.progress.stop()
   }
+  return report
+}
+
+export async function runDoctorCommand(
+  input: DoctorCommandInput,
+  dependencies: DoctorDependencies = defaultDependencies,
+): Promise<number> {
+  const report = await collectDoctorReport(input, dependencies)
   for (const line of formatDoctorReport(report, {
     color: dependencies.color,
     verbose: input.verbose,
@@ -125,4 +138,4 @@ export async function runDoctorCommand(
   return report.ready && !report.projectFilesError ? 0 : 2
 }
 
-export { formatDoctorReport } from './doctor-output'
+export { doctorChecks, formatDoctorReport } from './doctor-output'

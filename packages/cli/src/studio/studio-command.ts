@@ -1,17 +1,12 @@
 import type {
-  StudioAuthoringModel,
   StudioLiveViewportEvent,
   StudioManagementGateway,
   StudioRunGateway,
 } from '@pickle-spec/studio'
 import { createCredentialStore, startStudio } from '@pickle-spec/studio'
-import { defaultModelName } from '@pickle-spec/web'
+import { studioAuthoringGateway } from '../authoring/studio-authoring'
 import type { StudioCommandInput } from '../command-inputs'
-import {
-  defaultSpecificationGlob,
-  loadConfig,
-  webProfileOptions,
-} from '../configuration/config'
+import { defaultSpecificationGlob, loadConfig } from '../configuration/config'
 import { resolveConfigSecrets } from '../configuration/secrets'
 import { diagnoseProjectEnvironment } from '../doctor/project-environment'
 import {
@@ -44,21 +39,12 @@ import {
   patchStudioConfig,
   saveStudioCredential,
   studioRunReadiness,
+  testStudioCredentials,
   studioRunReadinessWithEnvironment,
   studioRunSelection,
 } from './studio-project'
 
 const dayMs = 24 * 60 * 60 * 1000
-
-function authoringModel(modelName: string | undefined): StudioAuthoringModel {
-  const value = modelName ?? defaultModelName
-  const separator = value.indexOf('/')
-  if (separator <= 0) return { provider: value, name: value }
-  return {
-    provider: value.slice(0, separator),
-    name: value.slice(separator + 1),
-  }
-}
 
 interface StudioCommandContext {
   args: StudioCommandInput
@@ -99,6 +85,7 @@ function studioManagementGateway(
   return {
     saveConfig: (patch) => patchStudioConfig(project, patch),
     saveCredential: (input) => saveStudioCredential(project, input),
+    testCredentials: () => testStudioCredentials(project),
     async discoverMobileTargets() {
       const config = await loadConfig(args.configPath, root)
       return discoverStudioMobileTargets(config, undefined, extensions.adapters)
@@ -256,9 +243,6 @@ export async function runStudioCommand(
   const config = await loadConfig(args.configPath, root)
   const extensions = await loadExtensions(args.extensionsPath, root)
   const specificationGlobs = config.specifications ?? defaultSpecificationGlob
-  const model = authoringModel(
-    webProfileOptions(config)[0]?.web.browser?.modelName,
-  )
   async function loadProject() {
     return loadStudioProject(project)
   }
@@ -272,26 +256,29 @@ export async function runStudioCommand(
     root,
   }
   await recoverAbandonedStudioRuns(root)
+  async function loadResolvedConfig() {
+    return resolveConfigSecrets(
+      await loadConfig(args.configPath, root),
+      credentials,
+    )
+  }
   const planValidation = createStudioPlanValidationService({
     root,
     configPath: args.configPath,
     extensionsPath: args.extensionsPath,
-    async loadConfig() {
-      return resolveConfigSecrets(
-        await loadConfig(args.configPath, root),
-        credentials,
-      )
-    },
+    loadConfig: loadResolvedConfig,
   })
   const server = await startStudio({
     project: await loadProject(),
     loadProject,
     specificationGlobs,
     language: config.language,
-    authoring: {
-      model,
-      propose: extensions.authorSpecification,
-    },
+    authoring: studioAuthoringGateway({
+      root,
+      config,
+      extensions,
+      loadConfig: loadResolvedConfig,
+    }),
     management: studioManagementGateway(context),
     executionCache: createStudioExecutionCacheGateway(root, async () => {
       const current = await loadConfig(args.configPath, root)

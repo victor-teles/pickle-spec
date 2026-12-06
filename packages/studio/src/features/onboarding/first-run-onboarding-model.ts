@@ -2,12 +2,55 @@ import type { TestRunSummary } from '@pickle-spec/runner'
 import type {
   StudioProject,
   StudioRunReadiness,
+  StudioRunReadinessCheckId,
   StudioRunRequest,
   StudioRunsIndex,
   StudioScenario,
   StudioSpecification,
 } from '../../server/contracts'
 import type { StudioReadinessAttempt } from '../runs/use-live-run'
+import type { SettingsField, SettingsSection } from '../studio/studio-route'
+
+/** A Settings location that resolves a blocked readiness check. */
+export type SettingsLink = {
+  section: SettingsSection
+  field?: SettingsField
+  label: string
+}
+
+const checkSettingsLinks: Partial<
+  Record<StudioRunReadinessCheckId, SettingsLink>
+> = {
+  'model-credential': {
+    section: 'credentials',
+    field: 'credential-key',
+    label: 'Add a model key',
+  },
+  'execution-target': {
+    section: 'profiles',
+    field: 'profile-adapter',
+    label: 'Set up the target',
+  },
+}
+
+/** The Settings field that fixes a readiness check, when Settings can fix it. */
+export function settingsLinkForCheck(
+  id: StudioRunReadinessCheckId,
+): SettingsLink | undefined {
+  return checkSettingsLinks[id]
+}
+
+/** The Settings field for the first blocked check Settings can fix. */
+export function firstBlockedSettingsLink(
+  readiness: StudioRunReadiness,
+): SettingsLink | undefined {
+  for (const check of readiness.checks ?? []) {
+    if (check.status !== 'blocked') continue
+    const link = settingsLinkForCheck(check.id)
+    if (link) return link
+  }
+  return undefined
+}
 
 export type FirstRunTarget = {
   readiness: StudioRunReadiness

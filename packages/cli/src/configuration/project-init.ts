@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { defaultModelName, modelApiKeyEnvNames } from '@pickle-spec/web'
 import prompts from 'prompts'
 import { z } from 'zod'
+import { type CiProvider, initializeCiWorkflow } from './ci-workflow'
 import {
   defaultConfigFile,
   defaultExtensionsFile,
@@ -16,6 +17,8 @@ export interface InitializeProjectOptions {
   url?: string
   model?: string
   adapter?: InitAdapter
+  /** Also writes a CI workflow; on an initialized project only the workflow is written. */
+  ci?: CiProvider
   report?: (message: string) => void
   /** Reads the application page used to write the first assertion. */
   fetchPage?: (url: string) => Promise<string | undefined>
@@ -379,18 +382,33 @@ async function initializeCustomProject(
   return [`Implement the adapter in ${defaultExtensionsFile}`]
 }
 
+function reportSteps(
+  report: (message: string) => void,
+  heading: string,
+  steps: readonly string[],
+): void {
+  report('')
+  report(heading)
+  steps.forEach((step, index) => report(`  ${index + 1}. ${step}`))
+}
+
 /** Creates a runnable project: configuration, a first Specification, and key setup. */
 export async function initializeProject(
   options: InitializeProjectOptions = {},
 ): Promise<void> {
   const cwd = resolve(options.cwd ?? process.cwd())
   const report = options.report ?? console.log
-  const nextSteps =
-    options.adapter === 'custom'
-      ? await initializeCustomProject(cwd, report)
-      : await initializeWebProject(cwd, options, report)
-  const steps = [...nextSteps, 'pickle run', 'pickle studio']
-  report('')
-  report('Next:')
-  steps.forEach((step, index) => report(`  ${index + 1}. ${step}`))
+  const initialized =
+    options.ci !== undefined &&
+    (await Bun.file(resolve(cwd, defaultConfigFile)).exists())
+  if (!initialized) {
+    const nextSteps =
+      options.adapter === 'custom'
+        ? await initializeCustomProject(cwd, report)
+        : await initializeWebProject(cwd, options, report)
+    reportSteps(report, 'Next:', [...nextSteps, 'pickle run', 'pickle studio'])
+  }
+  if (options.ci) {
+    reportSteps(report, 'CI:', await initializeCiWorkflow(cwd, report))
+  }
 }

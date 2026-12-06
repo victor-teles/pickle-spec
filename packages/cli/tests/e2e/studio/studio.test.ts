@@ -482,6 +482,10 @@ Feature: Search
       await page
         .getByRole('heading', { name: 'Credentials', exact: true })
         .waitFor()
+      await page.waitForURL(/\/settings#credential-key$/)
+      await page.waitForFunction(
+        () => globalThis.document.activeElement?.id === 'credential-key',
+      )
     } finally {
       await page.close()
       child.kill()
@@ -802,7 +806,7 @@ export default {
           .getByRole('row')
           .nth(1),
       )
-      await page.getByRole('combobox', { name: 'Attempt' }).waitFor()
+      await page.getByRole('table', { name: 'Test results' }).waitFor()
       await page
         .getByRole('button', { name: 'Execution details', exact: true })
         .first()
@@ -1154,7 +1158,33 @@ export default {
         attempt: '1',
       })
       expect(await timeline.textContent()).toContain('Then payment is captured')
-      expect(await timeline.textContent()).not.toContain('Payment was declined')
+      expect(await timeline.textContent()).toContain('Payment was declined')
+      const whyItFailed = page.getByRole('region', { name: 'Why it failed' })
+      await whyItFailed.waitFor()
+      expect(
+        await page
+          .getByRole('tab', { name: 'Timeline' })
+          .getAttribute('aria-selected'),
+      ).toBe('true')
+      const whyText = await whyItFailed.textContent()
+      expect(whyText).toContain('Step 1 · Then payment is captured')
+      expect(whyText).toContain('Step message')
+      expect(whyText).toContain('Payment was declined')
+      expect(whyText).toContain('Expected outcome')
+      expect(whyText).toContain('features/checkout.feature:6:5')
+      expect(whyText).toContain('Attempt 1 of 1 · no retries')
+      await whyItFailed
+        .getByRole('img', {
+          name: 'screenshot from failed result for Pay for the order: Then payment is captured',
+        })
+        .waitFor()
+      expect(
+        await whyItFailed
+          .getByRole('link', {
+            name: 'Open in editor: features/checkout.feature',
+          })
+          .getAttribute('href'),
+      ).toMatch(/^\/specifications\/[^/]+\/edit$/)
       const diagnosisLink = page.url()
       await page.reload()
       await page
@@ -1476,17 +1506,30 @@ Feature: Search
       await page.getByRole('menuitemradio', { name: 'Checkout' }).click()
       await history.waitFor()
 
-      await run.getByRole('button', { name: 'Rerun failures' }).click()
+      await run.getByRole('button', { name: /^Actions for run / }).click()
+      await page.getByRole('menuitem', { name: 'Rerun failures' }).click()
       await history.getByRole('row').nth(2).waitFor({ timeout: 20_000 })
       expect(await history.getByRole('row').count()).toBe(3)
       expect(await history.getByRole('row').nth(1).textContent()).toContain(
         'Rerun of',
       )
 
-      const comparisonSelection = history.getByRole('checkbox')
-      await comparisonSelection.nth(0).click()
-      await comparisonSelection.nth(1).click()
-      await page.getByRole('button', { name: 'Compare selected runs' }).click()
+      for (const rowIndex of [1, 2]) {
+        await history
+          .getByRole('row')
+          .nth(rowIndex)
+          .getByRole('button', { name: /^Actions for run / })
+          .click()
+        await page
+          .getByRole('menuitemcheckbox', { name: 'Select for comparison' })
+          .click()
+        await page.keyboard.press('Escape')
+      }
+      await page.getByText('2 of 2 runs selected for comparison').waitFor()
+      await page.getByRole('button', { name: 'Run history actions' }).click()
+      await page
+        .getByRole('menuitem', { name: 'Compare selected runs' })
+        .click()
       const comparison = page.getByRole('table', { name: 'Run comparison' })
       expect(await comparison.textContent()).toContain('Pay for the order')
       expect(await comparison.textContent()).toContain('chrome')
@@ -1506,8 +1549,14 @@ Feature: Search
           .getAttribute('aria-selected'),
       ).toBe('true')
       expect(new URL(page.url()).pathname).toMatch(/^\/runs\/[^/]+$/)
-      const attemptSelect = page.getByRole('combobox', { name: 'Attempt' })
-      await attemptSelect.waitFor()
+      const resultsTable = page.getByRole('table', { name: 'Test results' })
+      await resultsTable.waitFor()
+      const resultRows = resultsTable.getByRole('row')
+      expect(await resultRows.nth(1).textContent()).toContain(
+        'Pay for the order',
+      )
+      expect(await resultRows.nth(1).textContent()).toContain('failed')
+      expect(await resultRows.last().textContent()).not.toContain('failed')
       await page.getByText('app-42').waitFor()
       await page
         .getByRole('button', { name: 'Execution details', exact: true })
@@ -1585,10 +1634,9 @@ Feature: Search
         .waitFor()
       await page.unroute('**/api/runs/*')
       expect(page.url()).toBe(deepLink)
-      await attemptSelect.click()
-      await page
-        .getByRole('option', {
-          name: /Complete a purchase · chrome · Attempt 1 · passed/,
+      await resultsTable
+        .getByRole('button', {
+          name: /^Complete a purchase · chrome · Attempt 1 · passed/,
         })
         .first()
         .click()
@@ -1598,18 +1646,28 @@ Feature: Search
           .getAttribute('aria-selected'),
       ).toBe('true')
       expect(new URL(page.url()).pathname).toMatch(/^\/runs\/[^/]+$/)
-      await attemptSelect.click()
-      await page
-        .getByRole('option', {
-          name: /Pay for the order · chrome · Attempt 1 · failed/,
+      await resultsTable
+        .getByRole('button', {
+          name: /^Pay for the order · chrome · Attempt 1 · failed/,
         })
         .click()
+      const originalRunId = requiredValue(indexedHistory.runs[0]).id
+      expect(new URL(page.url()).pathname).toBe(
+        `/runs/${encodeURIComponent(originalRunId)}`,
+      )
       await page.getByRole('button', { name: 'Rerun selected result' }).click()
+      await expect
+        .poll(() => new URL(page.url()).pathname, { timeout: 20_000 })
+        .not.toBe(`/runs/${encodeURIComponent(originalRunId)}`)
+      expect(new URL(page.url()).pathname).toMatch(/^\/runs\/[^/]+$/)
+      await page
+        .getByText(`Rerun of ${originalRunId}`, { exact: true })
+        .waitFor({ timeout: 20_000 })
+      await page.getByRole('button', { name: 'Back to Runs' }).click()
       await history.getByRole('row').nth(3).waitFor({ timeout: 20_000 })
       const focusedRerun = history.getByRole('row').nth(1)
       await focusedRerun.getByText('1 result').waitFor({ timeout: 20_000 })
       expect(await focusedRerun.textContent()).toContain('chrome')
-      const originalRunId = requiredValue(indexedHistory.runs[0]).id
       const focusedRunLabel = await focusedRerun
         .getByRole('button', { name: /^Open run / })
         .getAttribute('aria-label')
@@ -1624,10 +1682,12 @@ Feature: Search
         .getByRole('heading', { name: 'Pay for the order · chrome' })
         .waitFor()
       expect(await page.getByText('app-42').count()).toBeGreaterThan(0)
-      await page.getByRole('combobox', { name: 'Attempt' }).click()
-      await page.getByRole('option').waitFor()
-      expect(await page.getByRole('option').count()).toBe(1)
-      await page.keyboard.press('Escape')
+      expect(
+        await page
+          .getByRole('table', { name: 'Test results' })
+          .getByRole('row')
+          .count(),
+      ).toBe(2)
 
       await page.getByRole('button', { name: 'Back to Runs' }).click()
       await openRunDetailsFromRow(
@@ -1811,15 +1871,18 @@ Feature: Search
         ).text(),
       ).toBe(importBytes)
 
-      const pin = history.getByRole('button', { name: 'Pin' }).first()
-      await pin.hover()
-      await page
-        .getByRole('tooltip')
-        .filter({ hasText: 'Protect this Test run from retention deletion.' })
+      const runActions = history
+        .getByRole('button', { name: /^Actions for run / })
+        .first()
+      await runActions.focus()
+      await page.keyboard.press('Enter')
+      const pin = page.getByRole('menuitem', { name: /^Pin/ })
+      await pin
+        .getByText('Protect this Test run from retention deletion.')
         .waitFor()
       await pin.focus()
-      await page.keyboard.press('Space')
-      await history.getByRole('button', { name: 'Unpin' }).waitFor()
+      await page.keyboard.press('Enter')
+      await history.getByText('Pinned', { exact: true }).waitFor()
       const pinnedToast = page
         .getByRole('dialog')
         .filter({ hasText: 'Test run pinned' })
@@ -1930,10 +1993,19 @@ Feature: Unrelated target project
         name: 'Execution timeline',
       })
       expect(await timeline.textContent()).toContain('Then payment is captured')
+      await targetPage
+        .getByRole('region', { name: 'Why it failed' })
+        .getByText('Payment was declined')
+        .waitFor()
       await targetPage.getByRole('tab', { name: 'Diagnostics' }).click()
-      await targetPage.getByText('Payment was declined').waitFor()
+      await targetPage
+        .getByRole('tabpanel', { name: 'Diagnostics' })
+        .getByText('Payment was declined')
+        .first()
+        .waitFor()
       await targetPage.getByRole('tab', { name: 'Artifacts' }).click()
       await targetPage
+        .getByRole('tabpanel', { name: 'Artifacts' })
         .getByRole('img', {
           name: 'screenshot from failed result for Pay for the order: Then payment is captured',
         })
@@ -1976,13 +2048,17 @@ Feature: Checkout
       await page.getByRole('button', { name: 'Runs', exact: true }).click()
       const history = page.getByRole('table', { name: 'Test run history' })
       await openRunDetailsFromRow(page, history.getByRole('row').nth(1))
-      const attemptSelect = page.getByRole('combobox', { name: 'Attempt' })
-      await attemptSelect.press('ArrowDown')
-      await page.getByRole('option').first().waitFor()
-      expect(await page.getByRole('option').count()).toBe(4)
-      await page.keyboard.press('Escape')
+      const resultsTable = page.getByRole('table', { name: 'Test results' })
+      await resultsTable.waitFor()
+      expect(await resultsTable.getByRole('row').count()).toBe(5)
+      const sourcePath = new URL(page.url()).pathname
 
       await page.getByRole('button', { name: 'Rerun selected result' }).click()
+      await expect
+        .poll(() => new URL(page.url()).pathname, { timeout: 20_000 })
+        .not.toBe(sourcePath)
+      await page.getByText(/^Rerun of /).waitFor({ timeout: 20_000 })
+      await page.getByRole('button', { name: 'Back to Runs' }).click()
       await history.getByRole('row').nth(2).waitFor({ timeout: 20_000 })
       await history.getByText('1 result').waitFor({ timeout: 20_000 })
       expect(await history.getByRole('row').nth(1).textContent()).toContain(
@@ -2105,7 +2181,7 @@ Feature: Checkout
       await row.waitFor()
       expect(await row.textContent()).toContain('cancelled')
       await openRunDetailsFromRow(page, row)
-      await page.getByRole('combobox', { name: 'Attempt' }).waitFor()
+      await page.getByRole('table', { name: 'Test results' }).waitFor()
       expect(new URL(page.url()).pathname).toBe(`/runs/${runId}`)
     } finally {
       await page.close()
@@ -2571,7 +2647,9 @@ Feature: Disk edit
       await page.getByLabel('Suite name').fill('smoke')
       await page.getByLabel('Suite paths').fill('features/**/*.feature')
       await page.getByLabel('Suite tag expression').fill('@smoke')
-      await page.getByLabel('Suite states').fill('active, draft')
+      await page.getByRole('combobox', { name: 'States' }).click()
+      await page.getByRole('option', { name: 'Draft' }).click()
+      await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'Save test suite' }).click()
       await page.getByRole('button', { name: 'smoke', exact: true }).waitFor()
       await page.getByRole('button', { name: 'New test suite' }).click()
@@ -2582,7 +2660,10 @@ Feature: Disk edit
         .getByRole('button', { name: 'checkout', exact: true })
         .waitFor()
       await page.getByLabel('Profile id').fill('safari')
-      await page.getByLabel('Profile adapter').fill('custom')
+      await page.getByRole('combobox', { name: 'Adapter' }).click()
+      await page
+        .getByRole('option', { name: 'Custom (pickle.extensions.ts)' })
+        .click()
       await page.getByLabel('Profile capabilities').fill('geolocation')
       await page
         .getByRole('button', { name: 'Save execution target profile' })
@@ -2688,9 +2769,11 @@ Feature: Checkout
     try {
       await page.goto(url)
       await page.getByRole('button', { name: 'Settings' }).click()
-      await page.getByLabel('Credential name').fill('ANTHROPIC_API_KEY')
-      await page.getByLabel('Credential secret').fill('sk-test-secret')
-      await page.getByRole('button', { name: 'Save credential' }).click()
+      expect(
+        await page.getByRole('combobox', { name: 'Provider' }).textContent(),
+      ).toContain('Anthropic')
+      await page.getByLabel('API key').fill('sk-test-secret')
+      await page.getByRole('button', { name: 'Save key' }).click()
       await page.getByText('ANTHROPIC_API_KEY (present)').waitFor({
         timeout: 10_000,
       })

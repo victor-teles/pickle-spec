@@ -24,6 +24,8 @@ import type {
   ResultInspectionLocation,
   ResultInspectorTab,
 } from '../runs/result/result-inspection'
+import type { SpecificationEditorLink } from '../runs/result/why-it-failed'
+import { studioRouteHref } from '../studio/studio-route'
 import { SpecificationOverview } from './specification-overview'
 import type { SpecificationResults } from './specifications-screen'
 import {
@@ -164,6 +166,7 @@ function WorkbenchCenter(props: SpecificationsWorkbenchProps) {
       <WorkbenchPreview
         model={props.model}
         selectedScenario={props.selectedScenario}
+        editorFor={(uri) => selectedSpecificationEditor(props, uri)}
       />
     )
   }
@@ -181,6 +184,21 @@ function WorkbenchCenter(props: SpecificationsWorkbenchProps) {
       specification={specification}
     />
   )
+}
+
+function selectedSpecificationEditor(
+  props: SpecificationsWorkbenchProps,
+  specificationUri: string,
+): SpecificationEditorLink | undefined {
+  const specification = props.selectedSpecification
+  if (!specification || specification.uri !== specificationUri) return undefined
+  return {
+    href: studioRouteHref({
+      kind: 'specification-edit',
+      specificationId: specification.id,
+    }),
+    onOpen: props.onEditSpecification,
+  }
 }
 
 type WorkbenchActionBarProps = SpecificationsWorkbenchProps & {

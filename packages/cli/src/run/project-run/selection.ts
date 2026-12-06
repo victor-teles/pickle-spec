@@ -148,6 +148,17 @@ function filterScenarioIds(
   )
 }
 
+function filterSpecificationUris(
+  specifications: ProjectSpecifications,
+  uris: readonly string[] | undefined,
+): ProjectSpecifications {
+  if (!uris) return specifications
+  const selected = new Set(uris)
+  return specifications.filter((specification) =>
+    selected.has(specification.source.uri),
+  )
+}
+
 export async function prepareRunSelection(
   store: TestRunStore,
   root: string,
@@ -156,10 +167,13 @@ export async function prepareRunSelection(
 ): Promise<PreparedRunSelection> {
   const specificationPatterns =
     args.pattern ?? config.specifications ?? defaultSpecificationGlob
-  const specifications = await discoverSpecifications(
-    specificationPatterns,
-    args.language ?? config.language,
-    root,
+  const specifications = filterSpecificationUris(
+    await discoverSpecifications(
+      specificationPatterns,
+      args.language ?? config.language,
+      root,
+    ),
+    args.specificationUris,
   )
   const suiteSelection = args.suite ? config.suites?.[args.suite] : undefined
   if (args.suite && !suiteSelection) {

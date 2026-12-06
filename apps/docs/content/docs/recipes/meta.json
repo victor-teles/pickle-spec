@@ -1,0 +1,9 @@
+{
+  "title": "Recipes",
+  "pages": [
+    "test-data-isolation",
+    "github-actions",
+    "gitlab-ci",
+    "preview-deployments"
+  ]
+}

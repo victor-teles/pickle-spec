@@ -42,14 +42,22 @@ type StagehandViewport = NonNullable<
 type StagehandBrowser = Awaited<ReturnType<typeof localBrowser.launch>>
 type WebEvidenceCollector = ReturnType<typeof createWebEvidenceCollector>
 
-function stagehandModel(context: WebClientContext, defaults: BrowserOptions) {
-  const modelName =
-    context.browser.modelName ?? defaults.modelName ?? defaultModelName
-  const modelApiKey = context.browser.modelApiKey ?? defaults.modelApiKey
+/** Parses a `provider/model` name and key into Stagehand's model configuration. */
+export function stagehandModelConfig(
+  modelName: string | undefined,
+  apiKey: string | undefined,
+) {
   return StagehandCreateOptionsSchema.shape.model.unwrap().options[0].parse({
-    modelName,
-    apiKey: modelApiKey,
+    modelName: modelName ?? defaultModelName,
+    apiKey,
   })
+}
+
+function stagehandModel(context: WebClientContext, defaults: BrowserOptions) {
+  return stagehandModelConfig(
+    context.browser.modelName ?? defaults.modelName,
+    context.browser.modelApiKey ?? defaults.modelApiKey,
+  )
 }
 
 function stagehandCreateOptions(
@@ -76,7 +84,7 @@ function stagehandCreateOptions(
   return createOptions
 }
 
-async function launchStagehandBrowser(
+export async function launchStagehandBrowser(
   options: BrowserOptions,
 ): Promise<StagehandBrowser> {
   const connection = resolveBrowserConnection(options)

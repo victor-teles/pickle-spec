@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
+import { StudioAuthoringSetupError } from '../../../src/features/documents/authoring-setup-error'
 import { createDocumentRoutes } from '../../../src/features/documents/document.routes'
 import { specificationBufferSchema } from '../../../src/features/documents/document.schemas'
 import {
@@ -58,6 +59,42 @@ describe('createSpecificationWorkspace', () => {
     expect(await response?.text()).toContain('source')
     expect(await Bun.file(join(root, 'features/checkout.feature')).text()).toBe(
       checkoutSource,
+    )
+  })
+
+  test('reports authoring setup errors as an actionable proposal failure', async () => {
+    const root = await project()
+    const routes = createDocumentRoutes({
+      authoring: {
+        model: { provider: 'anthropic', name: 'claude-sonnet-4-6' },
+        async propose() {
+          throw new StudioAuthoringSetupError('Add ANTHROPIC_API_KEY')
+        },
+      },
+      documents: createSpecificationWorkspace({
+        root,
+        globs: 'features/**/*.feature',
+      }),
+      upgrade: () => {},
+    })
+    const url = new URL('http://localhost/api/documents/propose')
+    const response = await routes(
+      new Request(url, {
+        method: 'POST',
+        body: JSON.stringify({
+          prompt: 'Search',
+          uri: 'features/search.feature',
+        }),
+      }),
+      url,
+    )
+    expect(response?.status).toBe(412)
+    expect(await response?.json()).toEqual({
+      code: 'authoring-setup-required',
+      message: 'Add ANTHROPIC_API_KEY',
+    })
+    expect(await Bun.file(join(root, 'features/search.feature')).exists()).toBe(
+      false,
     )
   })
 
