@@ -8,7 +8,7 @@ export const dynamicParams = false
 
 export async function GET(
   _request: Request,
-  { params }: RouteContext<'/llms.mdx/docs/[[...slug]]'>,
+  { params }: { params: Promise<{ slug?: string[] }> },
 ): Promise<Response> {
   const page = source.getPage((await params).slug)
   if (!page) notFound()
