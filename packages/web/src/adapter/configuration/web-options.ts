@@ -14,6 +14,13 @@ export const screenshotModes = ['off', 'on-failure', 'on-step'] as const
 export const screenshotFormats = ['png', 'jpeg'] as const
 export const browserEnvironments = ['local', 'browserbase'] as const
 export const webProfiles = ['default', 'fast'] as const
+/** Browser providers built into Pickle Spec; custom ids come from extensions. */
+export const builtInBrowserProviderIds = [
+  'local',
+  'cdp',
+  'browserbase',
+] as const
+export const browserProviderIdPattern = /^[a-z][a-z0-9-]*$/
 const cdpProtocols = ['http:', 'https:', 'ws:', 'wss:'] as const
 
 export function cdpEndpointOrigin(value: string): string | undefined {
@@ -81,7 +88,27 @@ const customModelSchema = strictObject('web.browser.model', {
     .optional(),
 })
 
+const providerIdSchema = z
+  .string({ error: 'web.browser.provider must be a string' })
+  .regex(browserProviderIdPattern, {
+    error:
+      'web.browser.provider must be a lowercase id such as local, cdp, browserbase, or a provider from pickle.extensions.ts',
+  })
+  .optional()
+
+const providerOptionsSchema = z
+  .record(z.string(), z.json(), {
+    error: 'web.browser.providerOptions must be an object',
+  })
+  .optional()
+
+function isBuiltInProviderId(id: string): boolean {
+  return builtInBrowserProviderIds.some((builtIn) => builtIn === id)
+}
+
 const browserOptionsSchema = strictObject('web.browser', {
+  provider: providerIdSchema,
+  providerOptions: providerOptionsSchema,
   environment: z
     .enum(browserEnvironments, {
       error: 'web.browser.environment must be local or browserbase',
@@ -144,6 +171,7 @@ const browserOptionsSchema = strictObject('web.browser', {
       message: 'web.browser.cdpExtensionId requires web.browser.cdpUrl',
     })
   }
+  addProviderIssues(options, context)
 })
 
 const budgetOptionsSchema = strictObject('web.budget', {
@@ -151,6 +179,42 @@ const budgetOptionsSchema = strictObject('web.budget', {
   maxAgentSteps: optionalPositiveInteger('web.budget.maxAgentSteps'),
   maxTokens: optionalPositiveInteger('web.budget.maxTokens'),
 })
+
+function addProviderIssues(
+  options: {
+    provider?: string
+    providerOptions?: unknown
+    environment?: string
+    cdpUrl?: string
+  },
+  context: z.RefinementCtx,
+): void {
+  const issue = (message: string) =>
+    context.addIssue({ code: 'custom', message })
+  const { provider } = options
+  if (provider === undefined) {
+    if (options.providerOptions !== undefined) {
+      issue('web.browser.providerOptions requires web.browser.provider')
+    }
+    return
+  }
+  if (options.environment !== undefined) {
+    issue(
+      'web.browser.provider replaces web.browser.environment; set only one of them',
+    )
+  }
+  if (provider === 'cdp' && options.cdpUrl === undefined) {
+    issue('web.browser.provider cdp requires web.browser.cdpUrl')
+  }
+  if (provider !== 'cdp' && options.cdpUrl !== undefined) {
+    issue('web.browser.cdpUrl can only be used with the cdp provider')
+  }
+  if (isBuiltInProviderId(provider) && options.providerOptions !== undefined) {
+    issue(
+      `web.browser.providerOptions cannot be used with the built-in ${provider} provider`,
+    )
+  }
+}
 
 const screenshotOptionsSchema = strictObject('web.screenshots', {
   mode: z
@@ -216,22 +280,14 @@ export type BrowserOptions = z.infer<typeof browserOptionsSchema>
 export type ScreenshotOptions = z.infer<typeof screenshotOptionsSchema>
 export type WebAdapterOptions = z.infer<typeof webAdapterOptionsSchema>
 
-export type BrowserConnection =
-  | { kind: 'local' }
-  | { kind: 'browserbase' }
-  | { kind: 'cdp'; cdpUrl: string; extensionId?: string }
-
-export function resolveBrowserConnection(
-  options?: BrowserOptions,
-): BrowserConnection {
-  if (options?.cdpUrl !== undefined) {
-    return {
-      kind: 'cdp',
-      cdpUrl: options.cdpUrl,
-      extensionId: options.cdpExtensionId,
-    }
-  }
-  return { kind: options?.environment ?? 'local' }
+/**
+ * The browser provider a profile selects: `provider` when set, otherwise
+ * `cdp` for a `cdpUrl`, otherwise `environment` (default `local`).
+ */
+export function browserProviderId(options?: BrowserOptions): string {
+  if (options?.provider !== undefined) return options.provider
+  if (options?.cdpUrl !== undefined) return 'cdp'
+  return options?.environment ?? 'local'
 }
 
 export const validateWebAdapterOptions = configurationParser(

@@ -5,10 +5,11 @@ import {
   webTargetConfigurationFingerprint,
 } from '../execution-cache/web-execution-cache'
 import { projectWebExecutionPlan } from '../execution-cache/web-plan-projector'
-import { stagehandFactory } from './automation/stagehand-factory'
+import { createStagehandFactory } from './automation/stagehand-factory'
 import type { WebAutomationFactory } from './automation/web-automation'
 import { resolveFidelityPolicy } from './configuration/fidelity'
 import type { WebAdapterOptions } from './configuration/web-options'
+import { resolveBrowserProvider } from './providers/browser-providers'
 import { WebProcessPool } from './session/web-pool'
 import { describeWebSessionState } from './session/web-session-state'
 import {
@@ -45,10 +46,22 @@ export type {
   WebAdapterOptions,
 } from './configuration/web-options'
 export {
+  browserProviderId,
+  builtInBrowserProviderIds,
   screenshotModes,
   validateWebAdapterOptions,
   webAdapterOptionsSchema,
 } from './configuration/web-options'
+export type {
+  BrowserProvider,
+  BrowserProviderCheckContext,
+  BrowserProviderContext,
+  BrowserProviderOptions,
+  BrowserProviderOptionValue,
+  BrowserProviderRegistry,
+  BrowserProviderSession,
+} from './providers/browser-provider'
+export { defineBrowserProvider } from './providers/browser-provider'
 export type {
   WebLiveViewportTarget,
   WebLiveViewportUpdate,
@@ -66,7 +79,12 @@ export function createWebAdapter(
   factory?: WebAutomationFactory,
   behavior: WebAdapterBehavior = {},
 ): StepExecutionTargetAdapter {
-  const automationFactory = factory ?? stagehandFactory
+  // A custom automation factory owns its browser; otherwise an unknown provider fails now.
+  if (factory === undefined) {
+    resolveBrowserProvider(options.browser, behavior.browserProviders)
+  }
+  const automationFactory =
+    factory ?? createStagehandFactory(behavior.browserProviders)
   const requireProviderApiKey = factory === undefined
   const fidelity = resolveFidelityPolicy(options)
   const pool = new WebProcessPool({

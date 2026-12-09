@@ -1,4 +1,4 @@
 {
   "title": "Extending Pickle Spec",
-  "pages": ["custom-adapters"]
+  "pages": ["custom-adapters", "browser-providers"]
 }

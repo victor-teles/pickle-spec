@@ -3,6 +3,7 @@ import {
   browserModelApiKeyEnvNames,
   browserModelLabel,
   browserModelNeedsApiKey,
+  browserProviderId,
 } from '@pickle-spec/web'
 import { loadProjectSpecifications } from '../run/project-run/inputs'
 import {
@@ -138,7 +139,10 @@ export async function missingModelCredentials(
   for (const { id, web } of webProfileOptions(config)) {
     if (web.browser?.modelApiKey?.trim()) continue
     if (!browserModelNeedsApiKey(web.browser)) continue
-    if (!web.browser?.model && web.browser?.environment === 'browserbase') {
+    if (
+      !web.browser?.model &&
+      browserProviderId(web.browser) === 'browserbase'
+    ) {
       continue
     }
     const envNames = browserModelApiKeyEnvNames(web.browser)
@@ -190,7 +194,8 @@ function environmentSecret(name: string): string | undefined {
   return value?.trim() ? value : undefined
 }
 
-async function declaredSecretValue(
+/** A declared secret: the environment variable first, then its stored credential. */
+export async function declaredSecretValue(
   config: Pick<PickleConfig, 'secrets'>,
   name: string,
   credentials: CredentialReader,

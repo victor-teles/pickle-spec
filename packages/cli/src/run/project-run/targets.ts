@@ -14,6 +14,7 @@ import {
   type PickleConfig,
   runConfigurationFrom,
 } from '../../configuration/config'
+import { browserProviderRegistry } from '../../extensions/browser-providers'
 import type { Extensions } from '../../extensions/extensions'
 import { configuredMobileAdapter } from '../../studio/studio-mobile-targets'
 import { loadExtensions } from './inputs'
@@ -91,6 +92,7 @@ function configuredAdapterForProfile(
   return createWebAdapter(web, extensions.webAutomationFactory, {
     onLiveViewport,
     visual: { snapshots: args.snapshots, projectRoot: root },
+    browserProviders: browserProviderRegistry(extensions, config),
   })
 }
 

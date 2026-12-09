@@ -2,9 +2,9 @@ import type { OpenSessionInput } from '@pickle-spec/runner'
 import { requiredValue } from '../../required-value'
 import {
   type BrowserOptions,
+  browserProviderId,
   defaultModelName,
   openAICompatibleModelPrefix,
-  resolveBrowserConnection,
   type WebAdapterOptions,
 } from '../configuration/web-options'
 
@@ -114,7 +114,7 @@ export function resolveBrowserOptions({
     requiresInference &&
     browserModelNeedsApiKey(resolvedBrowser) &&
     (resolvedBrowser.model !== undefined ||
-      resolveBrowserConnection(resolvedBrowser).kind !== 'browserbase') &&
+      browserProviderId(resolvedBrowser) !== 'browserbase') &&
     !resolvedBrowser.modelApiKey
   ) {
     throw new Error(missingModelApiKeyMessage(resolvedBrowser))

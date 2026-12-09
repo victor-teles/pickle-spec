@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { redactBaseUrl } from '../authoring/authoring-payload'
 import type { PickleConfig } from '../configuration/config'
 import { selectedWebProfile } from '../explore/exploration-target'
+import { browserProviderRegistry } from '../extensions/browser-providers'
 import { loadExtensions } from '../run/project-run/inputs'
 
 /** Bounds of the time limits an MCP client may set on a live session. */
@@ -195,6 +196,7 @@ export function createLiveSessions(options: LiveSessionsOptions) {
     const browser = await openWebExplorationSession({
       options: profile.web,
       factory: extensions.webAutomationFactory,
+      browserProviders: browserProviderRegistry(extensions, config),
       signal: controller.signal,
     })
     try {

@@ -1,6 +1,6 @@
 import {
   type BrowserOptions,
-  resolveBrowserConnection,
+  browserProviderId,
 } from '../configuration/web-options'
 import {
   browserModelLabel,
@@ -141,10 +141,7 @@ export async function checkModelAccess(
   const model = browserModelLabel(resolved)
   const keyed = browserModelNeedsApiKey(resolved)
   if (keyed && !resolved.modelApiKey) {
-    if (
-      !resolved.model &&
-      resolveBrowserConnection(resolved).kind === 'browserbase'
-    ) {
+    if (!resolved.model && browserProviderId(resolved) === 'browserbase') {
       return {
         status: 'skipped',
         model,

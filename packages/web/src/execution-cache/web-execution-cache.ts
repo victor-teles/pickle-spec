@@ -2,11 +2,12 @@ import { isApiStep, type ScenarioStep } from '@pickle-spec/spec'
 import type { z } from 'zod'
 import type { ResolvedFidelity } from '../adapter/configuration/fidelity'
 import {
+  browserProviderId,
   cdpEndpointOrigin,
-  resolveBrowserConnection,
   type WebAdapterOptions,
 } from '../adapter/configuration/web-options'
 import type { WebAdapterBehavior } from '../adapter/web-adapter'
+import { requiredValue } from '../required-value'
 import {
   misplacedSecretNames,
   webInstructionVariables,
@@ -119,15 +120,20 @@ export function webTargetConfigurationFingerprint({
   behavior,
   fidelity,
 }: WebFingerprintInput): string {
-  const connection = resolveBrowserConnection(options.browser)
+  const providerId = browserProviderId(options.browser)
   const browserIdentity =
-    connection.kind === 'cdp'
+    providerId === 'cdp'
       ? {
-          environment: connection.kind,
-          endpoint: cdpEndpointFingerprint(connection.cdpUrl),
+          environment: providerId,
+          endpoint: cdpEndpointFingerprint(
+            requiredValue(
+              options.browser?.cdpUrl,
+              'web.browser.provider cdp requires web.browser.cdpUrl',
+            ),
+          ),
         }
       : {
-          environment: connection.kind,
+          environment: providerId,
           headless: options.browser?.headless ?? true,
         }
   const source = JSON.stringify({

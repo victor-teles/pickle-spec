@@ -9,6 +9,7 @@ import {
   browserModelApiKeyEnvNames,
   browserModelLabel,
   browserModelNeedsApiKey,
+  browserProviderId,
   type BrowserOptions,
   type WebAuthoringModel,
 } from '@pickle-spec/web'
@@ -88,7 +89,8 @@ function authoringBrowser(config: PickleConfig): AuthoringTarget {
   if (
     !modelApiKey &&
     browserModelNeedsApiKey(browser) &&
-    (browser.model !== undefined || browser.environment !== 'browserbase')
+    (browser.model !== undefined ||
+      browserProviderId(browser) !== 'browserbase')
   ) {
     throw new StudioAuthoringSetupError(missingKeyMessage(profile.id, browser))
   }
