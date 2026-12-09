@@ -4,7 +4,9 @@ import type { ReactNode } from 'react'
 import { repoUrl } from '@/lib/site-links'
 
 // Public claim surface. Every statement here was checked against the source on
-// 2026-12-05; cite the code when you change one. Do not claim that secrets are
+// 2026-12-05 (GitHub REST API entry: 2026-12-06,
+// packages/cli/src/ci/github-report.ts and github-api.ts); cite the code when
+// you change one. Do not claim that secrets are
 // kept out of model input, that exports are scrubbed of keys, or that
 // dependencies send no telemetry: none of that is true today.
 
@@ -80,6 +82,7 @@ const modelInput: string[] = [
   'The step text as written, with its data table or doc string, in the prompt. Recognized navigation steps run directly, without a model.',
   'Scenario Outline values, because they are part of the expanded step.',
   'Page context that the browser library (Stagehand) adds, such as a DOM and accessibility tree.',
+  'With pickle explore --changed-since, the names of up to 50 files changed since the git ref (paths only, never their content), as a focus hint.',
 ]
 
 const modelFacts: Fact[] = [
@@ -110,6 +113,10 @@ const modelFacts: Fact[] = [
     body: 'Android and iOS steps compile into a fixed device script. They make no model calls.',
   },
   {
+    title: 'Exploring',
+    body: 'pickle explore sends the goal, the base URL without credentials or query, one line per earlier action, the titles of findings so far, and with --changed-since the names of up to 50 changed files. Stagehand adds page context, which is sent as it is. Started from Studio or MCP, it needs an explicit confirmation of the model-call budget first.',
+  },
+  {
     title: 'Writing a Specification in Studio',
     body: 'The built-in author sends your request, the Gherkin language, the base URL without credentials or query, existing Feature titles and step lines, and the open Specification.',
   },
@@ -119,6 +126,7 @@ const redacted: string[] = [
   'Scenario Outline values become <name> in stored results, errors, and artifact names. A Scenario that leaks one is not cached.',
   'User names, passwords, and token-like query parameters in URLs, in network evidence and step URLs.',
   'Input values in the Execution plan view.',
+  'Exploration steps and findings, before they are saved: secret values become <secret:NAME>, and model keys and restored session cookie and storage values become <redacted>.',
   'Known secret values in pickle mcp tool responses: configured model keys, the Browserbase key, and values named in secrets, when they are at least six characters long.',
   'Device logs on mobile, with your own redactions rules. Text redaction requires binary evidence (screenshots, recordings, traces) to be turned off.',
 ]
@@ -154,11 +162,12 @@ const studioFacts: Fact[] = [
 ]
 
 const outboundRequests: string[] = [
-  'The model provider, during Adaptive runs and when Studio writes a Specification.',
-  'Your application, while a Scenario runs.',
+  'The model provider, during Adaptive runs, during an exploration (pickle explore, Studio Explore, or the MCP start_exploration tool), and when Studio writes a Specification.',
+  'Your application, while a Scenario runs or an exploration drives it. pickle explore refuses a base URL that is not a loopback address unless you pass --allow-remote. Studio and MCP refuse it with no override.',
   'Browserbase, or the CDP endpoint you configure, when a profile uses one.',
   'Your base URL, when pickle init suggests a first assertion and when pickle doctor checks that it is reachable.',
   'GitHub, through the GitHub CLI, when you open a pull request from Studio.',
+  "GitHub's REST API, only when you run pickle report github --comment in GitHub Actions on a pull request, using the GITHUB_TOKEN from the job environment. The token is never stored.",
 ]
 
 export const metadata: Metadata = {

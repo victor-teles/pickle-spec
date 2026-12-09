@@ -46,9 +46,12 @@ import { ResultEvidenceTimeline } from './result-evidence-timeline'
 import { projectReplayDivergenceExplanation } from './replay-divergence'
 import { ReplayDivergenceExplainer } from './replay-divergence-explainer'
 import { failedStepOf, failureSummary } from './failure-summary'
+import { SessionContextLine } from './session-context'
 import { type SpecificationEditorLink, WhyItFailed } from './why-it-failed'
 
 import { reasonMessage, resultBadgeVariant } from './result-presentation'
+import { VisualComparisonPanel } from './visual-comparison-panel'
+import { visualReviewsFor } from './visual-comparison-review'
 
 type ResultInspectorProps = {
   api: StudioApi
@@ -58,6 +61,8 @@ type ResultInspectorProps = {
   onBackToResult?: () => void
   onOpenArtifact?: (artifactIndex: number) => void
   onTabChange: (tab: ResultInspectorTab) => void
+  /** Opens another result, such as the setup Scenario of a reused session. */
+  onSelectLocation?: (location: ResultInspectionLocation) => void
   snapshot?: StudioRunSnapshot
   liveViewport?: StudioLiveViewport
   connection?: LiveConnectionStatus
@@ -189,6 +194,12 @@ function ResultInspectorHeader(
         <p className="font-mono text-xs text-muted-foreground">
           Test run {snapshot.id} · Attempt {inspected.attempt.attempt}
         </p>
+        <SessionContextLine
+          snapshot={snapshot}
+          result={inspected.result}
+          attempt={inspected.attempt}
+          onSelectLocation={props.onSelectLocation}
+        />
         <ConnectionStatus connection={props.connection} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -366,6 +377,13 @@ function InspectedResultView(props: InspectedResultViewProps) {
       {replayDivergence ? (
         <ReplayDivergenceExplainer explanation={replayDivergence} />
       ) : null}
+      {projection.inProgress ? null : (
+        <VisualComparisonPanel
+          api={props.api}
+          location={props.location}
+          reviews={visualReviewsFor(inspected.attempt)}
+        />
+      )}
       <ResultInspectorTabs {...contentProps} />
     </section>
   )

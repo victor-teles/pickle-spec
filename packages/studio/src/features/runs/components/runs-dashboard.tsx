@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { LedgerLoadingSkeleton } from '../../../components/loading-skeletons'
 import type { StudioApi } from '../../../lib/studio-api'
 import type {
@@ -5,6 +6,9 @@ import type {
   StudioRunRequest,
   StudioRunsIndex,
 } from '../../../server/contracts'
+import { ExplorationStartDialog } from '../../explorations/exploration-start-dialog'
+import { SuiteHealthSection } from '../../health/suite-health-section'
+import { suiteHealthScenarioLink } from '../../health/suite-health-links'
 import type { StudioRoute } from '../../studio/studio-route'
 import { useRunsDashboard } from '../hooks/use-runs-dashboard'
 import type { LiveResultInspection } from '../result/live-result-inspection'
@@ -29,7 +33,9 @@ type RunsDashboardProps = {
 
 export function RunsDashboard(props: RunsDashboardProps) {
   const dashboard = useRunsDashboard(props)
+  const [exploring, setExploring] = useState(false)
   if (!props.index) return <RunsLoading />
+  const canExplore = (props.project.webProfiles?.length ?? 0) > 0
   return (
     <section
       aria-labelledby="runs-title"
@@ -39,12 +45,33 @@ export function RunsDashboard(props: RunsDashboardProps) {
         selectedRunCount={dashboard.selectedRunIds.length}
         onCompareSelected={dashboard.compareSelected}
         onImportArchive={dashboard.importArchive}
+        onExplore={canExplore ? () => setExploring(true) : undefined}
+      />
+      <ExplorationStartDialog
+        api={props.api}
+        project={props.project}
+        runsBlocked={props.runsBlocked}
+        open={exploring}
+        onOpenChange={setExploring}
+        onStarted={async (runId) => {
+          await props.reloadIndex()
+          props.onNavigate({ kind: 'run', runId })
+        }}
       />
       <ActiveRuns
         runIds={dashboard.visibleActiveRunIds}
         inspections={props.inspections}
         onCancel={props.onCancel}
         onOpen={(runId) => props.onNavigate({ kind: 'run', runId })}
+      />
+      <SuiteHealthSection
+        api={props.api}
+        runsIndex={props.index}
+        options={dashboard.filterOptions}
+        scenarioLink={(scenario) =>
+          suiteHealthScenarioLink(props.project, scenario, props.onNavigate)
+        }
+        onOpenRun={(runId) => props.onNavigate({ kind: 'run', runId })}
       />
       <RunHistory
         {...dashboard}

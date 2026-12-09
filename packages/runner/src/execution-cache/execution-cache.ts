@@ -1,4 +1,6 @@
+import type { ScenarioStep } from '@pickle-spec/spec'
 import { z } from 'zod'
+import type { ExecutionPlanStepDisplay } from '../execution-plans/execution-plan-display'
 
 type JsonCachePayload = z.core.util.JSONType
 
@@ -45,7 +47,51 @@ export interface ExecutionCacheAdapter<
 > extends ExecutionCachePayloadValidator<AdapterPayload> {
   targetConfigurationFingerprint: string
   prefixPolicy?: ExecutionCachePrefixPolicy
+  /**
+   * Readable, value-free operations per cached step. The runner uses it to
+   * show a repair as a diff between the cached and the repaired payload.
+   * Must never return a secret value or a bound runtime value.
+   */
+  describeSteps?(
+    payload: AdapterPayload,
+    steps: readonly ScenarioStep[],
+  ): readonly ExecutionPlanStepDisplay[]
 }
+
+/**
+ * Why Replay stopped, or was not used, for a Scenario attempt. A closed set:
+ * adding a value is a contract change for every reader of run evidence.
+ */
+export const replayStopReasons = [
+  'target-not-found',
+  'ambiguous-target',
+  'action-failed',
+  'end-state-mismatch',
+  'viewport-changed',
+  'missing-entry',
+  'invalid-entry',
+  'gap',
+  'retry',
+] as const
+
+export type ReplayStopReason = (typeof replayStopReasons)[number]
+
+/** How Adaptive mode took over after Replay stopped. */
+export const replayHandoffs = ['resumed', 'restarted', 'none'] as const
+
+export type ReplayHandoff = (typeof replayHandoffs)[number]
+
+/** What a Scenario's run did to its Execution cache entry. */
+export const cacheWriteOutcomes = [
+  'saved',
+  'kept',
+  'unconfirmed',
+  'evicted',
+  'unchanged',
+  'not-written',
+] as const
+
+export type CacheWriteOutcome = (typeof cacheWriteOutcomes)[number]
 
 export function prefixPolicyOf(
   adapter: ExecutionCacheAdapter,

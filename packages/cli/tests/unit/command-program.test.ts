@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import type {
   CliActions,
+  ExploreCommandInput,
   InitCommandInput,
+  MergeCommandInput,
+  ReportCommandInput,
   RunCommandInput,
   StudioCommandInput,
 } from '../../src/command-inputs'
@@ -32,6 +35,12 @@ const defaultActions: CliActions = {
   async exportRun() {
     return 0
   },
+  async merge() {
+    return 0
+  },
+  async report() {
+    return 0
+  },
   async apps() {
     return 0
   },
@@ -42,6 +51,9 @@ const defaultActions: CliActions = {
     return 0
   },
   async mcp() {
+    return 0
+  },
+  async explore() {
     return 0
   },
 }
@@ -155,6 +167,24 @@ describe('Commander CLI boundary', () => {
     expect(received?.selection).toEqual({})
   })
 
+  test('maps the visual snapshot flags to one snapshot mode', async () => {
+    const received: Array<RunCommandInput['snapshots']> = []
+    const { cli } = program(
+      cliActions({
+        async run(input) {
+          received.push(input.snapshots)
+          return 0
+        },
+      }),
+    )
+
+    await cli.parse(['run'])
+    await cli.parse(['run', '--update-snapshots'])
+    await cli.parse(['run', '--ignore-snapshots'])
+
+    expect(received).toEqual([undefined, 'update', 'ignore'])
+  })
+
   test('preserves the negated Studio open option', async () => {
     let received: StudioCommandInput | undefined
     const { cli } = program(
@@ -178,6 +208,11 @@ describe('Commander CLI boundary', () => {
       cli.parse(['run', '--refresh-cache', '--cache-only']),
     ).rejects.toThrow(
       "option '--refresh-cache' cannot be used with option '--cache-only'",
+    )
+    await expect(
+      cli.parse(['run', '--update-snapshots', '--ignore-snapshots']),
+    ).rejects.toThrow(
+      "option '--update-snapshots' cannot be used with option '--ignore-snapshots'",
     )
     await expect(cli.parse(['run', '--concurrency', '0'])).rejects.toThrow(
       '--concurrency requires an integer greater than or equal to 1',
@@ -246,9 +281,165 @@ describe('Commander CLI boundary', () => {
 
     await cli.parse(['init', '--ci', 'github'])
     expect(init).toEqual({ yes: false, adapter: 'web', ci: 'github' })
-    await expect(cli.parse(['init', '--ci', 'gitlab'])).rejects.toThrow(
-      '--ci requires github',
+    await cli.parse(['init', '--ci', 'gitlab'])
+    expect(init).toEqual({ yes: false, adapter: 'web', ci: 'gitlab' })
+    await expect(cli.parse(['init', '--ci', 'bitbucket'])).rejects.toThrow(
+      '--ci requires github, gitlab',
     )
+  })
+
+  test('maps merge archives and repeated outputs', async () => {
+    let received: MergeCommandInput | undefined
+    const { cli } = program(
+      cliActions({
+        async merge(input) {
+          received = input
+          return 0
+        },
+      }),
+    )
+
+    await cli.parse([
+      'merge',
+      'a.json',
+      'b.json',
+      '--output',
+      'junit=out.xml',
+      '--output',
+      'markdown=summary.md',
+      '--force',
+    ])
+
+    expect(received).toMatchObject({
+      archivePaths: ['a.json', 'b.json'],
+      outputs: [
+        { format: 'junit', path: expect.stringMatching(/out\.xml$/) },
+        { format: 'markdown', path: expect.stringMatching(/summary\.md$/) },
+      ],
+      force: true,
+      allArtifacts: false,
+    })
+    await expect(cli.parse(['merge'])).rejects.toThrow(
+      "missing required argument 'archives'",
+    )
+  })
+
+  test('maps report github options and rejects other targets', async () => {
+    let received: ReportCommandInput | undefined
+    const { cli } = program(
+      cliActions({
+        async report(input) {
+          received = input
+          return 0
+        },
+      }),
+    )
+
+    await cli.parse(['report', 'github'])
+    expect(received).toEqual({ target: 'github', comment: false })
+
+    await cli.parse([
+      'report',
+      'github',
+      'run-1',
+      '--comment',
+      '--comment-key',
+      'e2e',
+      '--report-url',
+      'https://github.com/acme/app/actions/runs/1',
+    ])
+    expect(received).toEqual({
+      target: 'github',
+      runId: 'run-1',
+      comment: true,
+      commentKey: 'e2e',
+      reportUrl: 'https://github.com/acme/app/actions/runs/1',
+    })
+
+    await cli.parse(['report', 'github', '--report-url', ''])
+    expect(received?.reportUrl).toBeUndefined()
+
+    await expect(cli.parse(['report', 'gitlab'])).rejects.toThrow(
+      'report target requires github',
+    )
+    await expect(
+      cli.parse(['report', 'github', '--report-url', 'not a url']),
+    ).rejects.toThrow('--report-url requires a full URL')
+  })
+
+  test('maps --changed-since and refuses an option-like ref before exploring', async () => {
+    const received: ExploreCommandInput[] = []
+    const { cli } = program(
+      cliActions({
+        async explore(input) {
+          received.push(input)
+          return 0
+        },
+      }),
+    )
+    await cli.parse(['explore', '--changed-since', 'origin/main'])
+    expect(received.at(-1)?.changedSince).toBe('origin/main')
+    await expect(
+      cli.parse(['explore', '--changed-since=--output=/tmp/x']),
+    ).rejects.toThrow('looks like an option')
+    await expect(
+      cli.parse(['explore', '--changed-since', 'main branch']),
+    ).rejects.toThrow('is not a valid git ref')
+    expect(received).toHaveLength(1)
+  })
+
+  test('maps explore options with bounded defaults', async () => {
+    let received: ExploreCommandInput | undefined
+    const { cli } = program(
+      cliActions({
+        async explore(input) {
+          received = input
+          return 0
+        },
+      }),
+    )
+
+    await cli.parse(['explore'])
+    expect(received).toEqual({
+      maxSteps: 20,
+      timeoutMs: 300_000,
+      allowRemote: false,
+      headed: false,
+    })
+
+    await cli.parse([
+      'explore',
+      'add two notebooks to the cart',
+      '--profile',
+      'web',
+      '--session',
+      'admin',
+      '--max-steps',
+      '5',
+      '--timeout',
+      '60000',
+      '--allow-remote',
+      '--headed',
+      '--config',
+      'pickle.ci.jsonc',
+    ])
+    expect(received).toEqual({
+      configPath: 'pickle.ci.jsonc',
+      goal: 'add two notebooks to the cart',
+      profile: 'web',
+      session: 'admin',
+      maxSteps: 5,
+      timeoutMs: 60_000,
+      allowRemote: true,
+      headed: true,
+    })
+
+    await expect(cli.parse(['explore', '--max-steps', '0'])).rejects.toThrow(
+      '--max-steps requires an integer greater than or equal to 1',
+    )
+    await expect(
+      cli.parse(['explore', '--session', 'not a name']),
+    ).rejects.toThrow('--session requires a session name')
   })
 
   test('returns the selected action exit code', async () => {

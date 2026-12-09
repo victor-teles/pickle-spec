@@ -3,7 +3,10 @@ import type {
   StepExecution,
   StepExecutionContext,
 } from '@pickle-spec/runner'
-import type { WebAutomation } from '../adapter/automation/web-automation'
+import type {
+  WebAutomation,
+  WebObserveOptions,
+} from '../adapter/automation/web-automation'
 import type { WebAdapterOptions } from '../adapter/configuration/web-options'
 import { captureWebAction } from '../evidence/web-action-evidence'
 import type { WebAssertionDraft, WebInstruction } from './web-execution-cache'
@@ -51,8 +54,11 @@ export async function observeOnce(
   prompt: string,
   signal: AbortSignal | undefined,
   onInference: () => void,
+  options?: WebObserveOptions,
 ): Promise<ObservedActions> {
-  const actions = await automation.observe(prompt, signal)
+  const actions = options
+    ? await automation.observe(prompt, signal, options)
+    : await automation.observe(prompt, signal)
   onInference()
   return actions
 }
@@ -62,10 +68,17 @@ export async function observeActions(
   prompt: string,
   signal: AbortSignal | undefined,
   onInference: () => void,
+  options?: WebObserveOptions,
 ): Promise<ObservedActions> {
-  const actions = await observeOnce(automation, prompt, signal, onInference)
+  const actions = await observeOnce(
+    automation,
+    prompt,
+    signal,
+    onInference,
+    options,
+  )
   if (actions.length > 0) return actions
-  return observeOnce(automation, prompt, signal, onInference)
+  return observeOnce(automation, prompt, signal, onInference, options)
 }
 
 export async function executeObservedActions(

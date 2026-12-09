@@ -92,9 +92,16 @@ export function WhyItFailed(props: WhyItFailedProps) {
                 <span className="text-muted-foreground">Not recorded</span>
               )}
             </WhyItem>
+            {summary.replayStop ? (
+              <WhyItem label="Replay stopped">
+                <span className="[overflow-wrap:anywhere]">
+                  {summary.replayStop}
+                </span>
+              </WhyItem>
+            ) : null}
             <WhyItem label="Expected outcome">
               {summary.expectedOutcome ? (
-                <span className="[overflow-wrap:anywhere]">
+                <span className="whitespace-pre-line [overflow-wrap:anywhere]">
                   {summary.expectedOutcome}
                 </span>
               ) : (

@@ -2,14 +2,20 @@ import { resolve } from 'node:path'
 import type { TestRunExportRequest } from '@pickle-spec/runner'
 import { Command, CommanderError } from 'commander'
 import cliPackage from '../package.json' with { type: 'json' }
-import type {
-  AppsCommandInput,
-  CliActions,
-  InitCommandInput,
-  ProjectCommandInput,
-  StudioCommandInput,
+import {
+  type AppsCommandInput,
+  type CliActions,
+  cacheOperations,
+  type InitCommandInput,
+  mobilePlatforms,
+  type ProjectCommandInput,
+  reportTargets,
+  type StudioCommandInput,
 } from './command-inputs'
+import { ciProviders } from './configuration/ci-workflow'
+import { initAdapters } from './configuration/project-init'
 import { absoluteUrl, collect, integer, oneOf } from './command-value-parsers'
+import { addExploreCommand } from './explore/explore-command-definition'
 import { parseTestRunOutput } from './run/output-arguments'
 import { addRunCommand } from './run-command-definition'
 
@@ -51,6 +57,19 @@ interface ExportOptions {
   output: TestRunExportRequest[]
   force?: boolean
   allArtifacts?: boolean
+}
+
+interface MergeOptions {
+  output?: TestRunExportRequest[]
+  force?: boolean
+  allArtifacts?: boolean
+}
+
+interface ReportOptions {
+  comment?: boolean
+  commentKey?: string
+  reportUrl?: string
+  config?: string
 }
 
 interface AppsOptions {
@@ -128,13 +147,13 @@ function addProjectCommands(
     .option(
       '--adapter <adapter>',
       'execution target adapter: web or custom',
-      oneOf('--adapter', ['web', 'custom'] as const),
+      oneOf('--adapter', initAdapters),
       'web',
     )
     .option(
       '--ci <provider>',
-      'also write a CI workflow: github',
-      oneOf('--ci', ['github'] as const),
+      'also write a CI workflow: github or gitlab',
+      oneOf('--ci', ciProviders),
     )
     .allowExcessArguments(false)
   init.action(async () => {
@@ -212,6 +231,60 @@ function addArchiveCommands(
   })
 }
 
+function addCiCommands(
+  program: Command,
+  actions: CliActions,
+  setExit: SetExit,
+): void {
+  const merge = program
+    .command('merge <archives...>')
+    .description('merge run archives, such as one per shard, into one Test run')
+    .option('--output <format=path>', 'test run output', exportOutput)
+    .option('--force', 'overwrite existing outputs')
+    .option('--all-artifacts', 'include every artifact in HTML output')
+  merge.action(async (archivePaths: string[]) => {
+    const options = merge.opts<MergeOptions>()
+    setExit(
+      await actions.merge({
+        archivePaths,
+        outputs: options.output ?? [],
+        allArtifacts: options.allArtifacts ?? false,
+        force: options.force ?? false,
+      }),
+    )
+  })
+
+  const report = program
+    .command('report <target> [run-id]')
+    .description(
+      'report a finished Test run to CI: github writes the job summary and an optional pull request comment',
+    )
+    .option('--comment', 'create or update one pull request comment')
+    .option('--comment-key <key>', 'key that identifies the comment to update')
+    .option(
+      '--report-url <url>',
+      'link to the HTML report and run archive (empty uses the CI run page)',
+      (value: string) =>
+        value.trim() ? absoluteUrl('--report-url')(value) : '',
+    )
+    .option('--config <path>', 'configuration file')
+    .allowExcessArguments(false)
+  report.action(async (target: string, runId: string | undefined) => {
+    const options = report.opts<ReportOptions>()
+    setExit(
+      await actions.report({
+        target: oneOf('report target', reportTargets)(target),
+        runId,
+        comment: options.comment ?? false,
+        commentKey: options.commentKey,
+        // An empty value, such as a missing upload URL, uses the default.
+        reportUrl: options.reportUrl || undefined,
+        configPath: options.config,
+      }),
+    )
+  })
+}
+
 function addAppsCommand(
   program: Command,
   actions: CliActions,
@@ -223,7 +296,7 @@ function addAppsCommand(
     .requiredOption(
       '--platform <platform>',
       'mobile platform',
-      oneOf('--platform', ['android', 'ios'] as const),
+      oneOf('--platform', mobilePlatforms),
     )
     .option('--all', 'include system applications')
     .allowExcessArguments(false)
@@ -248,9 +321,7 @@ function addCacheCommand(
     .description('manage the Execution cache')
     .allowExcessArguments(false)
   cache.action(async (value: string) => {
-    const operation = oneOf('cache operation', ['inspect', 'clear'] as const)(
-      value,
-    )
+    const operation = oneOf('cache operation', cacheOperations)(value)
     setExit(await actions.cache({ operation }))
   })
 }
@@ -302,10 +373,12 @@ function addCommands(
   addStudioCommand(program, actions, setExit)
   addProjectCommands(program, actions, setExit)
   addArchiveCommands(program, actions, setExit)
+  addCiCommands(program, actions, setExit)
   addAppsCommand(program, actions, setExit)
   addCacheCommand(program, actions, setExit)
   addDoctorCommand(program, actions, setExit)
   addMcpCommand(program, actions, setExit)
+  addExploreCommand(program, actions, setExit, addProjectOptions)
 }
 
 function commandError(

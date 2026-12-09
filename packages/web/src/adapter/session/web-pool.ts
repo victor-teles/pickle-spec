@@ -29,6 +29,11 @@ export interface WebLogicalSession {
   automation: WebAutomation
   discard(): Promise<void>
   release(): Promise<void>
+  /**
+   * Marks the session as holding restored state. A seeded browser process is
+   * always closed on release and never returned to the pool.
+   */
+  markSeeded(): void
 }
 
 async function acquireWithAbort<T>(
@@ -100,9 +105,17 @@ export class WebProcessPool {
         )
       }
       let finished = false
+      let seeded = false
+      const markSeeded = () => {
+        seeded = true
+      }
       const release = async () => {
         if (finished) return
         finished = true
+        if (seeded) {
+          await this.closeProcess(pooled)
+          return
+        }
         const state = await automation.readIsolationState()
         if (isDirty(state)) {
           await this.closeProcess(pooled)
@@ -115,7 +128,7 @@ export class WebProcessPool {
         finished = true
         await this.closeProcess(pooled)
       }
-      return { automation, discard, release }
+      return { automation, discard, release, markSeeded }
     } catch (error) {
       if (error instanceof IsolationVerificationError) throw error
       await this.closeProcess(pooled)

@@ -17,7 +17,27 @@ Entries store placeholders and variable names instead of bound runtime values. A
 
 ## Replay divergence
 
-If Replay diverges before any instruction ran, prefer-cache reseats Adaptive on that step in the same session. If Replay of a step already executed instructions and then failed, the attempt fails and the stored prefix shrinks to the sealed head. A successful mixed run returns `passed`. Execution mode, Cache outcome, and inference count remain separate from the Scenario result.
+When a cached interaction step no longer matches the application, Replay stops at that step and hands it to Adaptive mode. Steps before it stay replayed; the model resolves the step again and the Scenario continues in Adaptive mode. Cached assertions never hand off: a failing `Then` step fails the Scenario, so a changed outcome is never healed.
+
+Each stop records a reason on the attempt and on the `replay-diverged` event:
+
+| Reason               | Meaning                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| `target-not-found`   | The cached element is not on the page.                                                           |
+| `ambiguous-target`   | The cached locator matches more than one element.                                                |
+| `action-failed`      | The cached action ran and failed. Adapters that do not classify a divergence report this reason. |
+| `end-state-mismatch` | The page did not reach a state that the cached step waits for.                                   |
+| `invalid-entry`      | The cached path cannot be used for this step or Scenario.                                        |
+| `missing-entry`      | No cached path exists yet.                                                                       |
+| `gap`                | Replay reached the end of a shorter cached path.                                                 |
+| `retry`              | An Adaptive attempt that re-ran the Scenario after Replay stopped.                               |
+| `viewport-changed`   | Reserved for adapters that detect a viewport change. No adapter reports it yet.                  |
+
+The hand-off is `resumed`, `restarted`, or `none`. Web resumes the step on the current page when repeating it cannot repeat an application change: no click or type already ran in that step. Otherwise the attempt ends and a new attempt restarts the Scenario in Adaptive mode. Mobile always restarts. The agent that resumes a step receives the text of the steps Replay already completed, with secret handles shown by name only. `--cache-only` never hands off; the attempt fails with the reason.
+
+A run that repaired a cached path does not replace it. The attempt records the Cache write `unconfirmed` and a readable diff of the cached and repaired operations. Studio shows both. Until you accept the repair, Replay stops at the same step. To accept it, run `pickle run --refresh-cache` or edit the locator in the Scenario's **Plan** view. When the repair does not pass, the Cache write is `kept` and the cached path stays as it was.
+
+The other Cache write values are `saved` (this run stored a path), `unchanged` (a complete Replay hit), `evicted` (an invalid entry was removed), and `not-written`. JUnit output reports `cache-write` and `replay-stop-reason` properties. Execution mode, Cache outcome, and inference count remain separate from the Scenario result.
 
 ## Cache controls
 

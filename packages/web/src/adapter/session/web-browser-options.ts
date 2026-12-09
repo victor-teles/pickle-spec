@@ -66,7 +66,7 @@ interface ResolveBrowserOptionsInput {
   requiresInference: boolean
 }
 
-function resolveBrowserOptions({
+export function resolveBrowserOptions({
   browser,
   requireProviderApiKey,
   requiresInference,

@@ -7,6 +7,7 @@ import {
 } from '../features/documents/documents'
 import { createWorkspaceEventHub } from '../features/documents/workspace-event-hub'
 import { createExecutionCacheRoutes } from '../features/execution-cache/execution-cache.routes'
+import { createExplorationRoutes } from '../features/explorations/exploration.routes'
 import { createGitRoutes } from '../features/git/git.routes'
 import { createHistoryRoutes } from '../features/history/history.routes'
 import {
@@ -19,6 +20,7 @@ import {
   createRunEventHub,
   type RunEventHub,
 } from '../features/runs/run-event-hub'
+import { createVisualBaselineRoutes } from '../features/visual-baselines/visual-baseline.routes'
 import type { StudioOptions } from './contracts'
 import { createGitWorkspace, type GitWorkspace } from './git'
 import type { StudioHttpHandler, StudioHttpResponse } from './http'
@@ -81,7 +83,14 @@ function createFeatureHandlers(
       history: options.history,
     }),
     createExecutionCacheRoutes({ executionCache: options.executionCache }),
+    createVisualBaselineRoutes({ visualBaselines: options.visualBaselines }),
     createGitRoutes(modules.git),
+    createExplorationRoutes({
+      explorations: options.explorations,
+      authoring: options.authoring,
+      documents: modules.documents,
+      events: modules.runEvents,
+    }),
     createDocumentRoutes({
       authoring: options.authoring,
       documents: modules.documents,

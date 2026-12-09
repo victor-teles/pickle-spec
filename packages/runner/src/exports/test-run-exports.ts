@@ -13,6 +13,7 @@ import {
 } from './allure-results'
 import { writeRunArchive } from './archive'
 import { publishAtomicOutput } from './atomic-output'
+import { formatMarkdownSummary } from './markdown-summary'
 import { formatHtml, formatJson, formatJunit, formatNdjson } from './outputs'
 
 export const testRunExportFormats = [
@@ -22,6 +23,7 @@ export const testRunExportFormats = [
   'html',
   'archive',
   'allure',
+  'markdown',
 ] as const
 
 export type TestRunExportFormat = (typeof testRunExportFormats)[number]
@@ -41,6 +43,8 @@ export interface PublishTestRunExportsInput {
   outputs: readonly TestRunExportRequest[]
   force?: boolean
   htmlArtifacts?: 'failures' | 'all'
+  /** Removes secret values from text outputs that render free-form messages. */
+  redact?: (text: string) => string
 }
 
 interface FinalizedTestRun {
@@ -129,6 +133,12 @@ async function writeExport(
         runId: input.runId,
         outputPath: stagedPath,
       })
+      return
+    case 'markdown':
+      await Bun.write(
+        stagedPath,
+        formatMarkdownSummary(evidence.manifest, { redact: input.redact }),
+      )
       return
     case 'allure':
       await writeAllureResults(

@@ -1,37 +1,80 @@
 ---
 title: Use Pickle Spec with coding agents
-description: Let Claude Code, Cursor, or Codex list Specifications, check readiness, start test runs, and read results through pickle mcp.
+description: Set up a project without prompts, give Claude Code, Cursor, or Codex the Pickle Spec skill and MCP server, and point them to the docs as Markdown.
 ---
+
+A coding agent can set up Pickle Spec, write Specifications, run them, and read the results. Four parts help:
+
+- `pickle init --yes` sets up a project without prompts.
+- The agent skill tells the agent how to write, run, and debug Specifications.
+- `pickle mcp` lets the agent start test runs and read results through tool calls.
+- `/llms.txt`, `/llms-full.txt`, and a `.md` URL for each page serve these docs as Markdown.
+
+## Set up a project without prompts
+
+```npm
+npx pickle init --yes --url http://localhost:3000
+```
+
+`--yes` accepts the detected defaults and never prompts. Without `--url`, the URL comes from the `dev` or `start` script in `package.json`, or defaults to `http://localhost:3000`. The command never overwrites a file. It ends with a numbered `Next:` list: the remaining steps, then `pickle run` and `pickle studio`.
+
+A model provider key that is not in the environment appears by name only, for example `Add ANTHROPIC_API_KEY=<your key> to .env`. `init` never prints or writes a key value. `.env.example` gets the name with an empty value, and `.env` is added to `.gitignore`.
+
+## Agent skill
+
+The skill is one Markdown file with standard Agent Skills frontmatter: [`skills/pickle-spec/SKILL.md`](https://github.com/victor-teles/pickle-spec/blob/main/skills/pickle-spec/SKILL.md). It covers:
+
+- writing a Specification, including `@pickle:setup:`, `@pickle:session:`, and `<secret:NAME>` handles;
+- `pickle check`, `pickle doctor`, and `pickle run`, with their exit codes;
+- reading the JSON result and the results that need attention;
+- when to use `--cache-only`;
+- the `pickle mcp` tool loop;
+- `pickle init --ci`, `pickle report github`, and `pickle merge` for CI.
+
+Copy the `pickle-spec` folder into the skills folder your agent reads:
+
+| Agent       | Project skills folder |
+| ----------- | --------------------- |
+| Claude Code | `.claude/skills/`     |
+| Cursor      | `.cursor/skills/`     |
+| Codex       | `.agents/skills/`     |
+
+`pickle init` does not install the skill yet.
+
+## The MCP server
 
 `pickle mcp` starts a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. A coding agent can use it to list Specifications, run the `pickle doctor` checks, start a test run, follow its run events, and read test results and test artifacts.
 
 The server reads and runs. It never edits Feature files, configuration, or the Execution cache.
 
-## What the server exposes
+### What the server exposes
 
-| Tool                  | Purpose                                                                                                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `list_specifications` | List Specifications and their Scenarios with Scenario ids, plus configured suites and execution target profiles.                                                                     |
-| `check_readiness`     | Run the `pickle doctor` checks and return each check as passed, failed with advice, or skipped.                                                                                      |
-| `start_run`           | Start a test run and return its id. Accepts `specifications`, `suite`, `profiles`, `tag`, `scenario`, `scenarioIds`, `states`, `rerun`, `failures`, `cacheOnly`, and `refreshCache`. |
-| `get_run`             | Read status, state, totals, and one line per test result with execution mode, Cache outcome, and inference count.                                                                    |
-| `get_run_events`      | Read run events after a sequence number. Set `waitMs` (up to 30000) to wait for new events while the run is in progress.                                                             |
-| `get_test_results`    | Read full test results: attempts, steps, messages, diagnostics, evidence availability, and artifact paths. Filter with `states`.                                                     |
-| `list_runs`           | List recent test runs, newest first.                                                                                                                                                 |
-| `get_artifact`        | Read a test artifact by the path in its test result. Text is returned as text, images as image content, and other binary artifacts as a local path.                                  |
-| `cancel_run`          | Cancel a test run that the same `pickle mcp` process started.                                                                                                                        |
+| Tool                       | Purpose                                                                                                                                                                                                                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_specifications`      | List Specifications and their Scenarios with Scenario ids, plus configured suites and execution target profiles.                                                                                                                                                      |
+| `check_readiness`          | Run the `pickle doctor` checks and return each check as passed, failed with advice, or skipped.                                                                                                                                                                       |
+| `start_run`                | Start a test run and return its id. Accepts `specifications`, `suite`, `profiles`, `tag`, `scenario`, `scenarioIds`, `states`, `rerun`, `failures`, `cacheOnly`, and `refreshCache`.                                                                                  |
+| `get_run`                  | Read status, state, totals, and one line per test result with execution mode, Cache outcome, and inference count.                                                                                                                                                     |
+| `get_run_events`           | Read run events after a sequence number. Set `waitMs` (up to 30000) to wait for new events while the run is in progress.                                                                                                                                              |
+| `get_test_results`         | Read full test results: attempts, steps, messages, diagnostics, evidence availability, and artifact paths. Filter with `states`.                                                                                                                                      |
+| `list_runs`                | List recent test runs, newest first. Exploration and finding confirmation runs carry `exploration.role`.                                                                                                                                                              |
+| `get_exploration_findings` | Read the findings of a [`pickle explore`](/docs/guides/exploration) run and the latest confirmation status of each. Read-only.                                                                                                                                        |
+| `start_exploration`        | Start a [`pickle explore`](/docs/guides/exploration) run and return its id. Calls the model up to twice per step, so it requires `confirm: true`. Local base URLs only; one exploration per project at a time. Follow it with `get_run`, cancel it with `cancel_run`. |
+| `suite_health`             | Read [suite health](/docs/guides/studio#suite-health) over the last `runs` (10, 20, or 50) finished runs, filtered by `suite`, `profile`, and `revision`. Every rate has its denominator. Read-only.                                                                  |
+| `get_artifact`             | Read a test artifact by the path in its test result. Text is returned as text, images as image content, and other binary artifacts as a local path.                                                                                                                   |
+| `cancel_run`               | Cancel a test run that the same `pickle mcp` process started.                                                                                                                                                                                                         |
 
 Runs started through `pickle mcp` are ordinary persisted test runs. They appear in [Studio](/docs/guides/studio) and in `pickle compare`, `pickle export`, and `--rerun`. When the agent disconnects, the server cancels its unfinished runs and records them as cancelled.
 
 Results report the recorded state exactly: passed, failed, skipped, cancelled, infrastructure error, or flaky. Replay with an inference count of 0 means no model inference ran. Pass `cacheOnly` to require that; a cache miss then fails instead of falling back to Adaptive mode. See [Replay](/docs/guides/replay).
 
-Tool output passes through the same public projection as `pickle run --reporter ndjson`. Runtime values are already replaced by their placeholders in run evidence. The server also replaces any configured model key, provider credential, or variable named in `secrets` with `<redacted>` before it sends a message.
+Tool output passes through the same public projection as `pickle run --reporter ndjson`. Runtime values are already replaced by their placeholders in run evidence. The server also replaces any configured model key, provider credential, or value of an entry in `secrets` (from the environment or the credential store) with `<redacted>` before it sends a message. Steps that use [secret handles](/docs/guides/sessions-and-secrets) show `<secret:NAME>`, and attempts of setup Scenarios and the Scenarios that reuse their session carry a `session` field.
 
-## Before you connect
+### Before you connect
 
-Run the server from the project root, the folder that contains `pickle.config.jsonc`. The server serves the project in its working directory and loads `.env` from there. Use `--config <path>` and `--extensions <path>` as with other commands.
+The server serves the project in its working directory, the folder that contains `pickle.config.jsonc`, and loads `.env` from there. Each client setup below starts it in the project folder. Use `--config <path>` and `--extensions <path>` as with other commands.
 
-To check the server by hand, start it and close stdin with Ctrl+D:
+To check the server by hand, start it from the project root and close stdin with Ctrl+D:
 
 ```npm
 npx pickle mcp
@@ -39,17 +82,17 @@ npx pickle mcp
 
 Stdout carries only protocol messages. Logs go to stderr.
 
-## Claude Code
+### Claude Code
 
-Add the server from the project root:
+Start Claude Code from the project root, then add the server:
 
 ```bash
 claude mcp add --transport stdio pickle-spec -- npx pickle mcp
 ```
 
-To share the server with everyone who clones the project, add `--scope project`. Claude Code then writes it to `.mcp.json` in the project root.
+To share the server with everyone who clones the project, add `--scope project` before `pickle-spec`. Claude Code then writes it to `.mcp.json` in the project root.
 
-## Cursor
+### Cursor
 
 Create `.cursor/mcp.json` in the project root:
 
@@ -58,20 +101,23 @@ Create `.cursor/mcp.json` in the project root:
   "mcpServers": {
     "pickle-spec": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["pickle", "mcp"],
-      "cwd": "${workspaceFolder}",
-      "envFile": "${workspaceFolder}/.env"
+      "command": "sh",
+      "args": [
+        "-c",
+        "cd \"$1\" && exec npx pickle mcp",
+        "sh",
+        "${workspaceFolder}"
+      ]
     }
   }
 }
 ```
 
-`${workspaceFolder}` is the folder that contains `.cursor/mcp.json`.
+Cursor replaces `${workspaceFolder}` with the folder that contains `.cursor/mcp.json`. Cursor's `mcp.json` has no working-directory field, so the `sh -c` wrapper changes to that folder before it starts the server. The wrapper needs a POSIX shell; on Windows, use WSL.
 
-## Codex
+### Codex
 
-Add the server to `~/.codex/config.toml`. Set `cwd` to the absolute project path:
+Add the server to `~/.codex/config.toml`, or to `.codex/config.toml` in a trusted project. Set `cwd` to the absolute project path:
 
 ```toml
 [mcp_servers.pickle-spec]
@@ -80,7 +126,7 @@ args = ["pickle", "mcp"]
 cwd = "/absolute/path/to/project"
 ```
 
-## A typical agent loop
+### A typical agent loop
 
 1. Call `check_readiness` and fix any failed check before running.
 2. Call `list_specifications` to find the Scenario ids to run.
@@ -89,3 +135,11 @@ cwd = "/absolute/path/to/project"
 5. Call `get_run` for the summary, then `get_test_results` with `{ "states": ["failed", "infrastructure-error"] }`.
 6. Call `get_artifact` with an artifact path from a failed step to read logs or see screenshots.
 7. After a fix, call `start_run` with `{ "rerun": "<run-id>", "failures": true }`.
+
+## Docs as Markdown
+
+These docs are also served as plain Markdown for agents:
+
+- [`/llms.txt`](/llms.txt) lists every docs page with its description and a link to its Markdown.
+- [`/llms-full.txt`](/llms-full.txt) contains every docs page in one file.
+- Add `.md` to a docs URL to get that page as Markdown, for example `/docs/guides/coding-agents.md`.

@@ -6,13 +6,19 @@ import type {
   ScenarioRun,
   ScheduledTestResult,
   TestResult,
+  TestRunExploration,
   TestRunManifest,
 } from '@pickle-spec/runner'
 import type { SelectionOptions } from '@pickle-spec/spec'
-import type { WebAdapterOptions, WebLiveViewportUpdate } from '@pickle-spec/web'
+import type {
+  VisualSnapshotMode,
+  WebAdapterOptions,
+  WebLiveViewportUpdate,
+} from '@pickle-spec/web'
 import type { PickleConfig } from '../../configuration/config'
 import type { LiveApplicationDiagnostic } from '../application-diagnostics'
 import type { ApplicationOutputOptions } from '../application-output'
+import type { InlineSpecification } from './inputs'
 
 export type ProjectLiveViewportUpdate =
   | WebLiveViewportUpdate
@@ -43,6 +49,12 @@ export interface ProjectRunOptions {
   cacheOnly?: boolean
   applicationOutput?: ApplicationOutputOptions
   evidencePersistence?: EvidencePersistencePolicy
+  /** Visual comparison mode; defaults to `compare`. */
+  snapshots?: VisualSnapshotMode
+  /** Unsaved Specification sources added to discovery for this run only. */
+  inlineSpecifications?: readonly InlineSpecification[]
+  /** Marks a finding confirmation run; see `TestRunExploration`. */
+  exploration?: TestRunExploration
 }
 
 export type ProjectRunResult = {

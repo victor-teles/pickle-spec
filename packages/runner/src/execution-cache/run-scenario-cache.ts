@@ -1,5 +1,6 @@
 import type {
   ExecutionCachePolicy,
+  ReplayStop,
   RunEvent,
   RunScenarioInput,
   ScenarioRun,
@@ -33,10 +34,7 @@ export async function runScenarioWithExecutionCache(
   const resolvedCacheKey = cacheKeyFor(input)
   const unsafeCacheKey = Boolean(
     resolvedCacheKey &&
-    serializedContainsRuntimeValue(
-      JSON.stringify(resolvedCacheKey),
-      input.scenario,
-    ),
+    serializedContainsRuntimeValue(JSON.stringify(resolvedCacheKey), input),
   )
   const cacheKey = unsafeCacheKey ? undefined : resolvedCacheKey
   const unsafeOutline = !hasSeparatedOutlineBindings(input.scenario)
@@ -99,12 +97,16 @@ async function runCachedScenario(
     : undefined
   if (!cacheEntry) {
     if (source) await requiredValue(input.executionCache).store.delete(cacheKey)
+    const replayStop: ReplayStop = {
+      reason: source ? 'invalid-entry' : 'missing-entry',
+    }
     if (cachePolicy === 'cache-only') {
       return runCacheOnlyMiss(
         input,
         events,
         'Execution cache entry was not found',
         cacheKey,
+        replayStop,
       )
     }
     await appendEvent(events, input, {
@@ -118,6 +120,7 @@ async function runCachedScenario(
       cacheKey,
       cacheOutcome: 'miss',
       observedRevision: observedSnapshot?.revision,
+      attemptReplayStop: replayStop,
     })
   }
 

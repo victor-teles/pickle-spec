@@ -8,8 +8,10 @@ import {
   formatHtml,
   formatJson,
   formatJunit,
+  formatMarkdownSummary,
   formatNdjson,
   importRunArchive,
+  loadSuiteHealth,
   openTestRunStore,
   resolveLocalProjectStorage,
   writeRunArchive,
@@ -17,6 +19,7 @@ import {
 import type { StudioHistoryGateway } from '@pickle-spec/studio'
 import { z } from 'zod'
 import { loadPersistedRun } from '../run/execute-run'
+import { outputRedactor } from '../run/run-outputs'
 import { loadLatestResults } from './studio-latest-results'
 
 const studioOwnerFileName = 'studio-owner.json'
@@ -155,6 +158,9 @@ export function createStudioHistoryGateway(
     latestResults() {
       return loadLatestResults(root)
     },
+    health(query) {
+      return loadSuiteHealth(store, query)
+    },
     async compare(baselineRunId, candidateRunId) {
       const [baseline, candidate] = await Promise.all([
         loadPersistedRun(root, baselineRunId),
@@ -200,6 +206,10 @@ function createReportExporter(
         return formatJunit(manifest)
       case 'html':
         return formatHtml(manifest, { artifacts: request.htmlArtifacts })
+      case 'markdown':
+        return formatMarkdownSummary(manifest, {
+          redact: outputRedactor(),
+        })
       case 'archive':
         return withTemporaryFile(
           `${request.runId}.json`,

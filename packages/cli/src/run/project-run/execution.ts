@@ -3,6 +3,8 @@ import type {
   PersistedTestRun,
   ScenarioCompletion,
   ScenarioRun,
+  SecretValues,
+  SessionRegistry,
   TestResult,
 } from '@pickle-spec/runner'
 import {
@@ -10,7 +12,7 @@ import {
   openLocalExecutionCache,
   runScenarios,
 } from '@pickle-spec/runner'
-import { type PreparedRunSelection, selectionMatchesResult } from './selection'
+import { type PreparedRunSelection, rerunTargetPredicate } from './selection'
 import type { ResolvedProjectRunConfiguration } from './targets'
 import type { ProjectRunOptions, StartProjectRunInput } from './types'
 
@@ -28,20 +30,19 @@ interface ExecutePreparedRunInput {
   testRun: PersistedTestRun
   root: string
   onEvent: StartProjectRunInput['onEvent']
+  sessions: SessionRegistry
+  secrets?: SecretValues
 }
 
 async function runSelectedResultPairs(
   input: RunSelectedResultPairsInput,
 ): Promise<ScenarioRun[]> {
   const runs: ScenarioRun[] = []
+  const includes = rerunTargetPredicate(input.selectedResults, input.selections)
   for (const target of input.targets) {
     const profileId = target.executionTargetProfile.id
     const profileSelections = input.selections.filter((selection) =>
-      input.selectedResults.some(
-        (result) =>
-          result.executionTargetProfile.id === profileId &&
-          selectionMatchesResult(selection, result),
-      ),
+      includes(selection, profileId),
     )
     if (profileSelections.length === 0) continue
     const targetRuns = await runScenarios({
@@ -78,6 +79,8 @@ export async function executePreparedRun(
     return runScenarios({
       selections: selection.selections,
       targets: configuration.targets,
+      sessions: context.sessions,
+      secrets: context.secrets,
       concurrency: 1,
       retry: undefined,
       timeout: configuration.timeout,
@@ -110,6 +113,8 @@ export async function executePreparedRun(
         }
       : undefined,
     cachePolicy,
+    sessions: context.sessions,
+    secrets: context.secrets,
     signal: input.signal,
     onEvent,
     onResult: onResult

@@ -1,6 +1,12 @@
-import type { ScenarioSelection } from '@pickle-spec/spec'
+import {
+  ignoreTag,
+  isVisualStep,
+  type ScenarioSelection,
+  secretHandle,
+  sessionTagPrefix,
+  setupTagPrefix,
+} from '@pickle-spec/spec'
 import { requiredValue } from '../required-value'
-import { runScenario } from './run-scenario'
 import type {
   ExecutionCachePolicy,
   ExecutionPolicy,
@@ -10,8 +16,17 @@ import type {
   ScenarioExecutionCache,
   AuthoredReplayExecution,
   ScenarioRun,
+  SecretValues,
   TestResult,
 } from './run-scenario-types'
+import {
+  runSessionScheduledScenario,
+  type ScheduledSessionRun,
+} from './sessions/session-scheduling'
+import {
+  createSessionRegistry,
+  type SessionRegistry,
+} from './sessions/session-registry'
 
 export interface RunTarget {
   executionTargetProfile: ExecutionTargetProfile
@@ -54,6 +69,10 @@ export interface RunScenariosInput extends ExecutionPolicy {
   cachePolicy?: ExecutionCachePolicy
   applicationRevision?: string
   concurrency?: number
+  /** Run-scoped session registry; one is created when omitted. */
+  sessions?: SessionRegistry
+  /** Resolved values for `<secret:NAME>` handles in the scheduled Scenarios. */
+  secrets?: SecretValues
   now?: () => Date
   signal?: AbortSignal
   onEvent?: (
@@ -114,6 +133,68 @@ function availableCapabilities(target: RunTarget): Set<string> {
   )
 }
 
+function targetLabel(target: RunTarget): string {
+  return (
+    `Execution target profile "${target.executionTargetProfile.id}" ` +
+    `(adapter "${target.executionTargetProfile.adapter ?? 'custom'}")`
+  )
+}
+
+function validateSessionSupport(
+  target: RunTarget,
+  scenario: ScenarioSelection['scenario'],
+): void {
+  const session = scenario.session
+  if (session && !target.adapter.supportsSessionState) {
+    const tag =
+      session.role === 'setup'
+        ? `${setupTagPrefix}${session.name}`
+        : `${sessionTagPrefix}${session.name}`
+    throw new Error(
+      `${targetLabel(target)} does not support session reuse, required by Scenario "${scenario.name}" (${tag}). ` +
+        'Session reuse is available for web profiles only.',
+    )
+  }
+  const secretName = scenario.secretNames?.[0]
+  if (secretName !== undefined && !target.adapter.supportsSecretHandles) {
+    throw new Error(
+      `${targetLabel(target)} does not support secret handles, required by Scenario "${scenario.name}" (${secretHandle(secretName)}). ` +
+        'Secret handles are available for web profiles only.',
+    )
+  }
+  const visualStep = scenario.steps.find(isVisualStep)
+  if (visualStep && !target.adapter.supportsVisualComparison) {
+    throw new Error(
+      `${targetLabel(target)} does not support visual comparison, required by Scenario "${scenario.name}" (step "${visualStep.text}"). ` +
+        'Visual comparison is available for web profiles only.',
+    )
+  }
+}
+
+function validateSetupSelections(
+  selections: readonly ScenarioSelection[],
+): void {
+  const setups = new Set(
+    selections.flatMap(({ scenario }) =>
+      scenario.session?.role === 'setup' ? [scenario.session.name] : [],
+    ),
+  )
+  for (const { scenario } of selections) {
+    const session = scenario.session
+    if (
+      session?.role !== 'dependent' ||
+      scenario.tags.includes(ignoreTag) ||
+      setups.has(session.name)
+    ) {
+      continue
+    }
+    throw new Error(
+      `Scenario "${scenario.name}" reuses session "${session.name}" but its setup Scenario is not selected. ` +
+        `Select the Scenario tagged ${setupTagPrefix}${session.name}.`,
+    )
+  }
+}
+
 export function validateTargetSelection(
   selections: readonly ScenarioSelection[],
   targets: readonly RunTarget[],
@@ -136,8 +217,10 @@ export function validateTargetSelection(
             `for Scenario "${scenario.name}": ${missing.join(', ')}`,
         )
       }
+      validateSessionSupport(target, scenario)
     }
   }
+  validateSetupSelections(selections)
 }
 
 function resolveTargets(input: RunScenariosInput): readonly RunTarget[] {
@@ -169,36 +252,50 @@ export async function runScenarios(
   let nextIndex = 0
   const workerCount = Math.min(concurrency, scheduledTargets.length)
   const onEvent = input.onEvent
+  const sessions = input.sessions ?? createSessionRegistry({ now: input.now })
+  const setupRuns = new Map<string, ScheduledSessionRun>()
 
   async function work(): Promise<void> {
     while (nextIndex < scheduledTargets.length) {
       const index = nextIndex++
       const { selection, target } = requiredValue(scheduledTargets[index])
-      const run = await runScenario({
-        specification: selection.specification,
-        scenario: selection.scenario,
-        executionTargetProfile: target.executionTargetProfile,
-        adapter: target.adapter,
-        executionCache: input.executionCache,
-        authoredReplay: input.authoredReplay,
-        projectKey: input.projectKey,
-        cachePolicy: input.cachePolicy,
-        applicationRevision: input.applicationRevision,
-        now: input.now,
-        signal: input.signal,
-        retry: input.retry,
-        timeout: input.timeout,
+      const run = await runSessionScheduledScenario({
+        scheduled: {
+          index,
+          selection,
+          target,
+          input: {
+            specification: selection.specification,
+            scenario: selection.scenario,
+            executionTargetProfile: target.executionTargetProfile,
+            adapter: target.adapter,
+            executionCache: input.executionCache,
+            authoredReplay: input.authoredReplay,
+            projectKey: input.projectKey,
+            cachePolicy: input.cachePolicy,
+            applicationRevision: input.applicationRevision,
+            secrets: input.secrets,
+            now: input.now,
+            signal: input.signal,
+            retry: input.retry,
+            timeout: input.timeout,
+          },
+        },
+        sessions,
+        setupRuns,
+        runs,
         onEvent: onEvent
-          ? (event) =>
+          ? (event, scheduled) =>
               onEvent(
                 event.type === 'scenario-finished'
-                  ? { ...event, scheduleIndex: index }
+                  ? { ...event, scheduleIndex: scheduled.index }
                   : event,
-                selection,
+                scheduled.selection,
               )
           : undefined,
       })
-      runs[index] = run
+      // A session refresh may already have replaced a setup run with more attempts.
+      runs[index] ??= run
       await input.onResult?.({
         result: run.result,
         scheduleIndex: index,

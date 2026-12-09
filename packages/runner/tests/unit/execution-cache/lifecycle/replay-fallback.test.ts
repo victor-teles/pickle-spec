@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { Scenario } from '@pickle-spec/spec'
 import { describe, expect, test } from 'vitest'
 import type { ExecutionTargetAdapter } from '../../../../index'
-import { openTestRunStore, runScenario } from '../../../../index'
+import { formatJunit, openTestRunStore, runScenario } from '../../../../index'
 import { finalScenarioAttempt } from '../../../../src/execution/run-scenario'
 import { requiredValue } from '../../../../src/required-value'
 import {
@@ -73,6 +73,94 @@ describe('Execution cache lifecycle', () => {
       'adaptive-fallback-started',
     )
   })
+
+  test.each([
+    { state: 'failed' as const, retry: undefined, sessions: 1 },
+    { state: 'infrastructure-error' as const, retry: undefined, sessions: 1 },
+    {
+      state: 'failed' as const,
+      retry: { infrastructureErrors: 0, functionalFailures: 2 },
+      sessions: 3,
+    },
+  ])(
+    'cache-only complete Replay that ends $state is a Replay hit, not a cache miss (retry $retry)',
+    async ({ state, retry, sessions }) => {
+      const { store, writes } = memoryStore()
+      const modes: string[] = []
+      const adapter: ExecutionTargetAdapter = {
+        executionCache,
+        async openSession(input) {
+          modes.push(input.mode ?? 'adaptive')
+          return {
+            async executeStep(step) {
+              if (
+                input.mode === 'replay' &&
+                step.text === 'the receipt is shown'
+              ) {
+                return {
+                  state,
+                  resolvedActions: [],
+                  message: 'Expected receipt',
+                }
+              }
+              return { state: 'passed' as const, resolvedActions: [] }
+            },
+            async complete() {
+              return {
+                inferenceCount: input.mode === 'adaptive' ? 1 : 0,
+                replayRepresentation: {
+                  cacheable: true as const,
+                  adapterPayload: { operations: completeOperations },
+                  requiredVariables: [],
+                },
+              }
+            },
+            async close() {},
+          }
+        },
+      }
+      const runInput = cacheRunInput({ adapter, store })
+      await runScenario(runInput)
+      const writesAfterSeed = writes.length
+
+      const replay = await runScenario({
+        ...runInput,
+        cachePolicy: 'cache-only',
+        retry,
+        executionCache: { ...runInput.executionCache, sourceRunId: 'run-2' },
+      })
+
+      // Retries of a functional failure stay in Replay mode (one Replay
+      // session per attempt); Adaptive never starts under --cache-only.
+      expect(modes).toEqual([
+        'adaptive',
+        ...Array.from({ length: sessions }, () => 'replay'),
+      ])
+      expect(replay.result.attempts).toHaveLength(sessions)
+      const final = finalScenarioAttempt(replay.result)
+      expect(final).toMatchObject({
+        state,
+        executionMode: 'replay',
+        cacheOutcome: 'hit',
+        inferenceCount: 0,
+      })
+      expect(final.failureKind).toBeUndefined()
+      const eventTypes = replay.events.map((event) => event.type)
+      expect(eventTypes).not.toContain('replay-diverged')
+      expect(eventTypes).not.toContain('adaptive-fallback-started')
+      expect(writes).toHaveLength(writesAfterSeed)
+
+      const junit = formatJunit({
+        schemaVersion: 2,
+        id: 'run-2',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        state: replay.result.state,
+        results: [replay.result],
+      })
+      expect(junit).toContain('name="cache-outcome" value="hit"')
+      expect(junit).not.toContain('failure-kind')
+    },
+  )
 
   test('restarts the complete Scenario in Adaptive mode after Replay diverges', async () => {
     const { store } = memoryStore()
@@ -296,8 +384,16 @@ describe('Execution cache lifecycle', () => {
       { type: 'replay-diverged', scopeAttempt: 1 },
       { type: 'adaptive-fallback-started', scopeAttempt: 1 },
       { type: 'inference-count-updated', scopeAttempt: 1 },
-      { type: 'cache-written', scopeAttempt: 1 },
     ])
+    // A repair of a cached step waits for review; the entry is not replaced.
+    expect(mixed.result.attempts[0]).toMatchObject({
+      cacheWrite: 'unconfirmed',
+      replayStop: {
+        reason: 'action-failed',
+        stepIndex: 0,
+        handoff: 'resumed',
+      },
+    })
 
     const root = await mkdtemp(join(tmpdir(), 'pickle-fallback-attempts-'))
     cacheRoots.push(root)

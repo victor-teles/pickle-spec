@@ -1,5 +1,10 @@
 import { z } from 'zod'
 import {
+  cacheWriteOutcomes,
+  replayHandoffs,
+  replayStopReasons,
+} from '../../execution-cache/execution-cache'
+import {
   diagnosticLevels,
   diagnosticOrigins,
   traceActivityKinds,
@@ -31,6 +36,16 @@ export const cacheUncacheableReasonSchema = z.enum([
   'payload-validation-failed',
   'entry-too-large',
 ])
+
+export const replayStopReasonSchema = z.enum(replayStopReasons)
+
+export const cacheWriteOutcomeSchema = z.enum(cacheWriteOutcomes)
+
+export const replayStopSchema = z.object({
+  reason: replayStopReasonSchema,
+  stepIndex: z.number().int().nonnegative().safe().optional(),
+  handoff: z.enum(replayHandoffs).optional(),
+})
 
 export const evidenceStateSchema = z.enum([
   'available',
@@ -162,3 +177,14 @@ export const runEventScopeSchema = z.object({
   attempt: positiveIntegerSchema,
   stepIndex: nonNegativeIntegerSchema.optional(),
 })
+
+export const testRunShardSchema = z
+  .object({
+    index: positiveIntegerSchema,
+    total: positiveIntegerSchema,
+  })
+  .refine((shard) => shard.index <= shard.total, {
+    message: 'Shard index must not exceed the shard total',
+  })
+
+export const mergedFromSchema = z.array(z.string()).min(1)

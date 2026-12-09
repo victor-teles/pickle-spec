@@ -1,5 +1,6 @@
 import type {
   ExecutionCachePolicy,
+  ReplayStop,
   RunEvent,
   RunScenarioInput,
   ScenarioRun,
@@ -26,6 +27,7 @@ import {
   finishRun,
   nextAttemptScope,
   type RetriedScenarioRun,
+  replayDivergedPayload,
   runCachedAttempts,
 } from './scenario-cache-run'
 
@@ -34,8 +36,14 @@ export async function runCacheOnlyMiss(
   events: RunEvent[],
   message: string,
   cacheKey?: ExecutionCacheKey,
+  replayStop?: ReplayStop,
 ): Promise<ScenarioRun> {
-  const result = cacheMissResult(input, message)
+  const missed = cacheMissResult(input, message)
+  const result = replayStop
+    ? withFinalAttempt(missed, {
+        replayStop: { ...replayStop, handoff: 'none' },
+      })
+    : missed
   await appendSyntheticScenarioStartedEvent(events, input, result)
   if (cacheKey) {
     await appendEvent(events, input, {
@@ -94,12 +102,14 @@ async function denyUnusablePrefix(
   const policy = prefixPolicyOf(requiredValue(input.adapter.executionCache))
   if (!prefix) {
     await requiredValue(input.executionCache).store.delete(cacheKey)
+    const replayStop: ReplayStop = { reason: 'invalid-entry' }
     if (cachePolicy === 'cache-only') {
       return runCacheOnlyMiss(
         input,
         events,
         'Execution cache entry was not found',
         cacheKey,
+        replayStop,
       )
     }
     await appendEvent(events, input, {
@@ -113,15 +123,18 @@ async function denyUnusablePrefix(
       cacheKey,
       cacheOutcome: 'miss',
       observedRevision,
+      attemptReplayStop: replayStop,
     })
   }
   const isComplete = prefix.stepCount === input.scenario.steps.length
+  const gap: ReplayStop = { reason: 'gap', stepIndex: prefix.stepCount }
   if (!isComplete && cachePolicy === 'cache-only') {
     return runCacheOnlyMiss(
       input,
       events,
       'Execution cache prefix does not cover the Scenario',
       cacheKey,
+      gap,
     )
   }
   if (!isComplete && !policy.mixedReplay) {
@@ -136,6 +149,7 @@ async function denyUnusablePrefix(
       cacheKey,
       cacheOutcome: 'miss',
       observedRevision,
+      attemptReplayStop: gap,
     })
   }
   return undefined
@@ -147,11 +161,11 @@ async function finishDivergedReplayHit(
   cacheKey: ExecutionCacheKey,
   replay: RetriedScenarioRun,
 ): Promise<ScenarioRun> {
-  await appendEvent(events, input, {
-    type: 'replay-diverged',
-    cacheKey,
-    scope: finalAttemptScope(input, replay.result),
-  })
+  await appendEvent(
+    events,
+    input,
+    replayDivergedPayload(input, cacheKey, replay.result),
+  )
   return finishRun(
     input,
     events,
@@ -163,7 +177,7 @@ async function finishDivergedReplayHit(
   )
 }
 
-async function finishFullReplayHit(
+async function finishCompleteReplayHit(
   input: RunScenarioInput,
   events: RunEvent[],
   replay: RetriedScenarioRun,
@@ -183,21 +197,34 @@ async function finishFullReplayHit(
   )
 }
 
+/** Marks the diverged Replay attempt as restarted in a new attempt. */
+function restartedReplayResult(replay: RetriedScenarioRun) {
+  const stop = replay.result.attempts.at(-1)?.replayStop
+  return withFinalAttempt(replay.result, {
+    replayStop: {
+      reason: stop?.reason ?? 'action-failed',
+      stepIndex: stop?.stepIndex,
+      handoff: 'restarted',
+    },
+  })
+}
+
 async function startReplayFallback(
   options: RunReplayCacheHitInput,
   replay: RetriedScenarioRun,
 ): Promise<ScenarioRun> {
-  const { cacheKey, events, input, observedRevision } = options
-  await appendScenarioFinishedEvent(events, input, replay.result)
-  await appendEvent(events, input, {
-    type: 'replay-diverged',
-    cacheKey,
-    scope: finalAttemptScope(input, replay.result),
-  })
+  const { cacheEntry, cacheKey, events, input, observedRevision } = options
+  const diverged = restartedReplayResult(replay)
+  await appendScenarioFinishedEvent(events, input, diverged)
+  await appendEvent(
+    events,
+    input,
+    replayDivergedPayload(input, cacheKey, diverged),
+  )
   await appendEvent(events, input, {
     type: 'adaptive-fallback-started',
     cacheKey,
-    scope: nextAttemptScope(input, replay.result.attempts),
+    scope: nextAttemptScope(input, diverged.attempts),
   })
   return runCoordinatedAdaptive({
     input,
@@ -206,7 +233,9 @@ async function startReplayFallback(
     cacheOutcome: 'miss',
     observedRevision,
     inferenceOffset: replay.inferenceCount,
-    priorAttempts: replay.result.attempts,
+    priorAttempts: diverged.attempts,
+    attemptReplayStop: { reason: 'retry' },
+    repairOf: cacheEntry,
   })
 }
 
@@ -216,16 +245,24 @@ async function recordPartialReplayDivergence(
   cacheKey: ExecutionCacheKey,
   replay: RetriedScenarioRun,
 ): Promise<void> {
-  await appendEvent(events, input, {
-    type: 'replay-diverged',
-    cacheKey,
-    scope: finalAttemptScope(input, replay.result),
-  })
+  await appendEvent(
+    events,
+    input,
+    replayDivergedPayload(input, cacheKey, replay.result),
+  )
   await appendEvent(events, input, {
     type: 'adaptive-fallback-started',
     cacheKey,
     scope: finalAttemptScope(input, replay.result),
   })
+}
+
+/** A step session asked to restart instead of resuming the diverged step. */
+function requestedRestart(replay: RetriedScenarioRun): boolean {
+  return (
+    !replay.adaptiveEvaluated &&
+    replay.result.attempts.at(-1)?.replayStop?.handoff === 'restarted'
+  )
 }
 
 async function resolveOpenedReplay(
@@ -236,17 +273,25 @@ async function resolveOpenedReplay(
   const { cacheKey, cachePolicy, events, input } = options
   const policy = prefixPolicyOf(requiredValue(input.adapter.executionCache))
   const isComplete = prefix.stepCount === input.scenario.steps.length
-  const fullReplayHit =
+  const cleanCompleteReplay =
     isComplete &&
     !replay.adaptiveEvaluated &&
     !replay.replayDiverged &&
-    replay.result.state === 'passed' &&
     replay.inferenceCount === 0
-  if (fullReplayHit) {
-    return finishFullReplayHit(input, events, replay)
+  // A complete Replay that ran every step without divergence or inference is
+  // a Replay hit. Under --cache-only a non-passing state there is the
+  // application's own result, never a cache miss.
+  if (
+    cleanCompleteReplay &&
+    (replay.result.state === 'passed' || cachePolicy === 'cache-only')
+  ) {
+    return finishCompleteReplayHit(input, events, replay)
   }
   if (cachePolicy === 'cache-only') {
     return finishDivergedReplayHit(input, events, cacheKey, replay)
+  }
+  if (replay.replayDiverged && requestedRestart(replay)) {
+    return startReplayFallback(options, replay)
   }
   if (
     policy.mixedReplay &&
@@ -295,6 +340,9 @@ export async function runReplayCacheHit(
       run: replay,
       cacheKey,
       startedFrom: 'entry',
+      // Adaptive took over a cached step: a repair, never written unreviewed.
+      repairOf:
+        replay.replayedStepCount < prefix.stepCount ? cacheEntry : undefined,
     }))
   )
 }

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { lstat, readdir, readlink } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
@@ -23,7 +24,10 @@ async function readManifest(path: string) {
 
 function trackedFiles(): string[] {
   const result = Bun.spawnSync(['git', 'ls-files'], { cwd: repositoryRoot })
-  return result.stdout.toString().split('\n').filter(Boolean)
+  return result.stdout
+    .toString()
+    .split('\n')
+    .filter((file) => file && existsSync(resolve(repositoryRoot, file)))
 }
 
 async function directoryNames(path: string): Promise<string[]> {

@@ -4,6 +4,7 @@ import type {
   TestRunStore,
 } from '@pickle-spec/runner'
 import {
+  createSessionRegistry,
   openTestRunStore,
   scheduleScenarios,
   validateTargetSelection,
@@ -17,8 +18,13 @@ import {
 } from './project-run/diagnostics'
 import { executePreparedRun } from './project-run/execution'
 import {
+  type RunSecretHandles,
+  resolveRunSecretHandles,
+} from './project-run/secret-handles'
+import {
   type PreparedRunSelection,
   prepareRunSelection,
+  resolvedShard,
   selectedTargetFilter,
 } from './project-run/selection'
 import {
@@ -33,6 +39,7 @@ import type {
   StartProjectRunInput,
 } from './project-run/types'
 
+export type { InlineSpecification } from './project-run/inputs'
 export {
   loadExtensions,
   loadPersistedRun,
@@ -59,7 +66,10 @@ async function publishRunSchedule(
       executionTargetProfiles: configuration.targets.map(
         ({ executionTargetProfile }) => executionTargetProfile,
       ),
-      includeTarget: selectedTargetFilter(selection.selectedResults),
+      includeTarget: selectedTargetFilter(
+        selection.selectedResults,
+        selection.selections,
+      ),
     }),
   )
 }
@@ -68,9 +78,11 @@ function createPersistedEventHandler(
   input: StartProjectRunInput,
   testRun: PersistedProjectRun,
   diagnostics: ApplicationDiagnosticBuffer,
+  secretHandles: RunSecretHandles,
 ): (event: RunEvent) => Promise<void> {
   return async (event) => {
-    const projected = diagnostics.project(event)
+    // Redact after projection so application output diagnostics are covered.
+    const projected = secretHandles.redactEvent(diagnostics.project(event))
     const persisted = await testRun.append(projected)
     if (projected.type === 'scenario-finished') {
       await testRun.materialize({ finished: false })
@@ -100,6 +112,31 @@ async function stopProjectResources(
   if (configuration) await disposeProjectRunTargets(configuration.targets)
 }
 
+/**
+ * Refuses execution plan validation for a Scenario that reuses a session: the
+ * setup would run inside the validation run. Validating a setup works.
+ */
+function validatePlanValidationSelection(
+  input: StartProjectRunInput,
+  selection: PreparedRunSelection,
+  configuration: ResolvedProjectRunConfiguration,
+): void {
+  if (!input.executionPlanValidation) return
+  const dependent = selection.selections.find(
+    ({ scenario }) => scenario.session?.role === 'dependent',
+  )
+  if (dependent?.scenario.session) {
+    throw new Error(
+      `Validating an execution plan for a Scenario that reuses session "${dependent.scenario.session.name}" is not supported yet.`,
+    )
+  }
+  if (selection.selections.length !== 1 || configuration.targets.length !== 1) {
+    throw new Error(
+      'Execution plan validation requires exactly one Scenario and one target profile',
+    )
+  }
+}
+
 interface ProjectRunWorkInput {
   applicationRevision: string | undefined
   args: ProjectRunOptions
@@ -124,14 +161,11 @@ async function runProjectWork(context: ProjectRunWorkInput) {
       onLiveViewport: input.onLiveViewport,
     })
     validateTargetSelection(selection.selections, configuration.targets)
-    if (
-      input.executionPlanValidation &&
-      (selection.selections.length !== 1 || configuration.targets.length !== 1)
-    ) {
-      throw new Error(
-        'Execution plan validation requires exactly one Scenario and one target profile',
-      )
-    }
+    validatePlanValidationSelection(input, selection, configuration)
+    const secretHandles = await resolveRunSecretHandles(
+      input.config,
+      selection.selections,
+    )
     await publishRunSchedule(input, selection, configuration)
     const application = await startApplicationDiagnostics(
       input,
@@ -143,6 +177,7 @@ async function runProjectWork(context: ProjectRunWorkInput) {
       input,
       testRun,
       application.diagnostics,
+      secretHandles,
     )
     await replayPersistedEvents(input, testRun)
     const runs = await executePreparedRun({
@@ -153,6 +188,11 @@ async function runProjectWork(context: ProjectRunWorkInput) {
       testRun,
       root,
       onEvent,
+      // One registry per Test run, shared by the per-profile rerun calls.
+      sessions: createSessionRegistry({
+        maxAgeMinutes: (name) => input.config.sessions?.[name]?.maxAgeMinutes,
+      }),
+      secrets: secretHandles.secrets,
     })
     return { runs, manifest: await testRun.materialize() }
   } finally {
@@ -194,6 +234,8 @@ export async function startProjectRun(
     suite: args.suite,
     applicationRevision,
     evidencePersistence,
+    shard: resolvedShard(input.config, args),
+    exploration: args.exploration,
   })
   try {
     await input.onRunCreated?.(testRun.id)

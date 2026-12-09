@@ -89,10 +89,16 @@ export function RunTable(props: RunTableProps) {
   )
 }
 
+const explorationRoleLabels = {
+  explore: 'Exploration',
+  confirm: 'Finding confirmation',
+} as const
+
 function specificationLabel(
   summary: TestRunSummary,
   specificationNames: ReadonlyMap<string, string>,
 ): string {
+  if (summary.exploration?.role === 'explore') return 'Exploration'
   return (
     summary.specificationUris
       .map((uri) => specificationNames.get(uri) ?? uri)
@@ -125,6 +131,9 @@ function RunTableRow(props: Omit<RunTableProps, 'items'> & RunListItem) {
             <ResultMark state={state} /> {state}
           </Badge>
           {pinned ? <Badge>Pinned</Badge> : null}
+          {summary.exploration ? (
+            <Badge>{explorationRoleLabels[summary.exploration.role]}</Badge>
+          ) : null}
         </div>
       </TableCell>
       <TableCell className="max-w-[24rem]">
@@ -192,6 +201,7 @@ function RunRowMenu(props: {
   const { summary } = props
   const rerunDisabled =
     props.runsBlocked ||
+    Boolean(summary.exploration) ||
     (summary.state !== 'failed' && summary.state !== 'infrastructure-error')
 
   function handleSelectionChange(checked: boolean) {

@@ -20,7 +20,8 @@ export interface SecretRedactor {
 /**
  * Collects credential values this process can see: configured model and
  * Browserbase keys (including keys resolved from the credential store),
- * provider credential variables, and variables named by `secrets`.
+ * provider credential variables, variables named by `secrets`, and the
+ * stored values of declared `secrets` (which `<secret:NAME>` handles use).
  *
  * Run evidence is already redacted by the runner before it is persisted. This
  * is a second, output-side guard so no MCP message carries a secret value.
@@ -28,6 +29,7 @@ export interface SecretRedactor {
 export function projectSecretValues(
   config?: PickleConfig,
   environment: Readonly<Record<string, string | undefined>> = process.env,
+  storedValues: readonly string[] = [],
 ): string[] {
   const values = new Set<string>()
   const add = (value: string | undefined) => {
@@ -38,6 +40,7 @@ export function projectSecretValues(
     add(environment[name])
   }
   add(environment.BROWSERBASE_API_KEY)
+  for (const value of storedValues) add(value)
   if (config) {
     for (const name of Object.keys(config.secrets ?? {})) {
       add(environment[name])

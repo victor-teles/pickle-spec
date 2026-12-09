@@ -109,6 +109,12 @@ function validateInstruction(
       'The instruction changed since it was inspected',
     )
   }
+  if (edit.locator.selector.segments.some((segment) => 'secret' in segment)) {
+    return failure(
+      'invalid-payload',
+      'A secret handle cannot be used in a locator',
+    )
+  }
   if (
     locatorVariables(edit.locator).some(
       (variable) => !requiredVariables.includes(variable),

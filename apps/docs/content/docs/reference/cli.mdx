@@ -12,20 +12,23 @@ npx pickle --help
 npx pickle run --help
 ```
 
-| Command                                | Purpose                                                                                              |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `init`                                 | Create a runnable project; supports `--yes`, `--url`, `--model`, `--adapter`, and `--ci github`.     |
-| `check`                                | Validate project files.                                                                              |
-| `doctor`                               | Check project files, browser, application URL, and model key; add `--verbose` to show passed checks. |
-| `migrate`                              | Preview and apply Specification metadata migrations.                                                 |
-| `studio`                               | Open Studio; supports `--port`, `--no-open`, and `--remote`.                                         |
-| `run [specifications]`                 | Execute selected Specifications.                                                                     |
-| `apps --platform android`              | List applications; supports `ios` and `--all`.                                                       |
-| `cache inspect` / `cache clear`        | Inspect or clear the Execution cache.                                                                |
-| `compare <baseline-id> <candidate-id>` | Compare persisted Test runs.                                                                         |
-| `import <archive>`                     | Import a Test run archive.                                                                           |
-| `export <id> --output <format=path>`   | Export a persisted Test run.                                                                         |
-| `mcp`                                  | Serve a read-and-run MCP server over stdio for [coding agents](/docs/guides/coding-agents).          |
+| Command                                | Purpose                                                                                                                       |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `init`                                 | Create a runnable project; supports `--yes`, `--url`, `--model`, `--adapter`, and `--ci github\|gitlab`.                      |
+| `check`                                | Validate project files.                                                                                                       |
+| `doctor`                               | Check project files, browser, application URL, and model key; add `--verbose` to show passed checks.                          |
+| `migrate`                              | Preview and apply Specification metadata migrations.                                                                          |
+| `studio`                               | Open Studio; supports `--port`, `--no-open`, and `--remote`.                                                                  |
+| `run [specifications]`                 | Execute selected Specifications.                                                                                              |
+| `explore [goal]`                       | Explore the running web application with the model and record findings as a Test run; writes nothing to the project.          |
+| `apps --platform android`              | List applications; supports `ios` and `--all`.                                                                                |
+| `cache inspect` / `cache clear`        | Inspect or clear the Execution cache.                                                                                         |
+| `compare <baseline-id> <candidate-id>` | Compare persisted Test runs.                                                                                                  |
+| `import <archive>`                     | Import a Test run archive.                                                                                                    |
+| `export <id> --output <format=path>`   | Export a persisted Test run.                                                                                                  |
+| `merge <archives...>`                  | Merge run archives, such as one per shard, into one imported Test run; supports `--output`, `--force`, and `--all-artifacts`. |
+| `report github [run-id]`               | Write the Markdown summary to the GitHub job summary; supports `--comment`, `--comment-key`, `--report-url`, and `--config`.  |
+| `mcp`                                  | Serve a read-and-run MCP server over stdio for [coding agents](/docs/guides/coding-agents).                                   |
 
 ## Run selection
 
@@ -43,6 +46,8 @@ npx pickle run --help
 | `--rerun <id>`          | Create a new run from a previous run.                           |
 | `--failures`            | Restrict a rerun to source failures.                            |
 
+Scenarios that reuse a session bring their setup Scenario into the selection, whatever the filters. `--shard` does not distribute setup Scenarios; every shard that runs a Scenario reusing a session also runs its setup. `--rerun <id> --failures` also selects Scenarios skipped because their setup did not pass. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
+
 ## Execution and output
 
 | Option                                            | Purpose                                                   |
@@ -56,6 +61,8 @@ npx pickle run --help
 | `--application-revision <revision>`               | Set the application revision for cache selection.         |
 | `--refresh-cache`                                 | Refresh reusable instructions through Adaptive execution. |
 | `--cache-only`                                    | Require reusable instructions without model inference.    |
+| `--update-snapshots`                              | Record missing or changed visual baselines.               |
+| `--ignore-snapshots`                              | Pass visual comparison steps without comparing.           |
 | `--screenshot <mode>`                             | Set screenshot capture mode.                              |
 | `--evidence <policy>`                             | Choose `off`, `on-failure`, or `always`.                  |
 | `--application-output <stream>`                   | Capture `stdout` or `stderr`; repeat for both.            |
@@ -65,7 +72,7 @@ npx pickle run --help
 | `--all-artifacts`                                 | Include all available artifacts in HTML output.           |
 | `-w, --watch`                                     | Rerun affected Scenarios when files change.               |
 
-`--refresh-cache` and `--cache-only` cannot be combined. See [Test runs and exports](/docs/guides/results) for output formats.
+`--refresh-cache` and `--cache-only` cannot be combined, nor can `--update-snapshots` and `--ignore-snapshots`. See [Test runs and exports](/docs/guides/results) for output formats and [Visual comparison](/docs/guides/visual-comparison) for baselines.
 
 ## Watch mode
 
@@ -85,10 +92,96 @@ active run and exits with code 130; when no run is active it exits with code 0.
 `--reporter ndjson`. Export a cycle's Test run with `pickle export <id>`.
 Changes to `pickle.extensions.ts` require restarting watch mode.
 
+## Explore
+
+`pickle explore [goal]` drives the web application of one profile with the
+model, without a Specification, and records findings in a persisted Test run
+marked `exploration.role: "explore"`. It never writes to the project. Review
+the findings and propose Specifications in Studio. See
+[Exploration](/docs/guides/exploration).
+
+| Option                  | Behavior                                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--profile <id>`        | Web profile to explore. Required when the project has several web profiles.                                                                                                                                   |
+| `--session <name>`      | Run the setup Scenario of this session first and explore signed in.                                                                                                                                           |
+| `--max-steps <n>`       | Maximum explorer turns, default `20`. Each turn makes at most two model calls.                                                                                                                                |
+| `--timeout <ms>`        | Time limit, default `300000`.                                                                                                                                                                                 |
+| `--allow-remote`        | Explore a base URL that is not a loopback address. Form submissions are then blocked. CLI only.                                                                                                               |
+| `--changed-since <ref>` | Pass the names of files changed since this git ref (committed since the merge base with `HEAD`, plus uncommitted and untracked files; at most 50, no content) to the explorer as a focus hint, never a limit. |
+| `--headed`              | Show the browser window.                                                                                                                                                                                      |
+| `--config <path>`       | Load a configuration file.                                                                                                                                                                                    |
+
+It exits `0` when the exploration ran, with or without findings, `1` when it
+could not run, `2` for a usage or configuration error (including a non-local
+base URL without `--allow-remote`, and a `--changed-since` ref that starts
+with `-`, names no commit, or is used outside a git repository), and `130`
+when interrupted.
+
+Studio (**Runs → Explore…**) and the MCP tool `start_exploration` start the
+same exploration after an explicit confirmation of the model-call budget. They
+explore local base URLs only and have no `--allow-remote` equivalent.
+
 ## Initialize CI
 
-`pickle init --ci github` writes `.github/workflows/pickle.yml`. In a project
-without `pickle.config.jsonc` it first runs the normal `init` flow; in an
-initialized project it only writes the workflow. It never overwrites an
-existing workflow file and reports the file it skipped. See
-[Run in CI](/docs/guides/ci) for what the workflow does.
+`pickle init --ci github` writes `.github/workflows/pickle.yml`, and
+`pickle init --ci gitlab` writes `.gitlab-ci.yml`. In a project without
+`pickle.config.jsonc` it first runs the normal `init` flow; in an initialized
+project it only writes the CI file. It never overwrites an existing file and
+reports the file it skipped. See [Run in CI](/docs/guides/ci) for what the
+workflow does.
+
+## Merge shard archives
+
+`pickle merge <archives...>` reads run archives, checks that they form one Test
+run, imports the merged run into local history with a new ID, and writes the
+requested `--output` files. It prints one JSON line on stdout:
+
+```json
+{
+  "kind": "merged-run",
+  "id": "…",
+  "state": "failed",
+  "sourceArchives": ["shard-1.json"],
+  "mergedFrom": ["…"],
+  "results": 7
+}
+```
+
+It exits `0` when the merge and every output succeed, and `2` for an invalid
+archive, a rejected merge, or a failed output. The exit code does not reflect
+Test results. See
+[Merge shard archives](/docs/guides/results#merge-shard-archives) for the
+rejection rules.
+
+## Report in CI
+
+`pickle report github [run-id]` reports a finished Test run, by default the
+most recently finished run in local history. Run it as its own workflow step
+after the results are uploaded.
+
+| Option                | Behavior                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `--comment`           | Also create or update one pull request comment.                                                          |
+| `--comment-key <key>` | Identify the comment to update. Default: `<workflow>/<job>`, plus `/shard-<i>-of-<n>` for a shard run.   |
+| `--report-url <url>`  | Link to the HTML report and run archive. Default: the Actions run page. An empty value uses the default. |
+| `--config <path>`     | Configuration file, read only to find secret values to redact.                                           |
+
+The command reads `GITHUB_ACTIONS`, `GITHUB_STEP_SUMMARY`, `GITHUB_TOKEN`,
+`GITHUB_REPOSITORY`, `GITHUB_API_URL` (GitHub Enterprise Server sets it),
+`GITHUB_SERVER_URL`, `GITHUB_RUN_ID`, `GITHUB_WORKFLOW`, `GITHUB_JOB`,
+`GITHUB_EVENT_NAME`, and the event file at `GITHUB_EVENT_PATH`. It appends the
+summary to `GITHUB_STEP_SUMMARY`; without that variable it prints the summary
+to stdout.
+
+With `--comment`, it prints `GITHUB comment skipped: <reason>` to stderr and
+continues when it is not running in GitHub Actions, the event is not a pull
+request (`push`, `schedule`, `workflow_dispatch`, `merge_group`),
+`GITHUB_TOKEN` is not set, the pull request comes from a fork, or the token
+has no permission to comment. The token comes only from the environment; it
+is sent only in the `Authorization` header and redacted from every summary,
+comment, and message.
+
+`pickle report` exits `0` when the summary was written, including when the
+comment was skipped or the GitHub API failed (it then prints a
+`::warning::` line). It exits `2` for an unknown run, invalid options, or a job
+summary file it cannot write. It never reflects Test results.

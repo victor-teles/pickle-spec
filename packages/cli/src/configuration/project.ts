@@ -20,6 +20,7 @@ import {
   saveConfig,
   usesLegacyWebConfiguration,
 } from './config'
+import { validateProjectSessions } from './project-sessions'
 
 interface ProjectCommandOptions {
   cwd?: string
@@ -174,10 +175,15 @@ export async function checkProject(
     adapterAvailable,
     fallbackAdapterAvailable: hasBuiltInExecutionTarget(config),
   })
-  validateSpecificationMetadata(
-    await readSpecificationFiles(config, cwd),
-    config.language,
+  const files = await readSpecificationFiles(config, cwd)
+  validateSpecificationMetadata(files, config.language)
+  const warnings = validateProjectSessions(
+    files.map((file) =>
+      parseSpecification({ ...file, language: config.language }),
+    ),
+    config,
   )
+  for (const warning of warnings) options.report?.(`Warning: ${warning}`)
   options.report?.(
     `Project is valid (${relative(cwd, configPath)}${extensionsExists ? `, ${relative(cwd, extensionsPath)}` : ''})`,
   )

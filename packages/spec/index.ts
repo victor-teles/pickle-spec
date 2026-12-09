@@ -57,3 +57,52 @@ export {
   selectScenarios,
   validateSelectionOptions,
 } from './src/selection/selection'
+export { navigationTarget } from './src/parsing/navigation-step'
+export {
+  containsSecretHandle,
+  isSecretName,
+  secretBindingPrefix,
+  secretHandle,
+  secretHandleNames,
+  secretHandlePattern,
+  secretNamePattern,
+  stepSecretHandleNames,
+  stepsSecretNames,
+} from './src/sessions/secret-handles'
+export type {
+  ScenarioSession,
+  ScenarioSessionRole,
+} from './src/sessions/session-tags'
+export {
+  sessionNamePattern,
+  sessionOf,
+  sessionTagPrefix,
+  setupTagPrefix,
+} from './src/sessions/session-tags'
+export type { ValidateSessionsAndSecretsOptions } from './src/sessions/session-validation'
+export {
+  sessionWarnings,
+  setupSessionNames,
+  validateSessionsAndSecrets,
+} from './src/sessions/session-validation'
+export {
+  isSetupSelection,
+  requiredSessionNames,
+  setupSelectionsFor,
+  withRequiredSetups,
+} from './src/sessions/required-setups'
+export type {
+  VisualScope,
+  VisualStep,
+  VisualStepParse,
+} from './src/visual/visual-step'
+export {
+  defaultVisualMaxDiffPixels,
+  defaultVisualThreshold,
+  isVisualStep,
+  visualBaselinePath,
+  visualFileSegment,
+  visualOptionNames,
+  visualScopes,
+  visualStepOf,
+} from './src/visual/visual-step'

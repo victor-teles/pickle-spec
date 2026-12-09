@@ -27,6 +27,7 @@ interface ProjectRunTargetContext {
   config: PickleConfig
   args: ProjectRunOptions
   extensions: Extensions
+  root: string
   onLiveViewport?: (update: ProjectLiveViewportUpdate) => void
 }
 
@@ -70,7 +71,7 @@ function configuredAdapterForProfile(
   adapters: Record<string, ExecutionTargetAdapter>,
   profile: ExecutionTargetProfile,
 ): ExecutionTargetAdapter | undefined {
-  const { args, config, extensions, onLiveViewport } = context
+  const { args, config, extensions, onLiveViewport, root } = context
   if (adapters[profile.id]) return undefined
   if (!hasBuiltInExecutionTarget(config, profile.id)) return undefined
   if (profile.adapter === 'mobile') {
@@ -89,6 +90,7 @@ function configuredAdapterForProfile(
   }
   return createWebAdapter(web, extensions.webAutomationFactory, {
     onLiveViewport,
+    visual: { snapshots: args.snapshots, projectRoot: root },
   })
 }
 
@@ -135,6 +137,7 @@ export async function resolveProjectRunConfiguration(
         config,
         args,
         extensions,
+        root,
         onLiveViewport: input.onLiveViewport,
       },
       runConfiguration.executionTargetProfiles ?? [],

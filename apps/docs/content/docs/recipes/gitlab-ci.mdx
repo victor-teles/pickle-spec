@@ -3,14 +3,20 @@ title: GitLab CI
 description: Run Specifications in GitLab CI with cache-only runs, a CI Execution cache, and JUnit test reports.
 ---
 
-`pickle init --ci` generates only a GitHub Actions workflow. For GitLab, add the
-pipeline below by hand. It follows the same model as
-[Run in CI](/docs/guides/ci): pipelines run cache-only without model inference,
-and a manual Adaptive pipeline fills the CI Execution cache.
+Generate the pipeline from your project:
 
-## Add the pipeline
+```npm
+npx pickle init --ci gitlab
+```
 
-Create `.gitlab-ci.yml` in the repository root:
+It writes `.gitlab-ci.yml` and never overwrites an existing file. The pipeline
+follows the same model as [Run in CI](/docs/guides/ci): pipelines run
+cache-only without model inference, and a manual Adaptive pipeline fills the
+CI Execution cache. The model key is not written into the file.
+
+## The pipeline
+
+The generated `.gitlab-ci.yml`, without its header comment:
 
 ```yaml
 stages:
@@ -47,6 +53,7 @@ pickle:
       --output junit=pickle-results/junit.xml
       --output html=pickle-results/report.html
       --output archive=pickle-results/run.archive.json
+      --output markdown=pickle-results/summary.md
 
 pickle-adaptive:
   extends: .pickle
@@ -64,6 +71,7 @@ pickle-adaptive:
       --output junit=pickle-results/junit.xml
       --output html=pickle-results/report.html
       --output archive=pickle-results/run.archive.json
+      --output markdown=pickle-results/summary.md
   after_script:
     # Copy the Execution cache back into the project so GitLab can save it.
     - cp ~/.pickle/execution-cache.sqlite* .pickle-cache/
@@ -89,8 +97,9 @@ Commit `bun.lock`, or change the install line to your package manager.
   `PICKLE_ADAPTIVE` is `true`. It uses the model key, and saves the cache even
   when the run fails (`when: always`).
 - **Results.** `artifacts:reports:junit` gives GitLab the JUnit file for its
-  test report. `pickle-results/` keeps the HTML report and the run archive,
-  also when the job fails.
+  test report. `pickle-results/` keeps the HTML report, the run archive, and
+  the Markdown summary `summary.md`, also when the job fails. Pickle Spec does
+  not post merge request comments on GitLab.
 
 The job fails when `pickle run` exits with a non-zero code. A failed Test
 result, an infrastructure error, or a cache-only miss exits with `1`.
@@ -138,6 +147,12 @@ To rerun only the failed Scenarios on your computer, use
 [Rerun failures locally](/docs/recipes/github-actions#rerun-failures-locally).
 
 ## Verification
+
+`pickle init --ci gitlab` was checked on 2026-12-06 against revision `9f4d54c`
+plus unreleased working-tree changes: a unit test parses the generated file
+with `Bun.YAML.parse` and checks its jobs, rules, cache policies, and scripts.
+The generated pipeline adds only the `markdown` output to the hand-written
+pipeline checked below.
 
 Checked on 2026-12-06 against revision `ad625b9` plus unreleased working-tree
 changes (after `@pickle-spec/cli` 1.5.3): the file was parsed with

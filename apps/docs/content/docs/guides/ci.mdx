@@ -1,6 +1,6 @@
 ---
 title: Run in CI
-description: Generate a GitHub Actions workflow that runs Specifications, keeps a CI Execution cache, and uploads results.
+description: Generate a GitHub Actions workflow or GitLab pipeline that runs Specifications, keeps a CI Execution cache, uploads results, and reports them on the pull request.
 ---
 
 ## Generate the workflow
@@ -16,6 +16,9 @@ In an initialized project, the command only writes
 first runs the normal `init` flow. It never overwrites an existing workflow
 file. It prints the remaining setup steps for your project.
 
+For GitLab, run `npx pickle init --ci gitlab`. It writes `.gitlab-ci.yml`; see
+[GitLab CI](/docs/recipes/gitlab-ci).
+
 ## What the workflow does
 
 The `Pickle Spec` workflow runs on pull requests, on pushes to `main`, and on
@@ -27,15 +30,42 @@ does these steps:
    to your package manager.
 3. Restore the CI Execution cache from the GitHub Actions cache.
 4. Run `bunx pickle run --cache-only` and write
-   `pickle-results/junit.xml`, `pickle-results/report.html`, and
-   `pickle-results/run.archive.json`.
+   `pickle-results/junit.xml`, `pickle-results/report.html`,
+   `pickle-results/run.archive.json`, and `pickle-results/summary.md`.
 5. After an Adaptive run, save the Execution cache, even when the run failed.
 6. Upload `pickle-results/` as the `pickle-results` artifact, also when the
    run failed.
+7. Run `bunx pickle report github`, also when the run failed. It writes the
+   run summary to the job summary page, with a link to the uploaded artifact.
 
 The job fails when the run exits with a non-zero code: a failed Test result or
 infrastructure error exits with `1`, and a usage error or failed output exits
-with `2`.
+with `2`. The report step does not fail on test results.
+
+## Job summary and pull request comment
+
+The report step appends a Markdown summary to the job summary: counts by
+state, Replay and Adaptive mode counts, Cache outcomes, and the first failures
+with their failing step and message. It needs no extra permission, and the
+workflow keeps `permissions: contents: read`.
+
+To also keep one comment on the pull request, edit the report step as the
+comment in the generated file shows:
+
+```yaml
+- name: Report Pickle Spec results
+  if: always()
+  run: bunx pickle report github --comment --report-url "${{ steps.results.outputs.artifact-url }}"
+  env:
+    GITHUB_TOKEN: ${{ github.token }}
+```
+
+and add `pull-requests: write` under `permissions`. The step then creates one
+comment per workflow job and updates it on every later run, so the pull
+request keeps one current summary. Pull requests from forks are skipped,
+because their token cannot comment. Only this step receives the token; the
+run step, which starts your application, does not. Pickle Spec sends the
+token only to the GitHub API and never stores or prints it.
 
 ## Model provider key
 
@@ -50,6 +80,11 @@ env:
 The name comes from the models in `pickle.config.jsonc`. Add the secret under
 **Settings → Secrets and variables → Actions**. Cache-only runs do not use the
 key.
+
+Steps that use [secret handles](/docs/guides/sessions-and-secrets) such as
+`<secret:ADMIN_PASSWORD>` read the value from the environment variable of the
+same name. The generated workflow does not add these variables yet; add each one
+to the `env` block yourself. Cache-only runs still need them.
 
 ## Fill the CI Execution cache
 
@@ -97,6 +132,7 @@ self-contained report that opens in a browser without Pickle Spec.
 
 - [GitHub Actions with cache-only runs and JUnit](/docs/recipes/github-actions)
   covers the JUnit file, shards, and local reruns.
-- [GitLab CI](/docs/recipes/gitlab-ci) adapts this workflow to GitLab.
+- [GitLab CI](/docs/recipes/gitlab-ci) covers the pipeline that
+  `pickle init --ci gitlab` writes.
 - [Run against preview deployments](/docs/recipes/preview-deployments) runs
   Specifications against a preview URL.

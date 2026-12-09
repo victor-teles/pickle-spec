@@ -1,6 +1,7 @@
 import { specificationStates } from '@pickle-spec/spec'
 import { z } from 'zod'
 import { errorMessage } from '../terminal/command-error'
+import { explorationTools } from './mcp-exploration-tools'
 import type { McpProject } from './mcp-project'
 import {
   type JsonObject,
@@ -13,6 +14,7 @@ import {
   toJsonObject,
 } from './mcp-protocol'
 import type { SecretRedactor } from './mcp-redaction'
+import { suiteHealthTool } from './mcp-suite-health'
 
 const testResultStates = [
   'passed',
@@ -27,7 +29,7 @@ type ToolOutput = {
   images?: { data: string; mimeType: string }[]
 }
 
-type RegisteredTool = {
+export type RegisteredTool = {
   descriptor: McpToolDescriptor
   call(input: JsonObject, signal: AbortSignal): Promise<ToolOutput>
 }
@@ -48,7 +50,7 @@ function inputJsonSchema(schema: z.ZodType): JsonObject {
   return jsonSchema
 }
 
-function defineTool<Schema extends z.ZodType>(
+export function defineTool<Schema extends z.ZodType>(
   definition: ToolDefinition<Schema>,
 ): RegisteredTool {
   return {
@@ -242,7 +244,7 @@ function projectTools(
       name: 'get_test_results',
       title: 'Get test results',
       description:
-        'Read the full Test results of a run: attempts, steps, messages, diagnostics, evidence availability, and artifact paths. Filter by result state.',
+        'Read the full Test results of a run: attempts, steps, messages, diagnostics, evidence availability, and artifact paths. Visual comparison steps include a visual record with the outcome, baseline path, pixel counts, and the names of their expected, actual, and diff screenshots. Filter by result state.',
       annotations: { ...readOnly, idempotentHint: false },
       input: z
         .object({
@@ -263,13 +265,25 @@ function projectTools(
       name: 'list_runs',
       title: 'List recent test runs',
       description:
-        'List recent persisted test runs, newest first, including runs from `pickle run` and `pickle studio`.',
+        'List recent persisted test runs, newest first, including runs from `pickle run`, `pickle studio`, and `pickle explore`. Exploration runs carry `exploration.role` "explore"; finding confirmation runs carry "confirm" with the exploration run and finding ids.',
       annotations: { ...readOnly, idempotentHint: false },
       input: z
         .object({ limit: z.number().int().min(1).max(100).default(20) })
         .strict(),
       async run(input) {
         return { structured: await project.listRuns(input.limit) }
+      },
+    }),
+    defineTool(suiteHealthTool(project)),
+    defineTool({
+      name: 'get_exploration_findings',
+      title: 'Get exploration findings',
+      description:
+        'Read the findings of a `pickle explore` run: goal, why it stopped, and each finding with severity, expected and actual behavior, and steps to reproduce, plus the latest confirmation status of each finding. Findings are unconfirmed until a proposed Scenario fails on the current app. Read-only: start_exploration starts an exploration; proposing Specifications happens in Studio.',
+      annotations: { ...readOnly, idempotentHint: false },
+      input: z.object({ runId: runIdSchema }).strict(),
+      async run(input) {
+        return { structured: await project.getExplorationFindings(input.runId) }
       },
     }),
     defineTool({
@@ -313,7 +327,10 @@ export function createPickleToolRegistry(
   redactor: SecretRedactor,
 ): McpToolRegistry {
   const tools = new Map(
-    projectTools(project, redactor).map((tool) => [tool.descriptor.name, tool]),
+    [
+      ...projectTools(project, redactor),
+      ...explorationTools(project, defineTool),
+    ].map((tool) => [tool.descriptor.name, tool]),
   )
   return {
     list: () => [...tools.values()].map((tool) => tool.descriptor),

@@ -1,3 +1,7 @@
+import {
+  isSuiteHealthWindowSize,
+  type SuiteHealthQuery,
+} from '@pickle-spec/runner/schemas'
 import { historyComparisonRequestSchema } from './history.schemas'
 import { requiredValue } from '../../required-value'
 import {
@@ -33,6 +37,39 @@ async function historyIndex(options: HistoryRoutesOptions): Promise<Response> {
 async function latestResults(options: HistoryRoutesOptions): Promise<Response> {
   if (!options.history) return historyUnavailable()
   return Response.json(await options.history.latestResults())
+}
+
+function suiteHealthQuery(url: URL): SuiteHealthQuery | Response {
+  const query: SuiteHealthQuery = {}
+  const runs = url.searchParams.get('runs')
+  if (runs !== null) {
+    const size = Number(runs)
+    if (!isSuiteHealthWindowSize(size)) {
+      return new Response('Suite health window must be 10, 20, or 50 runs', {
+        status: 400,
+      })
+    }
+    query.runs = size
+  }
+  const suite = url.searchParams.get('suite')
+  if (suite) query.suite = suite
+  const profile = url.searchParams.get('profile')
+  if (profile) query.profile = profile
+  const revision = url.searchParams.get('revision')
+  if (revision) query.revision = revision
+  return query
+}
+
+async function suiteHealth(
+  options: HistoryRoutesOptions,
+  url: URL,
+): Promise<Response> {
+  if (!options.history?.health) {
+    return unavailable('Suite health is unavailable')
+  }
+  const query = suiteHealthQuery(url)
+  if (query instanceof Response) return query
+  return Response.json(await options.history.health(query))
 }
 
 async function compareHistory(
@@ -131,6 +168,7 @@ async function handleHistoryRequest(
       'GET /api/history': () => historyIndex(options),
       'GET /api/runs': () => historyIndex(options),
       'GET /api/history/latest-results': () => latestResults(options),
+      'GET /api/history/health': () => suiteHealth(options, url),
       'POST /api/history/compare': () => compareHistory(options, request),
       'POST /api/history/import': () => importHistory(options, request),
       'POST /api/history/retention': () => deleteEligible(options),

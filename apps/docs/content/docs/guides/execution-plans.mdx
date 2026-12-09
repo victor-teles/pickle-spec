@@ -27,6 +27,10 @@ npx pickle run --profile web --scenario "Customer adds one product" --cache-only
 
 Replace the profile and Scenario name with your own values. Cache-only execution requires a complete applicable entry and fails if Replay diverges.
 
+## Review a repair
+
+When Replay stops at a cached step and Adaptive mode passes it with a new target, Pickle Spec does not overwrite the plan. The result shows the Cache write as **Repair needs review** with the cached and repaired operations. If the change is expected, edit the locator here and save it, or run with `--refresh-cache` to store the whole repaired path. See [Replay divergence](/docs/guides/replay#replay-divergence).
+
 <Callout type="warn" title="Cache edits are local">
   Clearing the Execution cache removes manual locator changes. Cache refresh can
   replace the cached instructions.

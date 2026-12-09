@@ -29,12 +29,33 @@ Stable versions publish with the npm `latest` dist-tag. A prerelease uses its
 lowercase leading identifier as the dist-tag (`v2.0.0-rc.1` uses `rc`). The
 release rejects numeric, unsafe, overlong, or `latest` prerelease identifiers.
 
+## Release flow
+
+[release-please](../.github/workflows/release-please.yml) keeps one release
+pull request open on `main`. It proposes the next version from the Conventional
+Commit titles merged since the last tag (`fix` → patch, `feat` → minor, `!` →
+major) and adds their entries to [CHANGELOG.md](../CHANGELOG.md). The current
+version lives in [`.release-please-manifest.json`](../.release-please-manifest.json);
+`package.json` versions are not changed.
+
+1. Run the required gates below on the release pull request's branch.
+2. Merge the release pull request. release-please creates the `v<x.y.z>` tag and
+   the GitHub release with that version's CHANGELOG entries.
+3. release-please dispatches the publish workflow on the new tag. The publish
+   workflow is unchanged: it derives the lockstep version from the tag, repeats
+   the gates, and publishes.
+
+A GitHub release created by hand still starts the publish workflow. After one,
+set `.release-please-manifest.json` to the published version so the next
+release pull request starts from it. To force a version, add a
+`Release-As: x.y.z` line to a commit body on `main`.
+
 ## Required gates
 
 The supported release runtime is Bun 1.4.2, pinned by the root
 `packageManager` field and used by both CI and the publish workflow. Run these
-gates from the repository root with that exact version before creating the
-GitHub release:
+gates from the repository root with that exact version before merging the
+release pull request:
 
 ```sh
 bun install --frozen-lockfile

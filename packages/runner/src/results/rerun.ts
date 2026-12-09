@@ -1,4 +1,8 @@
-import type { TestResult, TestResultState } from '../execution/run-scenario'
+import {
+  finalScenarioAttempt,
+  type TestResult,
+  type TestResultState,
+} from '../execution/run-scenario'
 import type { TestRunManifest } from './test-run-store'
 
 export interface RerunFilter {
@@ -12,6 +16,17 @@ const failureStates = new Set<TestResultState>([
   'failed',
   'infrastructure-error',
 ])
+
+/**
+ * Failed and infrastructure-error results, plus dependents skipped because
+ * their setup Scenario did not pass.
+ */
+function isRerunFailure(result: TestResult): boolean {
+  return (
+    failureStates.has(result.state) ||
+    finalScenarioAttempt(result).session?.outcome === 'setup-failed'
+  )
+}
 
 function matchesOptionalSet(
   value: string | undefined,
@@ -27,7 +42,7 @@ function matchesRerunFilter(
   scenarioNames: ReadonlySet<string> | undefined,
   profileIds: ReadonlySet<string> | undefined,
 ): boolean {
-  if (hasStateFilter && !failureStates.has(result.state)) return false
+  if (hasStateFilter && !isRerunFailure(result)) return false
   return (
     matchesOptionalSet(result.scenario.id, scenarioIds) &&
     matchesOptionalSet(result.scenario.name, scenarioNames) &&

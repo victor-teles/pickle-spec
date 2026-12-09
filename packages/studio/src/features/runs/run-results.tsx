@@ -35,6 +35,7 @@ import { findInspectedResult } from './result/result-evidence'
 import type { ResultInspectionLocation } from './result/result-inspection'
 import { ResultInspector } from './result/result-inspector'
 import { resultBadgeVariant } from './result/result-presentation'
+import { sessionRowLabel } from './result/session-presentation'
 import type { SpecificationEditorLink } from './result/why-it-failed'
 import { durationLabel } from './run-format'
 import {
@@ -127,6 +128,7 @@ export function RunResults(props: RunResultsProps) {
               onTabChange={(tab) =>
                 props.onSelectLocation({ ...selectedLocation, tab })
               }
+              onSelectLocation={props.onSelectLocation}
             />
           ) : null}
         </>
@@ -261,6 +263,7 @@ function RunResultTableRow(props: {
   const { result, attempt, state } = props.row
   const scenarioName = result.scenario.name
   const target = result.executionTargetProfile.id
+  const sessionLabel = sessionRowLabel(attempt)
   function select() {
     props.onSelectLocation(locationFromResult('', props.runId, result, attempt))
   }
@@ -296,6 +299,17 @@ function RunResultTableRow(props: {
           {result.attempts.length > 1 ? (
             <span className="shrink-0 text-xs text-muted-foreground">
               Attempt {attempt.attempt}
+            </span>
+          ) : null}
+          {sessionLabel?.kind === 'setup' ? (
+            <Badge className="shrink-0">{sessionLabel.text}</Badge>
+          ) : null}
+          {sessionLabel?.kind === 'reason' ? (
+            <span
+              className="min-w-0 truncate text-xs text-muted-foreground"
+              title={sessionLabel.text}
+            >
+              {sessionLabel.text}
             </span>
           ) : null}
         </div>

@@ -17,6 +17,7 @@ import {
 import {
   type SelectionOptions,
   selectionOptionsSchema,
+  sessionNamePattern,
 } from '@pickle-spec/spec'
 import {
   type WebAdapterOptions,
@@ -77,6 +78,14 @@ export interface ProjectSecretRef {
   keychain: string
 }
 
+/** Per-session settings keyed by the name in `@pickle:setup:<name>`. */
+export interface ProjectSessionSettings {
+  /** Minutes before captured session state expires and setup runs again. */
+  maxAgeMinutes?: number
+}
+
+export const maxSessionAgeMinutes = 1440
+
 export interface PickleConfig {
   schemaVersion: 1
   language?: string
@@ -96,6 +105,7 @@ export interface PickleConfig {
   artifacts?: ProjectArtifacts
   links?: Record<string, string>
   secrets?: Record<string, ProjectSecretRef>
+  sessions?: Record<string, ProjectSessionSettings>
 }
 
 function toExecutionTargetProfile(
@@ -455,6 +465,28 @@ const pickleConfigSchema = strictObject('configuration', {
           }),
       }),
     )
+    .optional(),
+  sessions: z
+    .record(
+      z.string(),
+      strictObject('sessions', {
+        maxAgeMinutes: optionalPositiveInteger('sessions.maxAgeMinutes').refine(
+          (value) => value === undefined || value <= maxSessionAgeMinutes,
+          {
+            error: `sessions.maxAgeMinutes must be less than or equal to ${maxSessionAgeMinutes}`,
+          },
+        ),
+      }),
+    )
+    .superRefine((sessions, context) => {
+      for (const name of Object.keys(sessions)) {
+        if (sessionNamePattern.test(name)) continue
+        context.addIssue({
+          code: 'custom',
+          message: `sessions key "${name}" must be a session name made of letters, digits, _ or -`,
+        })
+      }
+    })
     .optional(),
 })
 

@@ -25,7 +25,7 @@ export async function latestHistoricalDurations(
 ): Promise<Record<string, number>> {
   const runs = await store.list()
   const latest = runs
-    .filter((run) => run.finishedAt)
+    .filter((run) => run.finishedAt && !run.exploration)
     .toSorted((left, right) =>
       requiredValue(right.finishedAt).localeCompare(
         requiredValue(left.finishedAt),

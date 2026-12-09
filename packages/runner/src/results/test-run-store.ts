@@ -53,7 +53,7 @@ export type {
   TestRunSummary,
 } from './store/test-run-store-types'
 
-const indexSchemaVersion = 5
+const indexSchemaVersion = 6
 
 export const defaultRetention: Readonly<RetentionPolicy> = {}
 export const defaultRunStorageWarningBytes = 5 * 1024 * 1024 * 1024
@@ -73,6 +73,9 @@ function runStartedEvent(
     run.applicationRevision = options.applicationRevision
   if (options.evidencePersistence)
     run.evidencePersistence = options.evidencePersistence
+  if (options.shard) run.shard = options.shard
+  if (options.mergedFrom) run.mergedFrom = options.mergedFrom
+  if (options.exploration) run.exploration = options.exploration
   return { type: 'run-started', run }
 }
 
@@ -198,6 +201,9 @@ class LocalTestRunStore implements TestRunStore {
             suite: started.run.suite,
             applicationRevision: started.run.applicationRevision,
             evidencePersistence: started.run.evidencePersistence,
+            shard: started.run.shard,
+            mergedFrom: started.run.mergedFrom,
+            exploration: started.run.exploration,
           }
         : {}
     return this.persistedRunFor(

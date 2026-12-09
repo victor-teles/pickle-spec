@@ -9,6 +9,7 @@ import { withFinalAttempt } from '../../execution/scenario/scenario-results'
 import { requiredValue } from '../../required-value'
 import { attemptCacheUse, type CachedStepPrefix } from '../cached-step-prefix'
 import {
+  type ExecutionCacheEnvelope,
   type ExecutionCacheKey,
   type ExecutionCacheLease,
   type ExecutionCacheUncacheableReason,
@@ -24,6 +25,7 @@ import {
   type FinalizeAdaptiveRunInput,
   publishableCachedPrefix,
 } from './adaptive-cache-policy'
+import { cacheRepairDiff } from './cache-repair'
 import {
   appendEvent,
   finalAttemptScope,
@@ -107,7 +109,7 @@ async function publishAdaptiveEntry(
   if (!serialized) {
     return { status: 'uncacheable', reason: 'payload-validation-failed' }
   }
-  if (serializedContainsRuntimeValue(serialized.source, input.scenario)) {
+  if (serializedContainsRuntimeValue(serialized.source, input)) {
     return { status: 'uncacheable', reason: 'bound-parameter-value' }
   }
 
@@ -197,7 +199,7 @@ async function finishUnpublishedAdaptive(
   context: AdaptiveResultContext,
   publishablePrefix: CachedStepPrefix | undefined,
   policyReason: ExecutionCacheUncacheableReason | undefined,
-  publicationReason: ExecutionCacheUncacheableReason | undefined,
+  publicationReason?: ExecutionCacheUncacheableReason,
 ): Promise<ScenarioRun> {
   if (context.result.state !== 'passed') {
     return finishFailedAdaptiveRun(context)
@@ -239,6 +241,51 @@ async function publishThenFinishAdaptive(
   )
 }
 
+function isRepairCandidate(
+  input: RunScenarioInput,
+  result: TestResult,
+  cacheKey: ExecutionCacheKey | undefined,
+  prefix: CachedStepPrefix | undefined,
+): prefix is CachedStepPrefix {
+  if (result.state !== 'passed' || !cacheKey || !prefix) return false
+  const serialized = serializedPrefixEntry(input, cacheKey, prefix)
+  return Boolean(
+    serialized && !serializedContainsRuntimeValue(serialized.source, input),
+  )
+}
+
+/**
+ * Finishes a run that repaired a cache entry. The repair is never written:
+ * a passing, cacheable repair is recorded as `unconfirmed` with a readable
+ * diff for review; anything else keeps the existing entry. A held lease is
+ * released without a terminal outcome for a passing repair, so concurrent
+ * runs evaluate for themselves.
+ */
+async function finishRepair(
+  context: AdaptiveResultContext,
+  cacheKey: ExecutionCacheKey | undefined,
+  repairOf: ExecutionCacheEnvelope,
+  publishablePrefix: CachedStepPrefix | undefined,
+  policyReason: ExecutionCacheUncacheableReason | undefined,
+): Promise<ScenarioRun> {
+  const { events, input, result } = context
+  if (isRepairCandidate(input, result, cacheKey, publishablePrefix)) {
+    return finishRun(
+      input,
+      events,
+      withFinalAttempt(result, {
+        cacheWrite: 'unconfirmed',
+        repair: cacheRepairDiff(input, repairOf, publishablePrefix),
+      }),
+    )
+  }
+  return finishUnpublishedAdaptive(
+    { ...context, result: withFinalAttempt(result, { cacheWrite: 'kept' }) },
+    undefined,
+    policyReason,
+  )
+}
+
 export async function finalizeAdaptiveRun(
   input: RunScenarioInput,
   events: RunEvent[],
@@ -268,14 +315,24 @@ export async function finalizeAdaptiveRun(
     inferenceCount: run.inferenceCount,
     scope,
   })
+  const context = {
+    input,
+    events,
+    result,
+    lease: finalization.lease,
+    scope,
+  }
+  if (finalization.repairOf) {
+    return finishRepair(
+      context,
+      cacheKey,
+      finalization.repairOf,
+      publishablePrefix,
+      policyReason,
+    )
+  }
   return publishThenFinishAdaptive(
-    {
-      input,
-      events,
-      result,
-      lease: finalization.lease,
-      scope,
-    },
+    context,
     run,
     cacheKey,
     publishablePrefix,

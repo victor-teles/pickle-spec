@@ -1,5 +1,7 @@
 import type {
   HtmlArtifactMode,
+  SuiteHealth,
+  SuiteHealthQuery,
   TestResultState,
   TestRunComparison,
   TestRunExportFormat,
@@ -63,6 +65,12 @@ export const studioRunReportDescriptors = [
     filenameSuffix: '.pickle-run.json',
   },
   {
+    format: 'markdown',
+    label: 'Markdown summary',
+    contentType: 'text/markdown; charset=utf-8',
+    filenameSuffix: '.md',
+  },
+  {
     format: 'allure',
     label: 'Allure results',
     contentType: 'application/zip',
@@ -97,6 +105,8 @@ export type StudioLatestResults = {
 export interface StudioHistoryGateway {
   list(): Promise<StudioHistory>
   latestResults(): Promise<StudioLatestResults>
+  /** Suite health over the newest finished Test runs. Optional: older gateways omit it. */
+  health?(query: SuiteHealthQuery): Promise<SuiteHealth>
   compare(
     baselineRunId: string,
     candidateRunId: string,

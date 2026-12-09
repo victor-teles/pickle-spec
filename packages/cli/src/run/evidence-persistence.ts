@@ -1,6 +1,7 @@
 import type { EvidencePersistencePolicy } from '@pickle-spec/runner'
 
-export type ArtifactCapturePolicy = 'off' | 'on-failure' | 'always'
+export const artifactCapturePolicies = ['off', 'on-failure', 'always'] as const
+export type ArtifactCapturePolicy = (typeof artifactCapturePolicies)[number]
 
 export function resolveEvidencePersistence(input: {
   argument?: EvidencePersistencePolicy

@@ -11,6 +11,7 @@ import { startProjectRun } from './execute-run'
 import type { ProjectRunOptions } from './project-run/types'
 import {
   finalizeMaterializedEvidence,
+  outputRedactor,
   reportTestRunExportOutcomes,
   testRunExportFailed,
   writeRunOutputs,
@@ -76,6 +77,7 @@ async function executeRunCommand(
     context.args,
     context.root,
     started.id,
+    outputRedactor(context.config),
   )
   runState.outputsWritten = true
   reportTestRunExportOutcomes(outputOutcomes, console.error)
@@ -125,7 +127,7 @@ async function recoverMaterializedEvidence(
       context.args,
       context.root,
       runId,
-      includeEmptyRun ? { includeEmptyRun: true } : undefined,
+      { includeEmptyRun, redact: outputRedactor(context.config) },
     )
     reportTestRunExportOutcomes(outcomes, console.error)
     runState.outputsWritten = true

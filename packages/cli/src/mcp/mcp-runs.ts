@@ -82,6 +82,10 @@ export function testResultOverview(result: TestResult) {
     executionMode: attempt.executionMode,
     cacheOutcome: attempt.cacheOutcome,
     inferenceCount: attempt.inferenceCount,
+    cacheWrite: attempt.cacheWrite,
+    replayStopReason: attempt.replayStop?.reason,
+    replayStopStep: attempt.replayStop?.stepIndex,
+    handoff: attempt.replayStop?.handoff,
     failureKind: attempt.failureKind,
     message: failureMessage(result),
   }

@@ -1,0 +1,114 @@
+---
+title: Visual comparison
+description: Compare web screenshots with baselines kept in the repository, explain incompatible baselines, and review intentional changes.
+---
+
+A visual comparison step captures a screenshot and compares it pixel by pixel with a baseline image stored in the repository. It runs only on web profiles. The step never calls a model, never counts inference, and is never healed: a pixel difference is a result about the application, not a Replay divergence.
+
+## Write a visual step
+
+Visual steps are `Then` (or `And`/`But` after `Then`) outcome steps in English:
+
+```gherkin
+Scenario: Checkout looks right
+  Given I am on "/checkout"
+  Then the page matches the "checkout" screenshot
+  And the full page matches the "checkout-full" screenshot
+  And the "#cart" element matches the "cart" screenshot
+```
+
+- `the page` captures the viewport.
+- `the full page` captures the whole scrollable page.
+- `the "<css selector>" element` captures one element. The step fails when no element matches.
+
+The screenshot name is literal. It cannot use Examples variables or secret handles.
+
+### Options
+
+Add a two-column data table to tune one comparison:
+
+```gherkin
+Then the page matches the "checkout" screenshot
+  | mask            | #clock    |
+  | mask            | .ad-slot  |
+  | threshold       | 0.1       |
+  | max diff pixels | 25        |
+```
+
+| Option            | Default | Meaning                                                                      |
+| ----------------- | ------- | ---------------------------------------------------------------------------- |
+| `mask`            | none    | CSS selector painted over before capture. Repeat the row for more selectors. |
+| `threshold`       | `0.2`   | Per-pixel color tolerance from `0` (exact) to `1`.                           |
+| `max diff pixels` | `0`     | Number of differing pixels the step still accepts.                           |
+
+An optional `| option | value |` header row is ignored. An unknown option fails the step with the list of supported options.
+
+## Baselines
+
+Baselines live next to the Specification and are committed with it:
+
+```text
+features/checkout.feature
+features/checkout.feature-snapshots/checkout-desktop.png
+features/checkout.feature-snapshots/cart-desktop.png
+```
+
+The file name is `<screenshot name>-<execution target profile>.png`, so each profile keeps its own baseline. Each baseline records the device scale factor, browser, platform, and profile that produced it in PNG metadata.
+
+## Run modes
+
+```npm
+npx pickle run
+npx pickle run --update-snapshots
+npx pickle run --ignore-snapshots
+```
+
+| Situation                    | `pickle run`                          | `--update-snapshots`        | `--ignore-snapshots` |
+| ---------------------------- | ------------------------------------- | --------------------------- | -------------------- |
+| No baseline                  | Fails; keeps the actual screenshot    | Writes it; passes           | Passes; no capture   |
+| Incompatible baseline        | Fails with the reason                 | Replaces it; passes         | Passes; no capture   |
+| Differs beyond the tolerance | Fails with baseline, actual, and diff | Replaces it; passes         | Passes; no capture   |
+| Within the tolerance         | Passes                                | Passes; file left unchanged | Passes; no capture   |
+
+`pickle run` never writes a baseline. The two flags cannot be combined.
+
+A failed comparison names the counts and the baseline, for example:
+
+```text
+The "checkout" screenshot differs from its baseline: 1,204 of 841,600 pixels (0.14%) differ; 0 allowed. Baseline: features/checkout.feature-snapshots/checkout-desktop.png.
+```
+
+The step keeps three screenshot artifacts: `step-NN-visual-expected.png`, `step-NN-visual-actual.png`, and `step-NN-visual-diff.png`. In the diff image, differing pixels are red over a faded copy of the screenshot.
+
+## Incompatible baselines
+
+Pixels are compared only when the baseline can match. A baseline is incompatible when it:
+
+- was recorded at another device scale factor;
+- was recorded on another platform (macOS, Linux, or Windows), because fonts and rendering differ;
+- has a different size in pixels;
+- cannot be read as a PNG image.
+
+The step fails with the reason and keeps the baseline and actual screenshots. Record the baseline where the profile runs, usually in CI, with `--update-snapshots`, or accept the actual screenshot in Studio. A different browser version is not an incompatibility; it is added as a note when the screenshots differ.
+
+## Stable screenshots
+
+Before capturing, Pickle Spec waits for web fonts, disables CSS animations and transitions, hides the text caret, and masks the selectors you listed. Fields that received a [secret value](/docs/guides/sessions-and-secrets) are always masked, so secret text never reaches a baseline or an artifact. The capture repeats until two consecutive screenshots are identical; if the page keeps changing, a failure message says so.
+
+## Adaptive mode and Replay
+
+A visual step compiles to the same deterministic instruction in Adaptive mode and in Replay, so the [Execution cache](/docs/guides/replay) stores it like any other step. Changing the screenshot name or an option changes the Scenario revision. In Replay, a pixel difference fails the step and the attempt; it does not trigger Adaptive fallback.
+
+## Review in Studio
+
+When a result has a visual comparison that changed, has no baseline, or is incompatible, the [Studio](/docs/guides/studio) result inspector shows the baseline, actual, and difference images with the pixel counts and the baseline path. **Accept new baseline** opens a confirmation that names the file it will write. Studio writes the file only after you confirm, only inside the project, and only from the actual screenshot kept with that Test run. Commit the new baseline to share it.
+
+Coding agents read the same `visual` record, including artifact names, through the MCP `get_test_results` tool.
+
+## Limitations
+
+- Web profiles only. A Scenario with a visual step fails run validation on mobile and custom adapters.
+- Steps are recognized in English only.
+- Comparison is per pixel with a color tolerance; there is no anti-aliasing detection.
+- Screenshots larger than 40 megapixels are refused.
+- Custom web automation factories must implement `executeInstruction` and `captureVisual`.

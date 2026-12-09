@@ -132,6 +132,13 @@ function SingleRunRoute(
         props.onNavigate({ kind: 'run', runId, location }, true)
       }
       onRerun={onRerun}
+      explorations={{
+        existingUris: props.project.specifications.map(
+          (specification) => specification.uri,
+        ),
+        proposalsAvailable: props.project.proposalsAvailable ?? false,
+        onOpenRun: (id) => props.onNavigate({ kind: 'run', runId: id }),
+      }}
     />
   )
 }

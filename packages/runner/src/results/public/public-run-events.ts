@@ -82,6 +82,11 @@ function publicRunStartedEvent(
       suite: event.run.suite,
       applicationRevision: event.run.applicationRevision,
       evidencePersistence: event.run.evidencePersistence,
+      shard: event.run.shard,
+      mergedFrom: event.run.mergedFrom,
+      exploration: event.run.exploration
+        ? { ...event.run.exploration }
+        : undefined,
     },
   }
 }
@@ -129,6 +134,14 @@ function publicCacheEvent(
     }
   >,
 ): RunEventPayload {
+  if (event.type === 'replay-diverged') {
+    return {
+      type: event.type,
+      cacheKey: publicCacheKey(event.cacheKey),
+      scope: publicEventScope(event.scope),
+      reason: event.reason,
+    }
+  }
   return {
     type: event.type,
     cacheKey: publicCacheKey(event.cacheKey),

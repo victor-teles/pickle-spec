@@ -11,6 +11,8 @@ have the details.
   Discuss large changes in an issue before you write the code.
 - For a security problem, do not open a public issue with details. Follow
   [SECURITY.md](SECURITY.md).
+- Follow the [Code of Conduct](CODE_OF_CONDUCT.md) in issues, pull requests,
+  and reviews.
 - Read [ROADMAP.md](ROADMAP.md) and the
   [capability and release evidence inventory](docs/capability-status.md) to see
   what is planned and what is verified.
@@ -79,9 +81,13 @@ the release gates and the provisioned smoke tests.
 
 ### Studio changes
 
-Read [packages/studio/AGENTS.md](packages/studio/AGENTS.md) before you change
-Studio or the CLI integration with Studio. Studio uses shadcn Mira primitives
-from the registry, and the CLI owns the Studio process lifecycle.
+Studio code lives in `packages/studio/src/features/<feature>`; file routes
+only compose feature components, same-origin RPC uses typed server functions,
+and raw HTTP such as downloads uses server routes. The CLI owns the Studio
+process lifecycle. UI controls come from shadcn Mira primitives in
+`src/components/ui`; add a missing one with `bunx shadcn@latest add <name>`
+from `packages/studio`. `bun run lint` and the repository convention tests
+enforce the primitive, layout, and route rules.
 [DESIGN.md](DESIGN.md) defines the visual and motion rules. As
 [PRODUCT.md](PRODUCT.md) requires, Studio must meet WCAG 2.2 AA, support
 complete keyboard navigation, honor reduced motion, and preserve focus during
@@ -119,9 +125,16 @@ credentials, cookies, session tokens, and passwords.
 2. Keep the change focused on one problem. Link the issue it closes.
 3. Run the root checks, and the integration or end-to-end suites when they
    apply.
-4. Update the documentation when behavior changes. Add a line under
-   `## Unreleased` in [CHANGELOG.md](CHANGELOG.md) for a user-visible change.
-5. Fill in the pull request template.
+4. Update the documentation when behavior changes. Do not edit
+   [CHANGELOG.md](CHANGELOG.md); release-please writes it.
+5. Title the pull request as a
+   [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/):
+   `feat: ...` for a new capability, `fix: ...` for a bug fix, `perf: ...`,
+   or `docs:`, `refactor:`, `test:`, `build:`, `ci:`, `chore:` for changes
+   users do not see. Add `!` after the type (`feat!: ...`) for a breaking
+   change. Pull requests are squash-merged, and the title becomes the
+   CHANGELOG entry.
+6. Fill in the pull request template.
 
 By contributing, you agree that your contribution is licensed under the
 [MIT License](LICENSE).

@@ -11,7 +11,12 @@ import type {
   ImportCommandInput,
 } from '../command-inputs'
 import { loadPersistedRun } from './execute-run'
-import { reportTestRunExportOutcomes, testRunExportFailed } from './run-outputs'
+import {
+  loadConfigBestEffort,
+  outputRedactor,
+  reportTestRunExportOutcomes,
+  testRunExportFailed,
+} from './run-outputs'
 
 export async function compareRuns(input: CompareCommandInput): Promise<number> {
   const baseline = await loadPersistedRun(process.cwd(), input.baselineId)
@@ -67,6 +72,7 @@ export async function exportRunCommand(
     outputs,
     force,
     htmlArtifacts: allArtifacts ? 'all' : 'failures',
+    redact: outputRedactor(await loadConfigBestEffort()),
   })
   reportTestRunExportOutcomes(outcomes, console.log)
 

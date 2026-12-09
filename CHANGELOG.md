@@ -10,7 +10,9 @@ Entries for versions released before this file existed were imported from the
 [GitHub releases](https://github.com/victor-teles/pickle-spec/releases). Those release notes list merged pull
 requests; each entry keeps the pull request title as written.
 
-## Unreleased
+From the next release on, [release-please](https://github.com/googleapis/release-please)
+writes the entries from Conventional Commit pull request titles. Do not edit
+this file by hand.
 
 ## [1.5.3] - 2026-09-15
 

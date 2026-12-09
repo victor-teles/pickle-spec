@@ -2,9 +2,12 @@ import { ignoreTag } from '@pickle-spec/spec'
 import { withSharedEvidenceObservations } from '../../results/evidence-observations'
 import type {
   AttemptScenarioRun,
+  OpenSessionInput,
+  RemainingOutcomeStep,
   RunEvent,
   ScenarioAttempt,
   ScenarioAttemptInput,
+  ScenarioAttemptSession,
   StepExecution,
   TargetSession,
   TargetSessionCompletion,
@@ -26,7 +29,7 @@ import {
   durationMs,
   scenarioFinishedPayload,
 } from './scenario-results'
-import { nonemptyBindings } from './scenario-runtime'
+import { redactionBindings, templateStepAt } from './scenario-runtime'
 import {
   executeTargetSession,
   recordStepExecution,
@@ -65,6 +68,49 @@ interface FinishAttemptInput {
   message?: string
 }
 
+function attemptSession(
+  input: ScenarioAttemptInput,
+  progress: AttemptProgress,
+): ScenarioAttemptSession | undefined {
+  const session = input.session
+  if (!session) return undefined
+  if (session.role === 'dependent') {
+    return { name: session.name, role: 'dependent', outcome: 'restored' }
+  }
+  const recorded: ScenarioAttemptSession = {
+    name: session.name,
+    role: 'setup',
+    outcome: progress.sessionCaptured ? 'captured' : 'not-captured',
+  }
+  if (session.trigger) recorded.trigger = session.trigger
+  return recorded
+}
+
+/**
+ * Gherkin outcome steps that did not run because the attempt stopped
+ * earlier. Uses template steps, like recorded step results, so bound runtime
+ * values never appear; secret handles stay names.
+ */
+function remainingOutcomeSteps(
+  input: ScenarioAttemptInput,
+  state: TestResultState,
+  steps: readonly TestStepResult[],
+): RemainingOutcomeStep[] | undefined {
+  if (state === 'passed' || state === 'skipped') return undefined
+  const lastRecorded = Math.max(-1, ...steps.map((step) => step.index))
+  const remaining: RemainingOutcomeStep[] = []
+  for (
+    let index = lastRecorded + 1;
+    index < input.scenario.steps.length;
+    index++
+  ) {
+    const step = templateStepAt(input.scenario, index)
+    if (step.type !== 'outcome') continue
+    remaining.push({ index, keyword: step.keyword.trim(), text: step.text })
+  }
+  return remaining.length > 0 ? remaining : undefined
+}
+
 async function finishAttempt(
   context: FinishAttemptInput,
 ): Promise<AttemptScenarioRun> {
@@ -87,6 +133,13 @@ async function finishAttempt(
         ? context.progress.diagnostics
         : undefined,
     planUse: context.input.authoredReplay?.planUse,
+    session: attemptSession(context.input, context.progress),
+    replayStop: context.progress.replayStop,
+    remainingOutcomeSteps: remainingOutcomeSteps(
+      context.input,
+      context.state,
+      context.steps,
+    ),
     evidenceAvailability: attemptEvidence(
       context.input,
       context.steps,
@@ -141,9 +194,34 @@ function initialAttemptProgress(): AttemptProgress {
   }
 }
 
-function openAttemptSession(
+async function sessionStateInput(
+  input: ScenarioAttemptInput,
+): Promise<OpenSessionInput['sessionState']> {
+  const session = input.session
+  if (!session) return undefined
+  if (session.role === 'setup') return { name: session.name, capture: true }
+  return { name: session.name, restore: await session.restore() }
+}
+
+function sessionSecrets(
+  input: ScenarioAttemptInput,
+): OpenSessionInput['secrets'] {
+  const secrets = input.secrets
+  const names = input.scenario.secretNames ?? []
+  if (!secrets || names.length === 0 || !input.adapter.supportsSecretHandles) {
+    return undefined
+  }
+  const allowed = new Set(names)
+  return {
+    names: [...names],
+    value: (name) => (allowed.has(name) ? secrets.value(name) : undefined),
+  }
+}
+
+async function openAttemptSession(
   input: ScenarioAttemptInput,
 ): Promise<TargetSession> {
+  const sessionState = await sessionStateInput(input)
   return input.adapter.openSession({
     executionTargetProfile: input.executionTargetProfile,
     specification: input.specification,
@@ -159,6 +237,8 @@ function openAttemptSession(
         : undefined),
     scenarioTemplate: input.scenario.template,
     runtimeBindings: input.scenario.runtimeBindings,
+    sessionState,
+    secrets: sessionSecrets(input),
     signal: input.signal,
   })
 }
@@ -230,7 +310,7 @@ async function executeOpenedAttempt(context: ExecuteOpenedAttemptInput) {
   progress.message = input.signal?.aborted
     ? 'Scenario cancelled before step execution started'
     : undefined
-  const bindings = nonemptyBindings(input.scenario.runtimeBindings)
+  const bindings = redactionBindings(input)
   const recordExecution = (
     stepIndex: number,
     startedAt: string,
@@ -296,7 +376,7 @@ export async function runScenarioAttempt(
   try {
     session = await openAttemptSession(input)
   } catch (error) {
-    const bindings = nonemptyBindings(input.scenario.runtimeBindings)
+    const bindings = redactionBindings(input)
     recordExecutionError(
       progress,
       error,

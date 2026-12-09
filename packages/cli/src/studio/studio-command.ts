@@ -1,14 +1,35 @@
 import type {
+  StudioExplorationGateway,
+  StudioExplorationStart,
+  StudioExplorationStartRequest,
   StudioLiveViewportEvent,
   StudioManagementGateway,
   StudioRunGateway,
+  StudioRunRequest,
 } from '@pickle-spec/studio'
+import type { RunEvent } from '@pickle-spec/runner'
 import { createCredentialStore, startStudio } from '@pickle-spec/studio'
 import { studioAuthoringGateway } from '../authoring/studio-authoring'
 import type { StudioCommandInput } from '../command-inputs'
-import { defaultSpecificationGlob, loadConfig } from '../configuration/config'
-import { resolveConfigSecrets } from '../configuration/secrets'
+import {
+  defaultSpecificationGlob,
+  loadConfig,
+  type PickleConfig,
+} from '../configuration/config'
+import {
+  projectSecretHandleNames,
+  resolveConfigSecrets,
+} from '../configuration/secrets'
 import { diagnoseProjectEnvironment } from '../doctor/project-environment'
+import {
+  readExplorationFindings,
+  readFindingProposalRequest,
+} from '../explore/exploration-history'
+import {
+  ExplorationStartError,
+  startExploration,
+} from '../explore/exploration-start'
+import { findingConfirmationRunOptions } from '../explore/finding-confirmation'
 import {
   loadExtensions,
   loadPersistedRun,
@@ -16,9 +37,11 @@ import {
   type ProjectLiveViewportUpdate,
   startProjectRun,
 } from '../run/execute-run'
+import type { ProjectRunOptions } from '../run/project-run/types'
 import { errorMessage } from '../terminal/command-error'
 import { createStudioExecutionCacheGateway } from './studio-cache'
 import { createStudioExecutionPlanGateway } from './studio-execution-plans'
+import { createStudioVisualBaselineGateway } from './studio-visual-baselines'
 import {
   createStudioPlanValidationService,
   type StudioPlanValidationService,
@@ -147,6 +170,96 @@ function studioLiveViewportEvent(
   return { type: 'viewport-updated', target, viewport }
 }
 
+/** What Studio needs to start explorations; without it, Studio only reads them. */
+export interface StudioExplorationStarter {
+  /** Configuration with stored credentials resolved, read for each start. */
+  loadConfig(): Promise<PickleConfig>
+  extensionsPath?: string
+  /** Shared with the run gateway, so `POST /api/runs/:id/cancel` cancels explorations. */
+  activeRuns: Map<string, AbortController>
+  /** Aborts every exploration when Studio stops. */
+  signal?: AbortSignal
+}
+
+async function startStudioExploration(
+  root: string,
+  starter: StudioExplorationStarter,
+  request: StudioExplorationStartRequest,
+  onEvent: (event: RunEvent) => void,
+): Promise<StudioExplorationStart> {
+  const runController = new AbortController()
+  const onStop = () => runController.abort()
+  starter.signal?.addEventListener('abort', onStop, { once: true })
+  let started
+  try {
+    started = await startExploration({
+      root,
+      config: await starter.loadConfig(),
+      request,
+      extensionsPath: starter.extensionsPath,
+      signal: runController.signal,
+      onEvent,
+      onRunCreated: (runId) => markStudioRunOwned(root, runId),
+    })
+  } catch (error) {
+    starter.signal?.removeEventListener('abort', onStop)
+    if (error instanceof ExplorationStartError) {
+      return { kind: 'refused', reason: error.reason, message: error.message }
+    }
+    throw error
+  }
+  starter.activeRuns.set(started.id, runController)
+  const done = started.done
+    .catch((error) => console.error(errorMessage(error)))
+    .finally(async () => {
+      await clearStudioRunOwner(root, started.id).catch((error) =>
+        console.error(errorMessage(error)),
+      )
+      starter.activeRuns.delete(started.id)
+      starter.signal?.removeEventListener('abort', onStop)
+    })
+  return { kind: 'started', id: started.id, done }
+}
+
+export function studioExplorationGateway(
+  root: string,
+  starter?: StudioExplorationStarter,
+): StudioExplorationGateway {
+  return {
+    read: (runId) => readExplorationFindings(root, runId),
+    proposalRequest: (runId, findingId) =>
+      readFindingProposalRequest(root, runId, findingId),
+    start: starter
+      ? (request, onEvent) =>
+          startStudioExploration(root, starter, request, onEvent)
+      : undefined,
+  }
+}
+
+export async function studioProjectRunOptions(
+  root: string,
+  args: StudioCommandInput,
+  request: StudioRunRequest | undefined,
+): Promise<ProjectRunOptions> {
+  if (request?.confirmFinding) {
+    return {
+      extensionsPath: args.extensionsPath,
+      ...(await findingConfirmationRunOptions(root, request.confirmFinding)),
+    }
+  }
+  return {
+    extensionsPath: args.extensionsPath,
+    suite: request?.suite,
+    profiles: request?.profiles ? [...request.profiles] : undefined,
+    selection: studioRunSelection(request),
+    rerunId: request?.rerunId,
+    scenarioIds: request?.scenarioId ? [request.scenarioId] : undefined,
+    failures: request?.failures,
+    refreshCache: request?.refreshCache,
+    cacheOnly: request?.cacheOnly,
+  }
+}
+
 function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
   const { activeRuns, context, controller, planValidation } = input
   const { args, credentials, extensions, root } = context
@@ -175,33 +288,26 @@ function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
           )
         } else {
           const config = await loadConfig(args.configPath, root)
+          const options = await studioProjectRunOptions(root, args, request)
           validateStudioMobileTargetCapabilities(
             config,
             await discoverStudioMobileTargets(
               config,
               undefined,
               extensions.adapters,
-              request?.profiles,
+              options.profiles,
             ),
-            request?.profiles,
+            options.profiles,
           )
           started = await startProjectRun({
             ...callbacks,
             root,
-            config: await resolveConfigSecrets(config, credentials),
-            options: {
-              extensionsPath: args.extensionsPath,
-              suite: request?.suite,
-              profiles: request?.profiles ? [...request.profiles] : undefined,
-              selection: studioRunSelection(request),
-              rerunId: request?.rerunId,
-              scenarioIds: request?.scenarioId
-                ? [request.scenarioId]
-                : undefined,
-              failures: request?.failures,
-              refreshCache: request?.refreshCache,
-              cacheOnly: request?.cacheOnly,
-            },
+            config: await resolveConfigSecrets(
+              config,
+              credentials,
+              await projectSecretHandleNames(config, root),
+            ),
+            options,
           })
         }
       } catch (error) {
@@ -298,6 +404,20 @@ export async function runStudioCommand(
           : undefined,
         maxBytes: current.retention?.maxBytes,
       }
+    }),
+    visualBaselines: createStudioVisualBaselineGateway(root),
+    explorations: studioExplorationGateway(root, {
+      async loadConfig() {
+        const current = await loadConfig(args.configPath, root)
+        return resolveConfigSecrets(
+          current,
+          credentials,
+          await projectSecretHandleNames(current, root),
+        )
+      },
+      extensionsPath: args.extensionsPath,
+      activeRuns,
+      signal: controller.signal,
     }),
     gateway: studioRunGateway({
       activeRuns,

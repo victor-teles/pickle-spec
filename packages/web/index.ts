@@ -37,10 +37,24 @@ export type {
   WebLiveViewportTarget,
   WebLiveViewportUpdate,
   WebObservedAction,
+  WebObserveOptions,
+  WebSessionCookie,
+  WebSessionOrigin,
+  WebSessionState,
+  VisualSnapshotMode,
+  WebVisualBehavior,
+  WebVisualCapture,
+  WebVisualCaptureRequest,
+  WebVisualEnvironment,
 } from './src/adapter/web-adapter'
+export {
+  describeWebSessionState,
+  parseWebSessionState,
+} from './src/adapter/session/web-session-state'
 export {
   createWebAdapter,
   screenshotModes,
+  visualSnapshotModes,
   validateWebAdapterOptions,
   webAdapterOptionsSchema,
 } from './src/adapter/web-adapter'
@@ -55,6 +69,7 @@ export type {
   WebExecutionCachePayload,
   WebInstruction,
   WebLocator,
+  WebSecretResolver,
   WebTemplate,
 } from './src/execution-cache/web-execution-cache'
 export {
@@ -69,3 +84,45 @@ export {
   validateWebExecutionPlanCandidate,
   webPlanValidatorVersion,
 } from './src/execution-cache/web-plan-validator'
+export { decodePng, PngFormatError, pngSize } from './src/visual/png'
+export {
+  readVisualMetadata,
+  visualMetadataKeyword,
+} from './src/visual/visual-baseline'
+export {
+  assertPhysicallyInsideProject,
+  projectFilePath,
+  writeProjectFile,
+} from './src/visual/visual-files'
+export type {
+  ExplorationGuard,
+  ExplorationGuardDecision,
+} from './src/exploration/exploration-guard'
+export {
+  createExplorationGuard,
+  isLoopbackUrl,
+} from './src/exploration/exploration-guard'
+export type {
+  WebExplorationTurn,
+  WebExplorationTurnDraft,
+  WebExplorationTurnRequest,
+} from './src/exploration/exploration-turn'
+export {
+  explorationFocusPathLimit,
+  explorationFocusPaths,
+  explorationTurnInstruction,
+  explorationTurnModelSchema,
+  explorationTurnSchema,
+} from './src/exploration/exploration-turn'
+export type {
+  ExploreWebApplicationInput,
+  WebExplorationResult,
+  WebExplorationStep,
+} from './src/exploration/web-exploration'
+export {
+  defaultExplorationMaxSteps,
+  defaultExplorationTimeoutMs,
+  exploreWebApplication,
+} from './src/exploration/web-exploration'
+export type { WebExplorationSession } from './src/exploration/web-exploration-session'
+export { openWebExplorationSession } from './src/exploration/web-exploration-session'

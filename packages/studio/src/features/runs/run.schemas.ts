@@ -9,6 +9,7 @@ import {
 } from '@pickle-spec/runner/schemas'
 import { z } from 'zod'
 import { planValidationRequestSchema } from '../execution-plans/validation.schemas'
+import { findingConfirmationRequestSchema } from '../explorations/exploration.schemas'
 import type {
   StudioRunRequest,
   StudioRunSnapshot,
@@ -17,9 +18,11 @@ import type {
 
 export const studioRunRequestSchema: z.ZodType<StudioRunRequest> = z.union([
   z.strictObject({ planValidation: planValidationRequestSchema }),
+  z.strictObject({ confirmFinding: findingConfirmationRequestSchema }),
   z
     .object({
       planValidation: z.never().optional(),
+      confirmFinding: z.never().optional(),
       suite: z.string().optional(),
       profiles: z.array(z.string()).optional(),
       paths: z.array(z.string()).optional(),

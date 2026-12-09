@@ -1,5 +1,6 @@
 import {
   openTestRunStore,
+  type SuiteHealthQuery,
   type TestResultState,
   type TestRunSummary,
 } from '@pickle-spec/runner'
@@ -14,10 +15,22 @@ import {
   type PickleConfig,
 } from '../configuration/config'
 import { checkProject } from '../configuration/project'
-import { loadConfigWithStoredSecrets } from '../configuration/secrets'
+import {
+  declaredSecretValues,
+  loadConfigWithStoredSecrets,
+} from '../configuration/secrets'
 import { collectDoctorReport, doctorChecks } from '../doctor/doctor'
 import { diagnoseProjectEnvironment } from '../doctor/project-environment'
-import { diagnoseProjectSetup } from '../doctor/setup-checks'
+import { readExplorationFindings } from '../explore/exploration-history'
+import {
+  type ExplorationStartRequest,
+  startExploration,
+} from '../explore/exploration-start'
+import {
+  defaultSetupCheckDependencies,
+  diagnoseProjectSetup,
+  projectSpecificationLoader,
+} from '../doctor/setup-checks'
 import {
   loadProjectSpecifications,
   scenarioSelectionId,
@@ -30,6 +43,7 @@ import {
 import { errorMessage } from '../terminal/command-error'
 import { type ArtifactRead, readRunArtifact } from './mcp-artifacts'
 import { projectSecretValues } from './mcp-redaction'
+import { loadProjectSuiteHealth } from './mcp-suite-health'
 import {
   publicTestResults,
   type RunEventPage,
@@ -96,6 +110,12 @@ function newestFirst(left: TestRunSummary, right: TestRunSummary): number {
  * persisted test runs, owned by this process the same way Studio owns its
  * runs, so Studio lists them and recovers them if this process dies.
  */
+async function storedSecretValues(config: PickleConfig): Promise<string[]> {
+  if (!config.secrets) return []
+  const { createCredentialStore } = await import('@pickle-spec/studio')
+  return declaredSecretValues(config, createCredentialStore())
+}
+
 export function createMcpProject(options: McpProjectOptions) {
   const { root, configPath, extensionsPath } = options
   const activeRuns = new Map<string, ActiveRun>()
@@ -107,7 +127,11 @@ export function createMcpProject(options: McpProjectOptions) {
     try {
       const resolved =
         config ?? (await loadConfigWithStoredSecrets(configPath, root))
-      secretValues = projectSecretValues(resolved)
+      secretValues = projectSecretValues(
+        resolved,
+        process.env,
+        await storedSecretValues(resolved),
+      )
     } catch {
       secretValues = projectSecretValues()
     }
@@ -204,7 +228,11 @@ export function createMcpProject(options: McpProjectOptions) {
           check: checkProject,
           load: loadConfig,
           diagnose: diagnoseProjectEnvironment,
-          setup: (config) => diagnoseProjectSetup(config),
+          setup: (config) =>
+            diagnoseProjectSetup(config, {
+              ...defaultSetupCheckDependencies,
+              specifications: projectSpecificationLoader(root),
+            }),
           progress: silentProgress,
         },
       )
@@ -235,6 +263,27 @@ export function createMcpProject(options: McpProjectOptions) {
           cacheOnly: request.cacheOnly,
           refreshCache: request.refreshCache,
         },
+      })
+      trackRun(started.id, controller, started.done)
+      return { runId: started.id, status: 'running' }
+    },
+
+    /**
+     * Starts `pickle explore` (local base URLs only, one at a time) and
+     * returns its run id. Tracked like start_run, so cancel_run and get_run
+     * work for it.
+     */
+    async startExploration(request: ExplorationStartRequest) {
+      const config = await loadConfigWithStoredSecrets(configPath, root)
+      await refreshSecrets(config)
+      const controller = new AbortController()
+      const started = await startExploration({
+        root,
+        config,
+        request,
+        extensionsPath,
+        signal: controller.signal,
+        onRunCreated: (runId) => markStudioRunOwned(root, runId),
       })
       trackRun(started.id, controller, started.done)
       return { runId: started.id, status: 'running' }
@@ -300,6 +349,19 @@ export function createMcpProject(options: McpProjectOptions) {
           status: run.finishedAt ? 'finished' : 'running',
         })),
       }
+    },
+
+    suiteHealth: (query: SuiteHealthQuery) =>
+      loadProjectSuiteHealth(root, query),
+
+    async getExplorationFindings(runId: string) {
+      const findings = await readExplorationFindings(root, runId)
+      if (!findings) {
+        throw new Error(
+          `Test run "${runId}" is not an exploration. Use list_runs and pick a run whose exploration role is "explore".`,
+        )
+      }
+      return findings
     },
 
     async readArtifact(

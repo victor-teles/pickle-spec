@@ -196,13 +196,25 @@ without switching tabs. This continues old U2 and extends U3–U5.
       (builds on [portable diagnosis](docs/roadmap-qa-ux-review.md#portable-diagnosis-workflow-verification)).
       **Gap:** with the default `applicationRevision: git:HEAD`, every new commit
       misses the CI cache; see the CI guide. Not yet run on GitHub Actions.
+- [x] CI reporting (plan 004 C6, plan 007): `pickle report github` appends a
+      Markdown summary to the job summary and, with `--comment`, keeps one pull request
+      comment per job key (fork PRs, non-PR events, and a missing token are skipped);
+      `--output markdown=<path>` on `run`, `export`, and `merge`; `pickle merge` combines
+      shard archives into one imported Test run whose totals equal an unsharded run
+      (`@ignore` Scenarios now go to shard 1); `pickle init --ci gitlab`; a complete
+      cache-only Replay whose assertion fails is no longer labeled a cache miss.
+      **Gap:** hosted GitHub Actions and GitLab runs and the real GitHub API were not
+      exercised (a local stub API was); GitLab merge request comments are not
+      supported; exit code 3 for infrastructure-only failures is deferred to C14.
 - [x] Built-in Specification proposals using the configured model; review before write.
       **Gap:** not yet exercised against a real model; each proposal launches a
       headless browser because Stagehand is the only model client.
 - [x] Approved: a read-and-run local MCP server (`pickle mcp`) for readiness, runs,
       events, results, and artifacts, plus `cancel_run` for runs it started. There are
       no authoring writes. **Gap:** not yet exercised with real Claude Code, Cursor, or
-      Codex clients; implements the `initialize` handshake (protocol up to 2025-11-25).
+      Codex clients; the setup snippets in the coding-agents guide follow each client's
+      documented format but were not run in those clients; implements the `initialize`
+      handshake (protocol up to 2025-11-25).
 
 Controlled evidence for UX3–UX5 (2026-12-05): root lint, typecheck, and tests; CLI
 integration (41 files); CLI/Studio browser E2E (44 files, 238 tests, run against cached
@@ -218,6 +230,9 @@ for assets, ownership, and rollout. Keep the date unset until the primary journe
       outcome, target state, source location, and retry history together (old U2).
 - [ ] **F1 — Authenticated setup and repeatable test data.** A documented login/setup
       path runs twice with isolated data, handles expired auth, and keeps secrets out of evidence.
+  - [x] Setup Scenarios (`@pickle:setup:`), session reuse (`@pickle:session:`) with in-run
+        expiry, and `<secret:NAME>` handles kept out of model input and evidence (web only).
+  - [ ] Repeatable, isolated test data between runs.
 - [ ] **F2 — Better assertions and Specification health.** QA sees ambiguous actions
       or missing outcomes and can add a meaningful assertion; a broken application still fails.
 - [ ] **L1 — Claim audit.** Quick start, website, package README, demo, roadmap,
@@ -249,14 +264,31 @@ Retain these without committing dates. Pilot evidence decides their order.
   activation, rollback, eviction survival, and historical provenance end to end.
 - F5 visual comparison: compare compatible screenshots or regions, explain
   unavailable or incompatible baselines, and review intentional baseline changes.
+  Implemented for web profiles (plan 009): `Then the page matches the "<name>"
+screenshot` steps, repository baselines, `--update-snapshots` /
+  `--ignore-snapshots`, and Studio "Accept new baseline". Mobile is unsupported.
 - F6 simple suite health: pass/flake rate, duration, cache usage, inference count,
   and measured cost where available, with defined denominators and missing data.
+  Implemented in Studio (plan 010): a Suite health section on the Runs page over the
+  last 10/20/50 finished runs, filtered by suite and target, with per-Scenario and
+  per-run details. Measured cost shows "Not recorded": runs record no token usage.
+  Follow-ups built: an application revision filter in Studio and the API, and the
+  read-only MCP tool `suite_health`. No CLI command and no time-range window.
 - F7 reusable flows and project knowledge: reuse authentication, data, and journeys
   with parameters and repository-owned terms; show dependency impact.
 - Execution controls: individual Scenario cancellation, manual evidence capture,
   safe pause-after-step, concurrent target filmstrip, and picture-in-picture.
   Follow-mode pause must remain distinct from suspending execution.
 - Agent authoring: MCP authoring and maintenance operations over shared contracts.
+- C7 exploration: implemented for web profiles (plan 011). `pickle explore [goal]`
+  records findings as a persisted Test run marked `exploration.role: "explore"`;
+  Studio proposes a Specification per finding through review-before-write, and a
+  finding is confirmed only when a confirmation run of the unsaved proposal fails.
+  `--changed-since <ref>` passes the names of up to 50 changed files to the
+  explorer as a focus hint (a small resolver for C5 to absorb). Studio
+  (Runs → Explore…) and MCP (`start_exploration`) start the same exploration
+  behind an explicit model-call confirmation, local base URLs only, one at a
+  time per project. Not built: a bug-bash mode (parallel explores, Confirm all).
 - Planned authoring: coverage exploration, approved plan-to-draft generation,
   selected-step preview, semantic review, grounded autocomplete, and observed
   journey/variant coverage. Preserve source and exploration provenance.
@@ -264,7 +296,7 @@ Retain these without committing dates. Pilot evidence decides their order.
   bounded repair proposals, full validation, suite circuit breaker, quarantine
   with owner/expiry, and explicit delivery policy. Never heal application regressions.
 - Scale: deeper trends and suite-health ranking, explained change-impact selection
-  with full-suite fallback, PR annotations, shard merging, remote-target parity,
+  with full-suite fallback, PR annotations, remote-target parity,
   and physical devices when the adapter supports them.
 - Hosted collaboration: decide only after local workflows demonstrate repeat use;
   synchronization, access control, audit logs, and multi-user review remain future scope.

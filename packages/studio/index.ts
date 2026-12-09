@@ -19,6 +19,13 @@ export type {
   StudioExecutionPlanSaveRequest,
   StudioExecutionPlanSaveResult,
   StudioEditableExecutionPlan,
+  StudioExploration,
+  StudioExplorationGateway,
+  StudioExplorationStart,
+  StudioExplorationStartRefusal,
+  StudioExplorationStartRequest,
+  StudioFindingConfirmation,
+  StudioFindingConfirmationRequest,
   StudioPlanValidationGateway,
   StudioPlanValidationRequest,
   StudioPlanValidationReview,
@@ -52,11 +59,15 @@ export type {
   StudioServerSettingsPatch,
   StudioSpecification,
   StudioSuite,
+  StudioVisualBaselineAcceptRequest,
+  StudioVisualBaselineAcceptResult,
+  StudioVisualBaselineGateway,
   StudioWebLocator,
   StudioWebProfile,
   StudioWebProfilePatch,
 } from './src/server/contracts'
 export { StudioConfigConflictError } from './src/features/project/config-conflict'
+export { StudioVisualBaselineRefusedError } from './src/features/visual-baselines/visual-baseline-refused-error'
 export type { CredentialStore } from './src/server/credentials'
 export {
   createCredentialStore,

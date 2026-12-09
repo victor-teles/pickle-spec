@@ -8,15 +8,18 @@ import {
   selectRerunResults,
 } from '@pickle-spec/runner'
 import {
+  isSetupSelection,
   resolveScenarioId,
   type ScenarioSelection,
   type SelectionOptions,
   selectScenarios,
+  withRequiredSetups,
 } from '@pickle-spec/spec'
 import {
   defaultSpecificationGlob,
   type PickleConfig,
 } from '../../configuration/config'
+import { validateProjectSessions } from '../../configuration/project-sessions'
 import { requiredValue } from '../../required-value'
 import { discoverSpecifications, loadPersistedRun } from './inputs'
 import type { ProjectRunOptions } from './types'
@@ -35,6 +38,7 @@ interface PrepareRerunSelectionInput {
   args: ProjectRunOptions
   config: PickleConfig
   specifications: ProjectSpecifications
+  allSpecifications: ProjectSpecifications
   baseSelection: SelectionOptions | undefined
   shardSelection: SelectionOptions['shard']
   historicalDurations: Record<string, number> | undefined
@@ -93,6 +97,7 @@ async function prepareRerunSelection(
   input: PrepareRerunSelectionInput,
 ): Promise<PreparedRunSelection> {
   const {
+    allSpecifications,
     args,
     baseSelection,
     config,
@@ -131,7 +136,7 @@ async function prepareRerunSelection(
   )
   requireSelections(selections, true)
   return {
-    selections,
+    selections: withRequiredSetups(selections, allSpecifications),
     selectedResults,
     profileIds: selectedProfileIds(args, config, selectedResults),
   }
@@ -159,6 +164,20 @@ function filterSpecificationUris(
   )
 }
 
+/**
+ * The shard this run executes: the command's `--shard`, else the selected
+ * suite's or the configuration's `selection.shard`.
+ */
+export function resolvedShard(
+  config: PickleConfig,
+  args: ProjectRunOptions,
+): SelectionOptions['shard'] {
+  const baseSelection = args.suite
+    ? config.suites?.[args.suite]
+    : config.selection
+  return args.selection?.shard ?? baseSelection?.shard
+}
+
 export async function prepareRunSelection(
   store: TestRunStore,
   root: string,
@@ -167,12 +186,15 @@ export async function prepareRunSelection(
 ): Promise<PreparedRunSelection> {
   const specificationPatterns =
     args.pattern ?? config.specifications ?? defaultSpecificationGlob
+  const allSpecifications = await discoverSpecifications(
+    specificationPatterns,
+    args.language ?? config.language,
+    root,
+    args.inlineSpecifications,
+  )
+  validateProjectSessions(allSpecifications, config)
   const specifications = filterSpecificationUris(
-    await discoverSpecifications(
-      specificationPatterns,
-      args.language ?? config.language,
-      root,
-    ),
+    allSpecifications,
     args.specificationUris,
   )
   const suiteSelection = args.suite ? config.suites?.[args.suite] : undefined
@@ -185,7 +207,7 @@ export async function prepareRunSelection(
     )
   }
   const baseSelection = suiteSelection ?? config.selection
-  const shardSelection = args.selection?.shard ?? baseSelection?.shard
+  const shardSelection = resolvedShard(config, args)
   const historicalDurations = shardSelection
     ? await latestHistoricalDurations(store)
     : undefined
@@ -195,6 +217,7 @@ export async function prepareRunSelection(
       args,
       config,
       specifications,
+      allSpecifications,
       baseSelection,
       shardSelection,
       historicalDurations,
@@ -209,11 +232,50 @@ export async function prepareRunSelection(
     args.scenarioIds,
   )
   requireSelections(selections, false)
-  return { selections, profileIds: args.profiles }
+  return {
+    selections: withRequiredSetups(selections, allSpecifications),
+    profileIds: args.profiles,
+  }
+}
+
+function matchesSelectedResult(
+  selectedResults: readonly TestResult[],
+  selection: ScenarioSelection,
+  profileId: string,
+): boolean {
+  return selectedResults.some(
+    (result) =>
+      result.executionTargetProfile.id === profileId &&
+      selectionMatchesResult(selection, result),
+  )
+}
+
+/**
+ * Decides which selection runs on which profile in a rerun. A setup Scenario
+ * runs on every profile where a reselected dependent reuses its session.
+ */
+export function rerunTargetPredicate(
+  selectedResults: readonly TestResult[],
+  selections: readonly ScenarioSelection[],
+): (selection: ScenarioSelection, profileId: string) => boolean {
+  return (selection, profileId) => {
+    if (matchesSelectedResult(selectedResults, selection, profileId)) {
+      return true
+    }
+    const session = selection.scenario.session
+    if (!isSetupSelection(selection) || !session) return false
+    return selections.some(
+      (dependent) =>
+        dependent.scenario.session?.role === 'dependent' &&
+        dependent.scenario.session.name === session.name &&
+        matchesSelectedResult(selectedResults, dependent, profileId),
+    )
+  }
 }
 
 export function selectedTargetFilter(
   selectedResults: readonly TestResult[] | undefined,
+  selections: readonly ScenarioSelection[] = [],
 ):
   | ((
       selection: ScenarioSelection,
@@ -221,13 +283,9 @@ export function selectedTargetFilter(
     ) => boolean)
   | undefined {
   if (!selectedResults) return undefined
+  const includes = rerunTargetPredicate(selectedResults, selections)
   return (
     selection: ScenarioSelection,
     executionTargetProfile: ExecutionTargetProfile,
-  ) =>
-    selectedResults.some(
-      (result) =>
-        result.executionTargetProfile.id === executionTargetProfile.id &&
-        selectionMatchesResult(selection, result),
-    )
+  ) => includes(selection, executionTargetProfile.id)
 }

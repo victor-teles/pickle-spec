@@ -7,6 +7,8 @@ import type {
   ReplayCacheInput,
   ExecutionTargetAdapter,
   ExecutionTargetProfile,
+  SecretValues,
+  SessionStateValue,
   TargetSessionCompletion,
 } from './contracts/execution-target-types'
 import type { RunEvent } from './contracts/run-event-types'
@@ -15,6 +17,7 @@ import type { PlanUse } from '../execution-plans/execution-plan-revision'
 import type { ScenarioAttempt, TestResult } from './contracts/test-result-types'
 
 export * from './contracts/execution-target-types'
+export * from './contracts/exploration-types'
 export * from './contracts/run-event-types'
 export * from './contracts/run-evidence-types'
 export * from './contracts/test-result-types'
@@ -52,6 +55,22 @@ export interface AuthoredReplayExecution {
   planUse: PlanUse
 }
 
+/** Session reuse for one scheduled Scenario, supplied by `runScenarios`. */
+export type ScenarioSessionInput =
+  | {
+      role: 'setup'
+      name: string
+      /** Receives the captured state after the setup steps passed. */
+      capture(state: SessionStateValue): Promise<void>
+      trigger?: 'expired'
+    }
+  | {
+      role: 'dependent'
+      name: string
+      /** Decrypts the captured state for one attempt. */
+      restore(): Promise<SessionStateValue>
+    }
+
 export interface RunScenarioInput extends ExecutionPolicy {
   specification: Specification
   scenario: Scenario
@@ -62,6 +81,8 @@ export interface RunScenarioInput extends ExecutionPolicy {
   projectKey?: string
   cachePolicy?: ExecutionCachePolicy
   applicationRevision?: string
+  session?: ScenarioSessionInput
+  secrets?: SecretValues
   now?: () => Date
   signal?: AbortSignal
   onEvent?: (event: RunEvent) => void | Promise<void>

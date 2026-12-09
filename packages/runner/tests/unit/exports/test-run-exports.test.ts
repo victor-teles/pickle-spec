@@ -171,6 +171,7 @@ test('publishes requested outputs independently without replacing destinations',
     const htmlPath = join(outputsDirectory, 'run.html')
     const archivePath = join(outputsDirectory, 'run.archive.json')
     const allurePath = join(outputsDirectory, 'allure-results')
+    const markdownPath = join(outputsDirectory, 'summary.md')
     await Bun.write(occupiedPath, 'keep-me')
     const runDirectory = join(
       resolveLocalProjectStorage(root, pickleHome).runsDirectory,
@@ -194,7 +195,9 @@ test('publishes requested outputs independently without replacing destinations',
         { format: 'html', path: htmlPath },
         { format: 'archive', path: archivePath },
         { format: 'allure', path: allurePath },
+        { format: 'markdown', path: markdownPath },
       ],
+      redact: (text) => text.replaceAll('run-exports', 'REDACTED'),
     })
 
     expect(outcomes.map(({ status }) => status)).toEqual([
@@ -204,7 +207,12 @@ test('publishes requested outputs independently without replacing destinations',
       'succeeded',
       'succeeded',
       'succeeded',
+      'succeeded',
     ])
+    const markdown = await Bun.file(markdownPath).text()
+    expect(markdown).toContain('## Pickle Spec: passed')
+    expect(markdown).toContain('Test run `REDACTED`')
+    expect(markdown).not.toContain('run-exports')
     expect(await Bun.file(occupiedPath).text()).toBe('keep-me')
     expect(await Bun.file(jsonPath).json()).toMatchObject({ id: run.id })
     expect([

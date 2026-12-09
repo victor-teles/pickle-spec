@@ -71,6 +71,21 @@ If you omit `cdpExtensionId`, the browser must allow Stagehand to load its exten
 
 Treat cloud CDP URLs as secrets because they often contain credentials. Do not commit a credential-bearing `cdpUrl`. The external browser also controls launch settings such as headless mode. Pickle Spec ignores `web.browser.headless` when `cdpUrl` is set.
 
+## Secret handles and sessions
+
+Entries of the `secrets` block can also be referenced in steps as `<secret:NAME>`. The value comes from the environment variable `NAME` first, then from the credential stored in Studio. A secret referenced by a step is never used as a model API key. The optional `sessions` block sets how long a session captured by a setup Scenario stays valid:
+
+```jsonc
+"secrets": {
+  "ADMIN_PASSWORD": { "keychain": "ADMIN_PASSWORD" },
+},
+"sessions": {
+  "admin": { "maxAgeMinutes": 15 },
+},
+```
+
+`maxAgeMinutes` is a whole number from 1 to 1440 and defaults to 30. Each `sessions` key must match a `@pickle:setup:<session>` tag. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
+
 ## Browser environments
 
 The browser environment selects where automation runs. It is separate from the named execution target profile.

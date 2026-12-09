@@ -15,6 +15,8 @@ description: Interpret result states, retry budgets, timeouts, and flaky results
 
 Each Test result contains its attempts and step results. Inspect the final attempt together with earlier attempts when diagnosing a retry.
 
+A Scenario that reuses a session is `skipped` when its setup Scenario did not pass. Its attempt message names the setup, and its `session.outcome` is `setup-failed`. When a session expires, the setup runs again and those attempts are added to the setup result with `session.trigger: "expired"`. They do not count as retries and do not make the result flaky. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
+
 ## Separate retry budgets
 
 Pickle distinguishes infrastructure errors from functional failures. The default configuration allows one infrastructure retry and zero functional retries.

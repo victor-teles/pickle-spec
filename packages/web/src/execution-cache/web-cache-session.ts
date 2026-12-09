@@ -18,8 +18,10 @@ import { createWebAdaptiveRuntime } from './web-cache-adaptive-session'
 import {
   createWebInstructionExecutor,
   validInstructionsForStep,
+  type WebVisualStepRunner,
 } from './web-cache-instructions'
 import {
+  instructionCoversStepSecrets,
   parseWebExecutionCachePayload,
   sealWebCompiledSteps,
   type WebExecutionCachePayload,
@@ -38,6 +40,27 @@ interface CreateWebCacheSessionInput {
   options: WebAdapterOptions
   automation: WebAutomation
   finish: FinishStep
+  visual?: WebVisualStepRunner
+}
+
+/**
+ * Only a cached interaction step hands off to Adaptive mode. A failing
+ * cached assertion stays a plain failure: assertions are never re-resolved,
+ * so a changed outcome is never healed.
+ */
+function replayStepOutcome(
+  execution: StepExecution,
+  step: ScenarioStep,
+): StepExecution {
+  const { replayHandoff, replayStopReason, ...plain } = execution
+  if (
+    execution.state !== 'failed' ||
+    replayStopReason === undefined ||
+    step.type === 'outcome'
+  ) {
+    return plain
+  }
+  return { ...plain, replayDiverged: true, replayStopReason, replayHandoff }
 }
 
 class WebCacheTargetSession implements Omit<StepTargetSession, 'close'> {
@@ -67,12 +90,15 @@ class WebCacheTargetSession implements Omit<StepTargetSession, 'close'> {
         )
       : undefined
     this.compiledSteps = this.cachedPayload ? [...this.cachedPayload.steps] : []
+    const secrets = input.secrets
     this.executor = createWebInstructionExecutor({
       automation,
       baseUrl: options.baseUrl,
       bindings: this.runtimeBindings,
       replay: false,
       options,
+      secrets: secrets ? (name) => secrets.value(name) : undefined,
+      visual: context.visual,
     })
     this.adaptive = createWebAdaptiveRuntime({
       input,
@@ -111,10 +137,15 @@ class WebCacheTargetSession implements Omit<StepTargetSession, 'close'> {
     signal: AbortSignal | undefined,
   ): Promise<StepExecution> {
     const cached = this.cachedPayload?.steps[context.stepIndex]
-    if (!cached || !validInstructionsForStep(cached.instructions, step)) {
+    if (
+      !cached ||
+      !validInstructionsForStep(cached.instructions, step) ||
+      !instructionCoversStepSecrets(cached.instructions, step)
+    ) {
       return {
         state: 'failed',
         replayDiverged: true,
+        replayStopReason: 'invalid-entry',
         resolvedActions: [],
         message: 'Replay diverged: cached web step is not applicable',
       }
@@ -122,9 +153,12 @@ class WebCacheTargetSession implements Omit<StepTargetSession, 'close'> {
     this.executor.setOrigin('cached')
     if (cached.instructions[0]?.kind !== 'navigate') {
       const failed = await this.executor.implicitNavigation([], signal, false)
-      if (failed) return failed
+      if (failed) return replayStepOutcome(failed, step)
     }
-    return this.executor.executeSequence(cached.instructions, signal)
+    return replayStepOutcome(
+      await this.executor.executeSequence(cached.instructions, signal),
+      step,
+    )
   }
 
   private runStep(
@@ -197,11 +231,8 @@ class WebCacheTargetSession implements Omit<StepTargetSession, 'close'> {
   }
 }
 
-export function createWebCacheSession({
-  input,
-  options,
-  automation,
-  finish,
-}: CreateWebCacheSessionInput): Omit<StepTargetSession, 'close'> {
-  return new WebCacheTargetSession({ input, options, automation, finish })
+export function createWebCacheSession(
+  input: CreateWebCacheSessionInput,
+): Omit<StepTargetSession, 'close'> {
+  return new WebCacheTargetSession(input)
 }

@@ -140,6 +140,13 @@ async function materializePersistedRun(
   if (state.metadata.applicationRevision) {
     manifest.applicationRevision = state.metadata.applicationRevision
   }
+  if (state.metadata.shard) manifest.shard = state.metadata.shard
+  if (state.metadata.mergedFrom) {
+    manifest.mergedFrom = state.metadata.mergedFrom
+  }
+  if (state.metadata.exploration) {
+    manifest.exploration = state.metadata.exploration
+  }
   // Write then rename so concurrent readers (Studio, `pickle mcp`) never see a
   // truncated manifest while a run is still materializing.
   const stagedPath = `${state.manifestPath}.${randomUUID()}.tmp`

@@ -10,6 +10,7 @@ import type {
   StudioRunRequest,
   StudioRunSnapshot,
 } from '../../server/contracts'
+import { ExplorationFindings } from '../explorations/exploration-findings'
 import { RunReportMenu } from '../history/run-report-menu'
 import type { LiveResultInspection } from './result/live-result-inspection'
 import type { ResultInspectionLocation } from './result/result-inspection'
@@ -34,7 +35,21 @@ type RunDetailProps = {
   onSelectLocation: (location: ResultInspectionLocation) => void
   onRerun: (request: StudioRunRequest) => Promise<void>
   specificationEditor?: (uri: string) => SpecificationEditorLink | undefined
+  /** Enables the Findings view of exploration runs. */
+  explorations?: RunDetailExplorations
 }
+
+export type RunDetailExplorations = {
+  existingUris: readonly string[]
+  proposalsAvailable: boolean
+  onOpenRun: (runId: string) => void
+  onAccepted?: (uri: string) => void
+}
+
+const explorationRoleLabels = {
+  explore: 'Exploration',
+  confirm: 'Finding confirmation',
+} as const
 
 function useFetchedRunSnapshot(props: RunDetailProps) {
   const [snapshot, setSnapshot] = useState<StudioRunSnapshot>()
@@ -103,6 +118,7 @@ function RunDetailHeader(
   const displayState = props.running ? 'running' : props.manifest.state
   const rerunDisabled =
     props.runsBlocked ||
+    Boolean(props.manifest.exploration) ||
     (props.manifest.state !== 'failed' &&
       props.manifest.state !== 'infrastructure-error')
   function cancelRun() {
@@ -131,6 +147,11 @@ function RunDetailHeader(
             <ResultMark state={displayState} />
             {displayState}
           </Badge>
+          {props.manifest.exploration ? (
+            <Badge>
+              {explorationRoleLabels[props.manifest.exploration.role]}
+            </Badge>
+          ) : null}
         </div>
         {props.manifest.sourceRunId ? (
           <p className="text-xs text-muted-foreground">
@@ -181,8 +202,50 @@ function LoadedRunDetail(
 
       <RunMetadata manifest={manifest} />
 
+      <RunExplorationContext {...props} manifest={manifest} />
+
       <RunResults {...props} running={running} />
     </section>
+  )
+}
+
+function RunExplorationContext(
+  props: RunDetailProps & { manifest: TestRunManifest },
+) {
+  const marker = props.manifest.exploration
+  const explorations = props.explorations
+  if (!marker) return null
+  if (marker.role === 'confirm') {
+    return (
+      <p className="text-sm text-muted-foreground">
+        This run checks an unsaved proposal for finding {marker.findingId}. A
+        failed Scenario confirms the finding.{' '}
+        {marker.runId && explorations ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="link"
+            className="h-auto p-0"
+            onClick={() => explorations.onOpenRun(marker.runId ?? '')}
+          >
+            Open exploration run {marker.runId}
+          </Button>
+        ) : null}
+      </p>
+    )
+  }
+  if (!explorations) return null
+  return (
+    <ExplorationFindings
+      api={props.api}
+      manifest={props.manifest}
+      existingUris={explorations.existingUris}
+      proposalsAvailable={explorations.proposalsAvailable}
+      runsBlocked={props.runsBlocked}
+      onConfirm={props.onRerun}
+      onOpenRun={explorations.onOpenRun}
+      onAccepted={explorations.onAccepted}
+    />
   )
 }
 

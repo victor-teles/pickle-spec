@@ -29,7 +29,8 @@ import {
 } from './run-schedule'
 import type { TestRunExitStatus } from './test-run-exit-status'
 
-export type RunReporterName = 'default' | 'ndjson'
+export const runReporterNames = ['default', 'ndjson'] as const
+export type RunReporterName = (typeof runReporterNames)[number]
 
 export interface RunReporter {
   start(): void

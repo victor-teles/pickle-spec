@@ -2,9 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
 import {
   cacheOutcomeLabel,
+  cacheWriteLabel,
   displayGlossary,
   glossaryTermOrder,
   replayDivergenceHeadline,
+  replayStopReasonLabel,
+  replayStopSummary,
 } from '../../../src/features/glossary/display-glossary'
 import {
   GlossaryPopover,
@@ -15,9 +18,13 @@ test('keeps one plain-language entry for each required domain term', () => {
   expect(glossaryTermOrder.map((id) => displayGlossary[id].term)).toEqual([
     'Adaptive fallback',
     'Cache outcome',
+    'Cache write',
     'Replay divergence',
     'Sealed prefix',
     'Infrastructure error',
+    'Setup Scenario',
+    'Session',
+    'Secret handle',
   ])
   for (const id of glossaryTermOrder) {
     expect(displayGlossary[id].label.length).toBeGreaterThan(0)
@@ -37,6 +44,27 @@ test('labels Cache outcomes and Replay divergence in plain language', () => {
   )
   expect(replayDivergenceHeadline(1, 'restarted-next-attempt')).toBe(
     "Replay didn't match at step 1 → AI restarted the Scenario",
+  )
+})
+
+test('labels why Replay stopped and what happened to the cached path', () => {
+  expect(cacheWriteLabel('unconfirmed')).toBe('Repair needs review')
+  expect(cacheWriteLabel('kept')).toBe('Kept as it was')
+  expect(cacheWriteLabel()).toBe('Not recorded')
+  expect(replayStopReasonLabel('target-not-found')).toBe(
+    'Cached target not found',
+  )
+  expect(
+    replayStopSummary({
+      reason: 'target-not-found',
+      stepIndex: 2,
+      handoff: 'resumed',
+    }),
+  ).toBe(
+    'Cached target not found at step 3 → AI resumed from that step (target-not-found)',
+  )
+  expect(replayStopSummary({ reason: 'invalid-entry' })).toBe(
+    'Cached path is not usable (invalid-entry)',
   )
 })
 

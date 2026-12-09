@@ -9,7 +9,8 @@ import type { CliActions, RunCommandInput } from './command-inputs'
 import { collect, integer, oneOf } from './command-value-parsers'
 import type { ApplicationOutputOptions } from './run/application-output'
 import { parseTestRunOutput } from './run/output-arguments'
-import type { RunReporterName } from './run/run-reporter'
+import { artifactCapturePolicies } from './run/evidence-persistence'
+import { type RunReporterName, runReporterNames } from './run/run-reporter'
 
 interface RunOptions {
   config?: string
@@ -41,6 +42,8 @@ interface RunOptions {
   applicationOutput?: ApplicationOutputOptions
   evidence?: EvidencePersistencePolicy
   watch?: boolean
+  updateSnapshots?: boolean
+  ignoreSnapshots?: boolean
 }
 
 function collectString(value: string, previous: string[]): string[] {
@@ -91,6 +94,12 @@ function runSelection(options: RunOptions): SelectionOptions {
   return selection
 }
 
+function snapshotMode(options: RunOptions): RunCommandInput['snapshots'] {
+  if (options.updateSnapshots) return 'update'
+  if (options.ignoreSnapshots) return 'ignore'
+  return undefined
+}
+
 function runInput(
   pattern: string | undefined,
   options: RunOptions,
@@ -123,6 +132,7 @@ function runInput(
     applicationOutput: options.applicationOutput,
     evidencePersistence: options.evidence,
     watch: options.watch,
+    snapshots: snapshotMode(options),
   }
 }
 
@@ -159,6 +169,13 @@ function addRunExecutionOptions(command: Command): Command {
       oneOf('--screenshot', screenshotModes),
     )
     .option('--application-revision <revision>', 'application revision')
+    .addOption(
+      new Option(
+        '--update-snapshots',
+        'record visual comparison baselines that are missing or changed',
+      ).conflicts('ignoreSnapshots'),
+    )
+    .option('--ignore-snapshots', 'skip visual comparison steps')
 }
 
 function addRunOutputOptions(command: Command): Command {
@@ -179,7 +196,7 @@ function addRunOutputOptions(command: Command): Command {
     .option(
       '--reporter <name>',
       'terminal reporter',
-      oneOf('--reporter', ['default', 'ndjson'] as const),
+      oneOf('--reporter', runReporterNames),
     )
     .option(
       '--application-output <stream>',
@@ -189,7 +206,7 @@ function addRunOutputOptions(command: Command): Command {
     .option(
       '--evidence <policy>',
       'evidence persistence policy',
-      oneOf('--evidence', ['off', 'on-failure', 'always'] as const),
+      oneOf('--evidence', artifactCapturePolicies),
     )
     .option(
       '-w, --watch',

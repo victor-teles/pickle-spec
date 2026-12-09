@@ -35,9 +35,6 @@ interface CreateWebStepFinalizerInput {
 }
 
 interface WebStepFinalizerState extends CreateWebStepFinalizerInput {
-  specificationArtifactId: string
-  scenarioArtifactId: string
-  examplesRowArtifactId?: string
   previousResolvedActionTrace: StepExecution['trace']
   recordingState: WebRecordingState
   recordingStartFailure?: EvidenceAvailability
@@ -183,15 +180,42 @@ function withActionEvidence(execution: StepExecution): StepExecution {
 }
 
 function evidenceDirectory(state: WebStepFinalizerState): string {
+  return webEvidenceDirectory(state.input, state.options)
+}
+
+function evidenceIdentity(input: OpenSessionInput) {
+  return {
+    specification: screenshotIdentity(
+      'specification',
+      input.specification.id ?? input.specification.source.uri,
+    ),
+    scenario: screenshotIdentity(
+      'scenario',
+      input.scenario.id ??
+        input.scenario.template?.name ??
+        (input.runtimeBindings?.length ? 'parameterized' : input.scenario.name),
+    ),
+    examplesRow: input.scenario.examplesRowId
+      ? screenshotIdentity('examples-row', input.scenario.examplesRowId)
+      : undefined,
+  }
+}
+
+/** Directory that holds one Scenario's step evidence before it is copied into a run. */
+export function webEvidenceDirectory(
+  input: OpenSessionInput,
+  options: WebAdapterOptions,
+): string {
+  const identity = evidenceIdentity(input)
   const defaultOutputDirectory = join(
     resolveLocalProjectStorage(process.cwd()).projectDirectory,
     'artifacts',
   )
   return resolve(
-    state.options.screenshots?.outputDir ?? defaultOutputDirectory,
-    state.specificationArtifactId,
-    state.scenarioArtifactId,
-    ...(state.examplesRowArtifactId ? [state.examplesRowArtifactId] : []),
+    options.screenshots?.outputDir ?? defaultOutputDirectory,
+    identity.specification,
+    identity.scenario,
+    ...(identity.examplesRow ? [identity.examplesRow] : []),
   )
 }
 
@@ -296,27 +320,11 @@ export function createWebStepFinalizer({
   automation,
   stepNumber,
 }: CreateWebStepFinalizerInput) {
-  const specificationArtifactId = screenshotIdentity(
-    'specification',
-    input.specification.id ?? input.specification.source.uri,
-  )
-  const scenarioArtifactId = screenshotIdentity(
-    'scenario',
-    input.scenario.id ??
-      input.scenario.template?.name ??
-      (input.runtimeBindings?.length ? 'parameterized' : input.scenario.name),
-  )
-  const examplesRowArtifactId = input.scenario.examplesRowId
-    ? screenshotIdentity('examples-row', input.scenario.examplesRowId)
-    : undefined
   const state: WebStepFinalizerState = {
     input,
     options,
     automation,
     stepNumber,
-    specificationArtifactId,
-    scenarioArtifactId,
-    examplesRowArtifactId,
     previousResolvedActionTrace: [],
     recordingState: { started: false, stopped: false },
     capture: resolveWebArtifactCapture({

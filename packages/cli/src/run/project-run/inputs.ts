@@ -23,10 +23,17 @@ export async function loadExtensions(
   )
 }
 
+/** A Specification source that is not on disk, such as an unsaved proposal. */
+export interface InlineSpecification {
+  uri: string
+  source: string
+}
+
 export async function loadProjectSpecifications(
   patterns: string | string[],
   language: string | undefined,
   root: string,
+  inline: readonly InlineSpecification[] = [],
 ) {
   const paths = new Set<string>()
   for (const pattern of Array.isArray(patterns) ? patterns : [patterns]) {
@@ -38,13 +45,19 @@ export async function loadProjectSpecifications(
     }))
       paths.add(path)
   }
-  if (paths.size === 0) return []
-  const files = await Promise.all(
+  if (paths.size === 0 && inline.length === 0) return []
+  const inlineUris = new Set(inline.map((file) => file.uri))
+  const disk = await Promise.all(
     [...paths].toSorted().map(async (path) => ({
       uri: relative(root, path),
       source: await Bun.file(path).text(),
     })),
   )
+  // An inline source replaces the file at the same path for this run only.
+  const files = [
+    ...disk.filter((file) => !inlineUris.has(file.uri)),
+    ...inline.map((file) => ({ uri: file.uri, source: file.source })),
+  ]
   validateSpecificationMetadata(files, language)
   return files.map((file) =>
     parseSpecification({
@@ -59,11 +72,13 @@ export async function discoverSpecifications(
   patterns: string | string[],
   language: string | undefined,
   root: string,
+  inline: readonly InlineSpecification[] = [],
 ) {
   const specifications = await loadProjectSpecifications(
     patterns,
     language,
     root,
+    inline,
   )
   if (specifications.length === 0) {
     const description = Array.isArray(patterns) ? patterns.join(', ') : patterns

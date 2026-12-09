@@ -3,6 +3,7 @@ import type {
   TestResult,
   TestStepResult,
 } from '@pickle-spec/runner'
+import { replayStopSummary } from '../../glossary/display-glossary'
 import { type ArtifactEvidence, artifactsFor } from './result-evidence'
 
 export type FailureState = 'failed' | 'infrastructure-error'
@@ -23,11 +24,13 @@ export type FailureSummary = {
   /** Recorded message from the failed step, or the attempt when no step carries one. */
   message?: { text: string; origin: 'step' | 'attempt' }
   /**
-   * The outcome the failed step asserted. Only present when the failed step
-   * is itself a Gherkin outcome step; later outcome steps are not recorded
-   * once a Scenario attempt stops.
+   * The outcome the failed step asserted when it is itself a Gherkin outcome
+   * step; otherwise the outcome steps the attempt did not reach, one per
+   * line, as the runner recorded them.
    */
   expectedOutcome?: string
+  /** Where and why Replay stopped in this attempt, when it did. */
+  replayStop?: string
   screenshot?: ArtifactEvidence
   attempt: number
   attemptCount: number
@@ -66,6 +69,18 @@ function failureScreenshot(
   return screenshots.at(-1)
 }
 
+function expectedOutcome(
+  attempt: ScenarioAttempt,
+  failedStep: TestStepResult | undefined,
+): string | undefined {
+  if (failedStep?.step.type === 'outcome') return stepLabel(failedStep)
+  const remaining = attempt.remainingOutcomeSteps ?? []
+  if (remaining.length === 0) return undefined
+  return remaining
+    .map((step) => `${step.keyword.trim()} ${step.text}`)
+    .join('\n')
+}
+
 function failureMessage(
   attempt: ScenarioAttempt,
   failedStep: TestStepResult | undefined,
@@ -102,8 +117,11 @@ export function failureSummary(
         }
       : undefined,
     message: failureMessage(attempt, failedStep),
-    expectedOutcome:
-      failedStep?.step.type === 'outcome' ? stepLabel(failedStep) : undefined,
+    expectedOutcome: expectedOutcome(attempt, failedStep),
+    replayStop:
+      attempt.replayStop && attempt.replayStop.reason !== 'missing-entry'
+        ? replayStopSummary(attempt.replayStop)
+        : undefined,
     screenshot: failureScreenshot(attempt, failedStep),
     attempt: attempt.attempt,
     attemptCount: result.attempts.length,

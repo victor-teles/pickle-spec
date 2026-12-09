@@ -20,8 +20,8 @@
 ## Documentation and changelog
 
 - [ ] Documentation is updated, or no user-visible behavior changed.
-- [ ] `CHANGELOG.md` has a line under `## Unreleased`, or the change is not
-      user-visible.
+- [ ] The title is a Conventional Commit (`feat:`, `fix:`, `docs:`, ...);
+      release-please turns `feat` and `fix` titles into CHANGELOG entries.
 - [ ] No planned feature is described as available.
 
 ## Secrets
@@ -33,8 +33,8 @@
 
 <!-- Delete this section if Studio UI did not change. -->
 
-- [ ] Follows `packages/studio/AGENTS.md` and `DESIGN.md` (shadcn Mira
-      primitives from the registry).
+- [ ] Follows `DESIGN.md` and the Studio section of `CONTRIBUTING.md`
+      (shadcn Mira primitives from the registry).
 - [ ] Keyboard only: every new control is reachable and usable, and focus is
       visible and preserved during live updates.
 - [ ] Reduced motion is honored.

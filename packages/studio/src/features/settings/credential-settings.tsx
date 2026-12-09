@@ -72,14 +72,21 @@ function CredentialReferences(props: { secrets: readonly StudioCredential[] }) {
     )
   }
   return (
-    <ul aria-label="Credential references" className="space-y-1 text-sm">
-      {props.secrets.map((secret) => (
-        <li key={secret.name} className="font-mono text-xs">
-          {secret.name}
-          {secret.present ? ' (present)' : ' (missing)'}
-        </li>
-      ))}
-    </ul>
+    <>
+      <p className="text-sm text-muted-foreground">
+        Steps can use a stored credential as{' '}
+        <code className="font-mono text-xs">{'<secret:NAME>'}</code>; its value
+        never reaches the model.
+      </p>
+      <ul aria-label="Credential references" className="space-y-1 text-sm">
+        {props.secrets.map((secret) => (
+          <li key={secret.name} className="font-mono text-xs">
+            {secret.name}
+            {secret.present ? ' (present)' : ' (missing)'}
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 

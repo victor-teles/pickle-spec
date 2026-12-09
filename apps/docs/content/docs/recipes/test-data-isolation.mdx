@@ -27,9 +27,12 @@ settings that exist today.
 - **Retries.** A retry opens a new browser context, but Pickle Spec does not
   reset application data between attempts. Data that a failed attempt created
   is still there when the retry starts.
-- **Signed-in sessions.** Every attempt starts signed out. Put the sign-in steps
-  in each Scenario or in a `Background`. Reusing a signed-in session across
-  Scenarios is planned and not available.
+- **Signed-in sessions.** Every attempt starts signed out unless it reuses a
+  session. A [setup Scenario](/docs/guides/sessions-and-secrets) can sign in once
+  per run; Scenarios tagged `@pickle:session:<session>` then start from the
+  captured cookies and `localStorage`. Each such attempt still starts from a
+  clean browser context, and a browser process that received restored state is
+  closed afterwards and never reused.
 
 ## Reset data once per run
 

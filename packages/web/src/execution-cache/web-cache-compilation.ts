@@ -6,12 +6,71 @@ import type {
   WebLocator,
   WebTemplate,
 } from './web-cache-schema'
-import { navigationUrl } from './web-step'
+import { navigationUrl, stepSecretNames } from './web-step'
 import {
   appendWebTemplate,
   bindWebTemplate,
   parameterizeWebValue,
+  templateSecretNames,
 } from './web-template'
+
+const secretTokenPattern =
+  /%([A-Za-z_][A-Za-z0-9_]*)%|<secret:([A-Za-z_][A-Za-z0-9_]*)>/g
+
+/** True when a value carries a `%NAME%` or `<secret:NAME>` token for a known secret. */
+function containsSecretToken(
+  value: string,
+  secretNames: readonly string[],
+): boolean {
+  if (value.includes('<secret:')) return true
+  return [...value.matchAll(secretTokenPattern)].some((match) =>
+    secretNames.includes(match[1] ?? match[2] ?? ''),
+  )
+}
+
+/**
+ * Compiles an observed input argument whose `%NAME%` / `<secret:NAME>` tokens
+ * name step secrets into `{ secret }` segments. Literal text around a token
+ * stays literal; a value matching an Outline binding is refused.
+ */
+function compileSecretValue(
+  value: string,
+  bindings: readonly ScenarioVariableBinding[],
+  secretNames: readonly string[],
+): WebTemplate | undefined {
+  const segments: WebTemplate['segments'] = []
+  let offset = 0
+  for (const match of value.matchAll(secretTokenPattern)) {
+    const name = match[1] ?? match[2] ?? ''
+    if (!secretNames.includes(name)) continue
+    const literal = value.slice(offset, match.index)
+    if (literal) segments.push({ literal })
+    segments.push({ secret: name })
+    offset = match.index + match[0].length
+  }
+  const tail = value.slice(offset)
+  if (tail) segments.push({ literal: tail })
+  if (segments.length === 0) segments.push({ literal: value })
+  const leaksBinding = segments.some(
+    (segment) =>
+      'literal' in segment &&
+      bindings.some(
+        (binding) =>
+          binding.value.length > 0 && segment.literal.includes(binding.value),
+      ),
+  )
+  return leaksBinding ? undefined : { segments }
+}
+
+function inputValue(
+  value: string,
+  bindings: readonly ScenarioVariableBinding[],
+  secretNames: readonly string[],
+): WebTemplate | undefined {
+  return secretNames.length > 0
+    ? compileSecretValue(value, bindings, secretNames)
+    : parameterizeWebValue(value, bindings)
+}
 
 const assertionLocatorFields = {
   selector: z
@@ -160,8 +219,10 @@ export function webInstructionVariables(
 export function stepVariableNames(step: ScenarioStep): string[] {
   const variables = new Set<string>()
   const collect = (value: string) => {
-    for (const match of value.matchAll(/<([^>]+)>/g))
-      variables.add(requiredValue(match[1]))
+    for (const match of value.matchAll(/<([^>]+)>/g)) {
+      const name = requiredValue(match[1])
+      if (!name.startsWith('secret:')) variables.add(name)
+    }
   }
   collect(step.text)
   for (const row of step.argument?.dataTable ?? []) {
@@ -183,6 +244,48 @@ export function instructionCoversStepVariables(
   return stepVariableNames(step).every((variable) => referenced.has(variable))
 }
 
+/** Secret names bound by an instruction's input values. */
+export function instructionSecretNames(instruction: WebInstruction): string[] {
+  if (instruction.kind === 'fill' || instruction.kind === 'type') {
+    return templateSecretNames(instruction.value)
+  }
+  if (instruction.kind === 'select-option') {
+    return instruction.values.flatMap(templateSecretNames)
+  }
+  return []
+}
+
+/** Secret names referenced anywhere other than an input value. */
+export function misplacedSecretNames(instruction: WebInstruction): string[] {
+  const templates: WebTemplate[] = []
+  if ('locator' in instruction) templates.push(instruction.locator.selector)
+  if ('url' in instruction) templates.push(instruction.url)
+  if (
+    'expected' in instruction &&
+    instruction.expected instanceof Object &&
+    'segments' in instruction.expected
+  ) {
+    templates.push(instruction.expected)
+  }
+  return templates.flatMap(templateSecretNames)
+}
+
+/** True when every well-formed handle in the step is bound to an input action. */
+export function instructionCoversStepSecrets(
+  instructions: readonly WebInstruction[],
+  step: ScenarioStep,
+): boolean {
+  if (
+    instructions.some(
+      (instruction) => misplacedSecretNames(instruction).length > 0,
+    )
+  ) {
+    return false
+  }
+  const bound = new Set(instructions.flatMap(instructionSecretNames))
+  return stepSecretNames(step).every((name) => bound.has(name))
+}
+
 function locatorFrom(
   selector: string,
   nth: number | undefined,
@@ -199,6 +302,12 @@ export function compileWebAssertion(
   draft: WebAssertionDraft,
   bindings: readonly ScenarioVariableBinding[],
 ): WebInstruction | undefined {
+  if (
+    ('expected' in draft && String(draft.expected).includes('<secret:')) ||
+    ('selector' in draft && draft.selector.includes('<secret:'))
+  ) {
+    return undefined
+  }
   if (draft.kind === 'url-equals') {
     const expected = parameterizeWebValue(draft.expected, bindings)
     return expected ? { kind: draft.kind, expected } : undefined
@@ -232,6 +341,7 @@ function compileCountAssertion(
   const expected = parameterizeWebValue(String(draft.expected), bindings)
   if (expected?.segments.length !== 1) return undefined
   const segment = requiredValue(expected.segments[0])
+  if ('secret' in segment) return undefined
   if (!('literal' in segment))
     return { kind: draft.kind, locator, expected: segment }
   const count = Number(segment.literal)
@@ -243,14 +353,22 @@ function compileCountAssertion(
 export function compileObservedWebAction(
   payload: ObservedActionPayload,
   bindings: readonly ScenarioVariableBinding[],
+  secretNames: readonly string[] = [],
 ): WebInstruction | undefined {
+  if (containsSecretToken(payload.selector, secretNames)) return undefined
   const locator = locatorFrom(payload.selector, undefined, bindings)
   if (!locator) return undefined
   const method = payload.method ?? 'click'
   const args = payload.arguments ?? []
   const simple = compileSimpleAction(method, args, locator)
   if (simple) return simple
-  return compileActionWithArguments(method, args, locator, bindings)
+  return compileActionWithArguments(
+    method,
+    args,
+    locator,
+    bindings,
+    secretNames,
+  )
 }
 
 function compileSimpleAction(
@@ -269,16 +387,17 @@ function compileActionWithArguments(
   args: readonly string[],
   locator: WebLocator,
   bindings: readonly ScenarioVariableBinding[],
+  secretNames: readonly string[],
 ): WebInstruction | undefined {
   switch (method) {
     case 'fill':
     case 'type': {
       if (args.length !== 1) return undefined
-      const value = parameterizeWebValue(requiredValue(args[0]), bindings)
+      const value = inputValue(requiredValue(args[0]), bindings, secretNames)
       return value ? { kind: method, locator, value } : undefined
     }
     case 'selectOption':
-      return compileSelectOption(locator, args, bindings)
+      return compileSelectOption(locator, args, bindings, secretNames)
     case 'waitForSelector':
       return compileWaitFor(locator, args)
     default:
@@ -290,9 +409,10 @@ function compileSelectOption(
   locator: WebLocator,
   args: readonly string[],
   bindings: readonly ScenarioVariableBinding[],
+  secretNames: readonly string[],
 ): WebInstruction | undefined {
   if (args.length === 0) return undefined
-  const values = args.map((value) => parameterizeWebValue(value, bindings))
+  const values = args.map((value) => inputValue(value, bindings, secretNames))
   return values.every((value) => value !== undefined)
     ? { kind: 'select-option', locator, values: values }
     : undefined

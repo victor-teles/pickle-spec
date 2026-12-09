@@ -1,6 +1,7 @@
 import { resolveScenarioId } from '../identity/identity'
 import type { Scenario, Specification } from '../parsing/specification'
 import { requiredValue } from '../required-value'
+import { ignoreTag } from './ignore-tag'
 import type { ScenarioSelection, Shard } from './selection'
 
 type RankedSelection = {
@@ -115,7 +116,12 @@ export function selectShard(input: SelectShardInput): ScenarioSelection[] {
       selectionKey(specification, scenario),
     ),
   )
-  return input.selected.filter(({ specification, scenario }) =>
-    selectedKeys.has(selectionKey(specification, scenario)),
+  // @ignore Scenarios are not shard positions; shard 1 records them as
+  // skipped so merged shards equal the unsharded Test run.
+  const recordsIgnored = input.shard.index === 1
+  return input.selected.filter(
+    ({ specification, scenario }) =>
+      selectedKeys.has(selectionKey(specification, scenario)) ||
+      (recordsIgnored && scenario.tags.includes(ignoreTag)),
   )
 }

@@ -16,3 +16,10 @@ test('rejects unsupported or incomplete Test run output requests', () => {
     '--output requires format=path',
   )
 })
+
+test('parses a Markdown summary output', () => {
+  expect(parseTestRunOutput('markdown=summary.md')).toEqual({
+    format: 'markdown',
+    path: 'summary.md',
+  })
+})

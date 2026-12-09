@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { buttonVariants } from '../../../components/ui/button'
+import { Button, buttonVariants } from '../../../components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +14,8 @@ type RunsHeaderProps = {
   selectedRunCount: number
   onCompareSelected: () => void
   onImportArchive: (file?: File) => void
+  /** Opens the Explore dialog; absent when this Studio cannot start explorations. */
+  onExplore?: () => void
 }
 
 export function RunsHeader(props: RunsHeaderProps) {
@@ -46,6 +48,11 @@ export function RunsHeader(props: RunsHeaderProps) {
             event.currentTarget.value = ''
           }}
         />
+        {props.onExplore ? (
+          <Button type="button" variant="outline" onClick={props.onExplore}>
+            Explore…
+          </Button>
+        ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger
             type="button"

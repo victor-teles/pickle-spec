@@ -7,14 +7,24 @@ import type {
   TargetSessionCompletion,
 } from '../run-scenario-types'
 import { executeWithDeadline, validateCompletion } from './scenario-deadlines'
-import { recordExecutionError, stampDiagnostic } from './scenario-diagnostics'
+import { errorMessage } from './scenario-deadlines'
+import {
+  recordExecutionError,
+  runnerDiagnostic,
+  stampDiagnostic,
+} from './scenario-diagnostics'
 import {
   type AttemptProgress,
   attemptIdentity,
   type RecordStep,
   type SessionExecutionContext,
 } from './scenario-execution-context'
-import { publicStepExecution, templateStepAt } from './scenario-runtime'
+import {
+  publicStepExecution,
+  redactString,
+  stringContainsBinding,
+  templateStepAt,
+} from './scenario-runtime'
 import { executeStepSession } from './scenario-step-session'
 
 interface RecordExecutionInput {
@@ -64,9 +74,15 @@ export async function recordStepExecution(
     trace: projected.execution.trace?.length
       ? projected.execution.trace
       : undefined,
+    visual: projected.execution.visual,
   })
   if (execution.replayDiverged) {
     progress.replayDiverged = true
+    progress.replayStop ??= {
+      reason: execution.replayStopReason ?? 'action-failed',
+      stepIndex,
+      handoff: 'none',
+    }
     progress.state = 'failed'
     progress.message = projected.execution.message
     return false
@@ -143,6 +159,47 @@ async function closeTargetSession(
   }
 }
 
+async function captureSetupSession(
+  session: TargetSession,
+  context: SessionExecutionContext,
+): Promise<void> {
+  const sessionInput = context.input.session
+  const progress = context.progress
+  if (
+    sessionInput?.role !== 'setup' ||
+    progress.state !== 'passed' ||
+    context.input.signal?.aborted
+  ) {
+    return
+  }
+  try {
+    if (!session.captureSessionState) {
+      throw new Error(
+        'The execution target adapter does not implement captureSessionState',
+      )
+    }
+    await sessionInput.capture(await session.captureSessionState())
+    progress.sessionCaptured = true
+  } catch (error) {
+    const rawMessage = errorMessage(error)
+    progress.runtimeValueExposed ||= stringContainsBinding(
+      rawMessage,
+      context.bindings,
+    )
+    progress.state = 'failed'
+    progress.message =
+      'Setup Scenario passed but its session state could not be captured: ' +
+      redactString(rawMessage, context.bindings)
+    progress.diagnostics.push(
+      runnerDiagnostic(
+        context.input,
+        progress.message,
+        context.latestOccurredAt(),
+      ),
+    )
+  }
+}
+
 export async function executeTargetSession(
   session: TargetSession,
   scenarioWallStartedAt: number,
@@ -156,7 +213,9 @@ export async function executeTargetSession(
     ) {
       return undefined
     }
-    return await completeTargetSession(session, context)
+    const completion = await completeTargetSession(session, context)
+    await captureSetupSession(session, context)
+    return completion
   } finally {
     await closeTargetSession(session, context)
   }
@@ -197,6 +256,11 @@ async function executeScenarioSession(
     }
     if (scenarioExecution.replayDiverged) {
       progress.replayDiverged = true
+      progress.replayStop ??= {
+        reason: 'action-failed',
+        stepIndex: Math.max(0, scenarioExecution.stepExecutions.length - 1),
+        handoff: 'none',
+      }
       progress.state = 'failed'
       progress.message ??= 'Replay diverged from the deterministic Scenario'
     } else if (input.mode === 'replay') {

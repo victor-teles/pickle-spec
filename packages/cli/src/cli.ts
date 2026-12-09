@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
 
+import { runReportCommand } from './ci/github-report'
 import type { CliActions } from './command-inputs'
 import { createCliProgram } from './command-program'
 import { checkProject, migrateProject } from './configuration/project'
 import { initializeProject } from './configuration/project-init'
 import { runDoctorCommand } from './doctor/doctor'
+import { runExploreCommand } from './explore/explore-command'
 import { runCacheCommand } from './execution-cache/cache'
 import { runMcpCommand } from './mcp/mcp-command'
 import { runAppsCommand } from './mobile/apps'
@@ -14,6 +16,7 @@ import {
   importRunArchiveCommand,
 } from './run/run-archive-commands'
 import { runCommand } from './run/run-command'
+import { runMergeCommand } from './run/run-merge-command'
 import { runWatchCommand } from './run/run-watch'
 import { runStudioCommand } from './studio/studio-command'
 import { errorMessage } from './terminal/command-error'
@@ -36,10 +39,13 @@ const actions: CliActions = {
   compare: compareRuns,
   importArchive: importRunArchiveCommand,
   exportRun: exportRunCommand,
+  merge: runMergeCommand,
+  report: (input) => runReportCommand(input),
   apps: runAppsCommand,
   cache: runCacheCommand,
   doctor: runDoctorCommand,
   mcp: runMcpCommand,
+  explore: (input) => runExploreCommand(input),
 }
 
 try {

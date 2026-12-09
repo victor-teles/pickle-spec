@@ -35,12 +35,23 @@ for (const page of requiredPages) {
   }
 }
 
+// Site routes that docs pages may link to, outside the docs content.
+const siteRoutes = new Map([
+  ['/llms.txt', 'src/app/llms.txt/route.ts'],
+  ['/llms-full.txt', 'src/app/llms-full.txt/route.ts'],
+])
+for (const routeFile of siteRoutes.values()) {
+  if (!(await Bun.file(resolve(docsRoot, routeFile)).exists())) {
+    throw new Error(`Missing site route: ${routeFile}`)
+  }
+}
+
 const contentRoot = resolve(docsRoot, 'content/docs')
 for await (const page of new Bun.Glob('**/*.mdx').scan(contentRoot)) {
   const content = await Bun.file(resolve(contentRoot, page)).text()
   for (const match of content.matchAll(/\]\(([^)]+)\)|href="([^"]+)"/g)) {
     const href = (match[1] ?? match[2])?.split('#')[0]
-    if (!href || /^https?:/.test(href)) continue
+    if (!href || /^https?:/.test(href) || siteRoutes.has(href)) continue
     const target = href.startsWith('/docs')
       ? resolve(contentRoot, `.${href.slice(5)}`)
       : resolve(contentRoot, dirname(page), href)

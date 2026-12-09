@@ -1,10 +1,40 @@
+import type { LLMsOptions } from 'fumadocs-core/mdx-plugins/remark-llms'
 import { loader } from 'fumadocs-core/source'
 import { applyMdxPreset } from 'fumadocs-mdx/config'
 import { defineDocs } from 'fumadocs-mdx/macro'
 
+/**
+ * The Markdown variant keeps one command per package-manager tab group: the
+ * npm tab's code block, without the tab markup. An empty string keeps the
+ * default output for every other node.
+ */
+const llmsMarkdownOptions: LLMsOptions = {
+  stringify(node, _parent, state, info) {
+    const npmTab =
+      node.type === 'mdxJsxFlowElement' && node.name === 'CodeBlockTabs'
+        ? node.children.find(
+            (child) =>
+              child.type === 'mdxJsxFlowElement' &&
+              child.name === 'CodeBlockTab' &&
+              child.attributes.some(
+                (attribute) =>
+                  attribute.type === 'mdxJsxAttribute' &&
+                  attribute.name === 'value' &&
+                  attribute.value === 'npm',
+              ),
+          )
+        : undefined
+    return npmTab && 'children' in npmTab
+      ? state.containerFlow(npmTab, info)
+      : ''
+  },
+}
+
 const docs = defineDocs({
   dir: 'content/docs',
   docs: {
+    // Exports each page's processed Markdown for /llms-full.txt and the .md routes.
+    postprocess: { includeProcessedMarkdown: llmsMarkdownOptions },
     mdxOptions: applyMdxPreset({
       remarkNpmOptions: {
         persist: { id: 'package-manager' },

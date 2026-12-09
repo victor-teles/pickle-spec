@@ -95,7 +95,8 @@
     "pickle/no-cast-helper": "error",
     "pickle/no-inline-cast-type": "error",
     "pickle/no-screaming-snake-case": "error",
-    "pickle/studio-ui-primitives": "error"
+    "pickle/studio-ui-primitives": "error",
+    "pickle/no-inline-choice-list": "error"
   },
   "plugins": ["oxc", "typescript", "unicorn", "import"],
   "options": {

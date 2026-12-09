@@ -9,7 +9,8 @@ import {
   defaultSpecificationGlob,
 } from './config'
 
-export type InitAdapter = 'web' | 'custom'
+export const initAdapters = ['web', 'custom'] as const
+export type InitAdapter = (typeof initAdapters)[number]
 
 export interface InitializeProjectOptions {
   cwd?: string
@@ -409,6 +410,10 @@ export async function initializeProject(
     reportSteps(report, 'Next:', [...nextSteps, 'pickle run', 'pickle studio'])
   }
   if (options.ci) {
-    reportSteps(report, 'CI:', await initializeCiWorkflow(cwd, report))
+    reportSteps(
+      report,
+      'CI:',
+      await initializeCiWorkflow(cwd, report, options.ci),
+    )
   }
 }

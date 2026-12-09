@@ -5,7 +5,10 @@ import {
   type TestResult,
   type TestStepResult,
   evidenceKinds,
+  scenarioSessionOutcomes,
+  scenarioSessionRoles,
   testRunSchemaVersion,
+  visualComparisonOutcomes,
 } from '../../execution/run-scenario-types'
 
 import type { TestRunManifest } from '../test-run-store'
@@ -14,20 +17,46 @@ import {
   artifactSchema,
   cacheOutcomeSchema,
   cacheUncacheableReasonSchema,
+  cacheWriteOutcomeSchema,
   diagnosticEntrySchema,
   evidenceStateSchema,
   executionTargetProfileSchema,
+  mergedFromSchema,
   nonNegativeIntegerSchema,
   positiveIntegerSchema,
+  replayStopSchema,
   resultStateSchema,
   scenarioIdentitySchema,
   scenarioStepSchema,
   specificationIdentitySchema,
+  testRunShardSchema,
   timestampSchema,
   traceEntrySchema,
   validateTiming,
 } from './run-schema-primitives'
 import { planUseSchema } from '../../execution-plans/execution-plan-revision'
+import {
+  explorationRecordSchema,
+  testRunExplorationSchema,
+} from './exploration-schema'
+
+const visualComparisonSchema = z.object({
+  name: z.string().min(1),
+  baseline: z.string().min(1),
+  outcome: z.enum(visualComparisonOutcomes),
+  differentPixels: nonNegativeIntegerSchema.optional(),
+  totalPixels: nonNegativeIntegerSchema.optional(),
+  maxDiffPixels: nonNegativeIntegerSchema.optional(),
+  threshold: z.number().min(0).max(1).optional(),
+  reason: z.string().optional(),
+  artifacts: z
+    .object({
+      expected: z.string().min(1).optional(),
+      actual: z.string().min(1).optional(),
+      diff: z.string().min(1).optional(),
+    })
+    .optional(),
+})
 
 export const testStepResultSchema: z.ZodType<TestStepResult> = z
   .object({
@@ -42,6 +71,7 @@ export const testStepResultSchema: z.ZodType<TestStepResult> = z
     artifacts: z.array(artifactSchema).optional(),
     diagnostics: z.array(diagnosticEntrySchema).optional(),
     trace: z.array(traceEntrySchema).optional(),
+    visual: visualComparisonSchema.optional(),
   })
   .superRefine(validateTiming)
 
@@ -174,6 +204,29 @@ function validateApplicationOutputAvailability(
   }
 }
 
+const remainingOutcomeStepSchema = z.object({
+  index: nonNegativeIntegerSchema,
+  keyword: z.string(),
+  text: z.string(),
+})
+
+const cacheRepairSchema = z.object({
+  steps: z.array(
+    z.object({
+      index: nonNegativeIntegerSchema,
+      cached: z.array(z.string()),
+      repaired: z.array(z.string()),
+    }),
+  ),
+})
+
+const scenarioAttemptSessionSchema = z.object({
+  name: z.string().min(1),
+  role: z.enum(scenarioSessionRoles),
+  outcome: z.enum(scenarioSessionOutcomes),
+  trigger: z.literal('expired').optional(),
+})
+
 export const scenarioAttemptSchema: z.ZodType<ScenarioAttempt> = z
   .object({
     attempt: positiveIntegerSchema,
@@ -196,6 +249,12 @@ export const scenarioAttemptSchema: z.ZodType<ScenarioAttempt> = z
       .optional(),
     diagnostics: z.array(diagnosticEntrySchema).optional(),
     planUse: planUseSchema.optional(),
+    session: scenarioAttemptSessionSchema.optional(),
+    replayStop: replayStopSchema.optional(),
+    cacheWrite: cacheWriteOutcomeSchema.optional(),
+    remainingOutcomeSteps: z.array(remainingOutcomeStepSchema).optional(),
+    repair: cacheRepairSchema.optional(),
+    exploration: explorationRecordSchema.optional(),
   })
   .superRefine((attempt, context) => {
     validateTiming(attempt, context)
@@ -236,6 +295,9 @@ export const testRunManifestSchema: z.ZodType<TestRunManifest> = z
     sourceRunId: z.string().optional(),
     suite: z.string().optional(),
     applicationRevision: z.string().optional(),
+    shard: testRunShardSchema.optional(),
+    mergedFrom: mergedFromSchema.optional(),
+    exploration: testRunExplorationSchema.optional(),
     state: resultStateSchema,
     results: z.array(testResultSchema),
   })

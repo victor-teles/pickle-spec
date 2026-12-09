@@ -1,6 +1,6 @@
 ---
 title: GitHub Actions with cache-only runs and JUnit
-description: Run Specifications in GitHub Actions without model inference, read the JUnit file, split the run into shards, and rerun failures locally.
+description: Run Specifications in GitHub Actions without model inference, read the JUnit file and job summary, split the run into shards and merge them, and rerun failures locally.
 ---
 
 Start from the workflow that `pickle init --ci github` generates.
@@ -27,7 +27,17 @@ The run step of the generated workflow is:
     bunx pickle run $mode \
       --output junit=pickle-results/junit.xml \
       --output html=pickle-results/report.html \
-      --output archive=pickle-results/run.archive.json
+      --output archive=pickle-results/run.archive.json \
+      --output markdown=pickle-results/summary.md
+```
+
+After the upload step, a report step writes the run summary to the job
+summary page:
+
+```yaml
+- name: Report Pickle Spec results
+  if: always()
+  run: bunx pickle report github --report-url "${{ steps.results.outputs.artifact-url }}"
 ```
 
 Pull requests and pushes run with `--cache-only` and make no model calls. Fill
@@ -53,7 +63,11 @@ files are still written.
 
 Each test case also carries properties from its final attempt:
 `execution-mode`, `cache-outcome`, and `inference-count`, plus
-`cache-uncacheable-reason`, `failure-kind`, and `flaky` when they apply. The
+`cache-uncacheable-reason`, `failure-kind`, and `flaky` when they apply.
+`failure-kind` is `cache-miss` only when Replay could not run the cached
+steps. When a complete Replay runs every cached step and an assertion fails,
+the test case has `cache-outcome=hit` and no `failure-kind`: the application
+failed, not the cache. The
 file does not record durations. A Scenario that Replayed in a cache-only run
 looks like this:
 
@@ -68,15 +82,29 @@ looks like this:
   </testcase>
 ```
 
-The generated workflow uploads `junit.xml` in the `pickle-results` artifact. It
-does not publish results to the GitHub interface. To get test annotations, pass
-`pickle-results/junit.xml` to the JUnit reporting action you already use. A
-pull request summary from Pickle Spec is planned and not available.
+The generated workflow uploads `junit.xml` in the `pickle-results` artifact.
+To get test annotations, pass `pickle-results/junit.xml` to the JUnit
+reporting action you already use.
+
+## Read the job summary and pull request comment
+
+`pickle report github` appends a Markdown summary to the job summary: counts
+by state, Replay and Adaptive mode counts, Cache outcomes, and up to 20
+failures with the failing step, the failure kind (`cache miss`,
+`application failure`, or `infrastructure error`), and the message. The link
+at the end opens the uploaded `pickle-results` artifact.
+
+With `--comment`, `GITHUB_TOKEN` in the step environment, and the
+`pull-requests: write` permission, the step also keeps one pull request
+comment per job and updates it on later runs. See
+[Job summary and pull request comment](/docs/guides/ci#job-summary-and-pull-request-comment).
+`--output markdown=<path>` writes the same summary to a file.
 
 ## Split the run into shards
 
 This variant replaces the generated workflow. One job fills the cache without
-shards. Three shard jobs then run cache-only and upload one artifact each:
+shards. Three shard jobs then run cache-only and upload one archive each. A
+merge job combines them into one Test run and reports it:
 
 ```yaml
 name: Pickle Spec
@@ -94,6 +122,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   fill-cache:
@@ -159,6 +188,38 @@ jobs:
           name: pickle-results-${{ matrix.shard }}
           path: pickle-results/
           if-no-files-found: ignore
+
+  merge:
+    name: Merge and report results
+    needs: specifications
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pickle-results-*
+          path: shards
+      - name: Merge shard archives
+        run: |
+          bunx pickle merge shards/*/run.archive.json \
+            --output html=pickle-results/report.html \
+            --output archive=pickle-results/run.archive.json \
+            --output junit=pickle-results/junit.xml
+      - name: Upload merged results
+        id: results
+        uses: actions/upload-artifact@v4
+        with:
+          name: pickle-results
+          path: pickle-results/
+      - name: Report Pickle Spec results
+        run: bunx pickle report github --comment --report-url "${{ steps.results.outputs.artifact-url }}"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 ```
 
 Replace `ANTHROPIC_API_KEY` with the variable that `pickle init --ci github`
@@ -171,6 +232,13 @@ printed for your model provider.
 - `if: ${{ !cancelled() }}` lets the shard jobs run when `fill-cache` is
   skipped, which is the case for pull requests and pushes.
 - `fail-fast: false` keeps the other shards running when one shard fails.
+- The `merge` job runs after every shard, also when a shard failed. It fails
+  only when an archive is missing or the archives do not form one Test run,
+  for example a missing shard. `pickle merge` and `pickle report` do not fail
+  on test results; the shard jobs already did.
+- `pickle report` in the `merge` job reports the merged run, the most recent
+  finished run in that job. Drop `--comment`, the `env`, and
+  `pull-requests: write` to write only the job summary.
 
 This variant always runs cache-only. It suits an application revision that
 changes less often than commits, such as a deployment identifier passed with
@@ -189,6 +257,9 @@ another on one computer and expect a partition. Each run adds history and can
 change the split for the next shard, so shards can overlap or miss Scenarios.
 
 ## Exit codes
+
+These are the exit codes of `pickle run`. `pickle merge` and `pickle report`
+exit `0` or `2` and never reflect Test results.
 
 | Code  | Meaning                                                                           |
 | ----- | --------------------------------------------------------------------------------- |
@@ -225,3 +296,13 @@ misses. The Adaptive fill passed, and the next cache-only run Replayed 11 of
 no run history, ran 4, 4, and 3 Scenarios without overlap. An archive import
 followed by `--rerun <id> --failures` reran the one failed Scenario. The hosted
 GitHub Actions workflows were not run.
+
+The job summary, pull request comment, and shard merge were checked on
+2026-12-06 against revision `9f4d54c` plus unreleased working-tree changes:
+an integration test ran three shard archives of a 7-Scenario project (one
+`@ignore`, one failing) through `pickle merge` and got the same Test results,
+states, and run state as one unsharded run; `pickle report github --comment`
+against a local stub of the GitHub REST API created one comment, then updated
+it, and appended to an existing job summary file. The generated workflow was
+parsed with `Bun.YAML.parse`. The hosted GitHub Actions run, the real GitHub
+API, `actions/download-artifact`, and the `artifact-url` output were not run.

@@ -12,12 +12,15 @@ import {
   cacheUncacheableReasonSchema,
   executionCacheKeySchema,
   executionTargetProfileSchema,
+  mergedFromSchema,
   nonNegativeIntegerSchema,
   positiveIntegerSchema,
+  replayStopReasonSchema,
   runEventScopeSchema,
   scenarioIdentitySchema,
   scenarioStepSchema,
   specificationIdentitySchema,
+  testRunShardSchema,
   timestampSchema,
 } from './run-schema-primitives'
 import {
@@ -25,6 +28,7 @@ import {
   testStepResultSchema,
 } from './test-result-schema'
 import { planUseSchema } from '../../execution-plans/execution-plan-revision'
+import { testRunExplorationSchema } from './exploration-schema'
 
 const eventEnvelope = {
   schemaVersion: z.union([z.literal(testRunSchemaVersion), z.literal(3)]),
@@ -43,7 +47,6 @@ const cacheEventTypes = [
   'cache-hit',
   'cache-miss',
   'cache-refresh',
-  'replay-diverged',
   'adaptive-fallback-started',
   'cache-written',
 ] as const
@@ -76,6 +79,9 @@ export const runEventSchema: z.ZodType<RunEvent> = z
         suite: z.string().optional(),
         applicationRevision: z.string().optional(),
         evidencePersistence: z.enum(['off', 'on-failure', 'always']).optional(),
+        shard: testRunShardSchema.optional(),
+        mergedFrom: mergedFromSchema.optional(),
+        exploration: testRunExplorationSchema.optional(),
       }),
     }),
     z.object({
@@ -103,6 +109,13 @@ export const runEventSchema: z.ZodType<RunEvent> = z
       action: actionEvidenceSchema,
     }),
     ...cacheEventSchemas,
+    z.object({
+      ...eventEnvelope,
+      type: z.literal('replay-diverged'),
+      cacheKey: executionCacheKeySchema,
+      scope: runEventScopeSchema,
+      reason: replayStopReasonSchema.optional(),
+    }),
     z.object({
       ...eventEnvelope,
       type: z.literal('cache-uncacheable'),

@@ -34,8 +34,10 @@ export async function loadLatestResults(
 ): Promise<StudioLatestResults> {
   const store = openTestRunStore({ root })
   const runLimit = input.runLimit ?? defaultLatestResultRunLimit
+  // Exploration and finding confirmation runs test unsaved proposals, not
+  // the project's Specifications, so they never set a latest result.
   const finishedRuns = (await store.list())
-    .filter((run) => run.finishedAt)
+    .filter((run) => run.finishedAt && !run.exploration)
     .toSorted(newestFirst)
   const latest = new Map<string, StudioLatestResult>()
   const scanned = finishedRuns.slice(0, runLimit)

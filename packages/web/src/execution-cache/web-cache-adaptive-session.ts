@@ -5,10 +5,15 @@ import type {
   StepExecution,
   StepExecutionContext,
 } from '@pickle-spec/runner'
-import type { ScenarioStep } from '@pickle-spec/spec'
+import {
+  type ScenarioStep,
+  type VisualStepParse,
+  visualStepOf,
+} from '@pickle-spec/spec'
 import type { WebAutomation } from '../adapter/automation/web-automation'
 import type { WebAdapterOptions } from '../adapter/configuration/web-options'
 import { captureWebAction } from '../evidence/web-action-evidence'
+import { visualInstruction } from './web-cache-instructions'
 import {
   compileAssertionDrafts,
   definedInstructions,
@@ -22,6 +27,7 @@ import {
   compileObservedWebAction,
   compileWebAssertion,
   compileWebNavigation,
+  instructionCoversStepSecrets,
   instructionCoversStepVariables,
   parseObservedActionPayload,
   stepVariableNames,
@@ -29,11 +35,36 @@ import {
   type WebInstruction,
 } from './web-execution-cache'
 import {
+  handoffInstruction,
   navigationTarget,
   navigationUrl,
   observeInstruction,
   promptFor,
+  secretPrompt,
+  stepSecretNames,
 } from './web-step'
+
+const neverToAgent = 'Pickle Spec never sends secret values to the agent.'
+
+function secretBindingFailure(secretNames: readonly string[]): StepExecution {
+  const handles = secretNames.map((name) => `<secret:${name}>`).join(', ')
+  return {
+    state: 'failed',
+    resolvedActions: [],
+    message: `Could not bind ${handles} to a deterministic input action. ${neverToAgent}`,
+  }
+}
+
+function secretPlacementFailure(secretNames: readonly string[]): StepExecution {
+  const handles = secretNames.map((name) => `<secret:${name}>`).join(', ')
+  return {
+    state: 'failed',
+    resolvedActions: [],
+    message:
+      `${handles} cannot be used in a navigation or outcome step. ` +
+      `Use it in a context or action step. ${neverToAgent}`,
+  }
+}
 
 type WebInstructionRuntime = {
   executeSequence(
@@ -258,6 +289,52 @@ class AdaptiveWebRuntime implements WebAdaptiveRuntime {
     }
   }
 
+  /**
+   * Binds a step's secret handles to deterministic input actions. The model
+   * sees only `%NAME%` placeholders; when the observed actions do not cover
+   * every handle the step fails, and it is never handed to `act`.
+   */
+  private async adaptiveSecretAction(
+    prompt: string,
+    templateStep: ScenarioStep,
+    secretNames: readonly string[],
+    index: number,
+    signal: AbortSignal | undefined,
+  ): Promise<StepExecution> {
+    const instructions: WebInstruction[] = []
+    const navigationFailure = await this.context.executor.implicitNavigation(
+      instructions,
+      signal,
+    )
+    if (navigationFailure) return navigationFailure
+    const actions = await observeActions(
+      this.context.automation,
+      secretPrompt(prompt),
+      signal,
+      () => this.context.inference.count++,
+      { secretNames },
+    )
+    const compiled = actions.map((action) => {
+      const payload = parseObservedActionPayload(action.handle)
+      return payload
+        ? compileObservedWebAction(payload, this.runtimeBindings, secretNames)
+        : undefined
+    })
+    if (
+      actions.length > 0 &&
+      definedInstructions(compiled) &&
+      instructionCoversStepVariables(compiled, templateStep) &&
+      instructionCoversStepSecrets(compiled, templateStep)
+    ) {
+      instructions.push(...compiled)
+      return this.executeCompiledStep(instructions, compiled, index, signal)
+    }
+    this.context.uncacheable.reason = 'non-deterministic-action'
+    const failure = secretBindingFailure(secretNames)
+    const pendingActions = this.context.executor.takePendingActions()
+    return { ...failure, resolvedActions: pendingActions }
+  }
+
   private async adaptiveAction(
     prompt: string,
     templateStep: ScenarioStep,
@@ -265,6 +342,16 @@ class AdaptiveWebRuntime implements WebAdaptiveRuntime {
     signal: AbortSignal | undefined,
     context: StepExecutionContext,
   ): Promise<StepExecution> {
+    const secretNames = stepSecretNames(templateStep)
+    if (secretNames.length > 0) {
+      return this.adaptiveSecretAction(
+        prompt,
+        templateStep,
+        secretNames,
+        index,
+        signal,
+      )
+    }
     const instructions: WebInstruction[] = []
     const navigationFailure = await this.context.executor.implicitNavigation(
       instructions,
@@ -309,13 +396,44 @@ class AdaptiveWebRuntime implements WebAdaptiveRuntime {
       : execution
   }
 
+  /**
+   * A visual step compiles to a cached `match-screenshot` instruction without
+   * the model, so Adaptive mode and Replay run the same comparison.
+   */
+  private async adaptiveVisual(
+    parsed: VisualStepParse,
+    index: number,
+    signal: AbortSignal | undefined,
+  ): Promise<StepExecution> {
+    if (parsed.kind === 'invalid') {
+      this.context.uncacheable.reason ??= 'non-deterministic-assertion'
+      return { state: 'failed', resolvedActions: [], message: parsed.message }
+    }
+    const instructions: WebInstruction[] = []
+    const navigationFailure = await this.context.executor.implicitNavigation(
+      instructions,
+      signal,
+    )
+    if (navigationFailure) return navigationFailure
+    const compiled = visualInstruction(parsed.visual)
+    instructions.push(compiled)
+    return this.executeCompiledStep(instructions, [compiled], index, signal)
+  }
+
   executeStep(
     step: ScenarioStep,
     prompt: string,
     context: StepExecutionContext,
     signal: AbortSignal | undefined,
   ): Promise<StepExecution> {
+    const visual = visualStepOf(context.templateStep)
+    if (visual) return this.adaptiveVisual(visual, context.stepIndex, signal)
     const target = navigationTarget(prompt)
+    const secretNames = stepSecretNames(context.templateStep)
+    if (secretNames.length > 0 && (target || step.type === 'outcome')) {
+      this.context.uncacheable.reason = 'non-deterministic-action'
+      return Promise.resolve(secretPlacementFailure(secretNames))
+    }
     if (target) {
       return this.adaptiveNavigation(
         context.templateStep,
@@ -335,7 +453,7 @@ class AdaptiveWebRuntime implements WebAdaptiveRuntime {
           context,
         )
       : this.adaptiveAction(
-          observeInstruction(step),
+          handoffInstruction(observeInstruction(step), context.handoff),
           context.templateStep,
           context.stepIndex,
           signal,

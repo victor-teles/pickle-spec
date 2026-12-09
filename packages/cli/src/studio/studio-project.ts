@@ -1,5 +1,8 @@
 import { basename } from 'node:path'
-import type { ExecutionTargetAdapter } from '@pickle-spec/runner'
+import type {
+  ExecutionTargetAdapter,
+  ExecutionTargetProfile,
+} from '@pickle-spec/runner'
 import { validateTargetSelection } from '@pickle-spec/runner'
 import {
   authorTags,
@@ -7,6 +10,7 @@ import {
   type SelectionOptions,
   type Specification,
   selectScenarios,
+  withRequiredSetups,
 } from '@pickle-spec/spec'
 import {
   type CredentialStore,
@@ -43,6 +47,7 @@ import {
   updateConfigFile,
   webProfileOptions,
 } from '../configuration/config'
+import { projectSessionErrors } from '../configuration/project-sessions'
 import {
   type MissingModelCredential,
   missingModelCredentials,
@@ -178,14 +183,19 @@ function suiteDetails(config: PickleConfig): StudioSuite[] {
   })
 }
 
-function stubAdapter(capabilities?: readonly string[]): ExecutionTargetAdapter {
+function stubAdapter(profile: ExecutionTargetProfile): ExecutionTargetAdapter {
   const adapter: ExecutionTargetAdapter = {
     async openSession() {
       throw new Error('Studio run validation does not open sessions')
     },
   }
-  if (capabilities) {
-    adapter.capabilities = [...capabilities]
+  if (profile.capabilities) {
+    adapter.capabilities = [...profile.capabilities]
+  }
+  if (profile.adapter === 'web') {
+    adapter.supportsSessionState = true
+    adapter.supportsSecretHandles = true
+    adapter.supportsVisualComparison = true
   }
   return adapter
 }
@@ -214,7 +224,8 @@ function readinessSelections(
   if (selections.length === 0) {
     reasons.push('No Scenarios match the current selection')
   }
-  return selections
+  reasons.push(...projectSessionErrors(specifications, config))
+  return withRequiredSetups(selections, specifications)
 }
 
 function validateReadinessTargets(
@@ -236,7 +247,7 @@ function validateReadinessTargets(
     selections,
     profiles.map((profile) => ({
       executionTargetProfile: profile,
-      adapter: stubAdapter(profile.capabilities),
+      adapter: stubAdapter(profile),
     })),
   )
 }

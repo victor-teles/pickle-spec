@@ -14,6 +14,8 @@ let workspace: string
 let project: string
 let pickleHome: string
 const secretCanary = `mcp-secret-${crypto.randomUUID()}`
+// Stored only in the credential store, never in the environment.
+const storedCanary = `mcp-stored-${crypto.randomUUID()}`
 const runtimeCanary = `mcp-runtime-${crypto.randomUUID()}@example.test`
 
 const extensions = `
@@ -29,6 +31,9 @@ export default {
           }
           const value = context?.runtimeBindings.find((binding) => binding.name === 'token')?.value
           const secret = process.env.PICKLE_MCP_CANARY
+          const stored = (
+            await Bun.file(join(process.env.PICKLE_KEYCHAIN_DIR, 'PICKLE_MCP_STORED')).text()
+          ).trim()
           const directory = process.env.PICKLE_MCP_ARTIFACTS
           const log = join(directory, \`device-\${crypto.randomUUID()}.log\`)
           const screenshot = join(directory, \`screen-\${crypto.randomUUID()}.png\`)
@@ -36,7 +41,7 @@ export default {
           await Bun.write(screenshot, new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]))
           return {
             state: 'failed' as const,
-            message: \`Payment declined for \${value} using \${secret}\`,
+            message: \`Payment declined for \${value} using \${secret} and \${stored}\`,
             resolvedActions: [{ description: \`Apply \${value}\` }],
             diagnostics: [
               {
@@ -147,10 +152,17 @@ beforeAll(async () => {
       schemaVersion: 1,
       specifications: 'features/**/*.feature',
       executionTargetProfile: { id: 'deterministic' },
-      secrets: { PICKLE_MCP_CANARY: { keychain: 'PICKLE_MCP_CANARY' } },
+      secrets: {
+        PICKLE_MCP_CANARY: { keychain: 'PICKLE_MCP_CANARY' },
+        PICKLE_MCP_STORED: { keychain: 'PICKLE_MCP_STORED' },
+      },
     }),
   )
   await Bun.write(join(project, 'pickle.extensions.ts'), extensions)
+  await Bun.write(
+    join(workspace, 'keychain', 'PICKLE_MCP_STORED'),
+    storedCanary,
+  )
   await Bun.write(join(project, 'features', 'checkout.feature'), specification)
 })
 
@@ -172,6 +184,7 @@ function startServer() {
       PICKLE_HOME: pickleHome,
       PICKLE_MCP_CANARY: secretCanary,
       PICKLE_MCP_ARTIFACTS: join(workspace, 'adapter-artifacts'),
+      PICKLE_KEYCHAIN_DIR: join(workspace, 'keychain'),
     },
   })
 }
@@ -230,12 +243,15 @@ test('serves a read-and-run MCP session over stdio without leaking secrets', asy
       'cancel_run',
       'check_readiness',
       'get_artifact',
+      'get_exploration_findings',
       'get_run',
       'get_run_events',
       'get_test_results',
       'list_runs',
       'list_specifications',
+      'start_exploration',
       'start_run',
+      'suite_health',
     ])
 
     // Readiness reuses the pickle doctor checks.
@@ -424,8 +440,10 @@ test('serves a read-and-run MCP session over stdio without leaking secrets', asy
     }
     const transcript = client.stdoutLines.join('\n')
     expect(transcript).not.toContain(secretCanary)
+    expect(transcript).not.toContain(storedCanary)
     expect(transcript).not.toContain(runtimeCanary)
     expect(stderr).not.toContain(secretCanary)
+    expect(stderr).not.toContain(storedCanary)
     expect(stderr).not.toContain(runtimeCanary)
   }
 

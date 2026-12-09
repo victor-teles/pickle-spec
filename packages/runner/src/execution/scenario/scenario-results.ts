@@ -15,6 +15,7 @@ import type {
 import {
   authoredPlanRunSchemaVersion,
   evidenceKinds,
+  isFlakyResult,
   testRunSchemaVersion,
 } from '../run-scenario-types'
 import { scenarioDefinitionId, scenarioIdentity } from './scenario-runtime'
@@ -81,7 +82,7 @@ export function createTestResult(
     durationMs: durationMs(first.startedAt, final.finishedAt),
     attempts,
   }
-  if (attempts.length > 1 && final.state === 'passed') {
+  if (isFlakyResult(attempts, final.state)) {
     testResult.flaky = true
   }
   return testResult
@@ -134,7 +135,7 @@ export function withFinalAttempt(
     finishedAt: final.finishedAt,
     durationMs: durationMs(result.startedAt, final.finishedAt),
     attempts,
-    flaky: attempts.length > 1 && final.state === 'passed' ? true : undefined,
+    flaky: isFlakyResult(attempts, final.state) ? true : undefined,
   }
 }
 

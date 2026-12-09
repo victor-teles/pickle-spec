@@ -36,6 +36,12 @@ const fixtures = {
     'export const asPortArrow = (value: unknown) => value as Port',
     'export const portOf = (value: unknown) => (value as Port).port',
   ].join('\n'),
+  'packages/cli/src/choices.ts': [
+    "import { oneOf } from './command-value-parsers'",
+    "export const reporters = ['default', 'ndjson'] as const",
+    "export const inline = oneOf('--reporter', ['default', 'ndjson'] as const)",
+    "export const named = oneOf('--reporter', reporters)",
+  ].join('\n'),
   'packages/cli/src/names.ts': [
     'export const DEFAULT_TIMEOUT_MS = 1000',
     'export const defaultTimeoutMs = 1000',
@@ -146,6 +152,12 @@ describe('repository conventions enforced by oxlint', () => {
       'pickle(no-cast-helper)',
       'pickle(no-inline-cast-type)',
       'pickle(no-inline-cast-type)',
+    ])
+  })
+
+  test('CLI choice lists are declared once and passed by name', () => {
+    expect(codesFor('packages/cli/src/choices.ts')).toEqual([
+      'pickle(no-inline-choice-list)',
     ])
   })
 

@@ -33,6 +33,19 @@ test('collects provider, configured, and referenced secret values', () => {
   ])
 })
 
+test('collects stored values of declared secrets used by secret handles', () => {
+  const values = projectSecretValues(
+    {
+      schemaVersion: 1,
+      secrets: { ADMIN_PASSWORD: { keychain: 'admin-password' } },
+    },
+    {},
+    ['canary-stored-admin-password', 'abc'],
+  )
+
+  expect(values).toEqual(['canary-stored-admin-password'])
+})
+
 test('redacts secret values in nested JSON strings and keys', () => {
   const redactor = createSecretRedactor(() => ['secret-a', 'secret-a-long'])
   expect(

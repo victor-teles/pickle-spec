@@ -84,8 +84,16 @@ Use tags to select or control Scenarios:
 | `@ignore`                       | Emit a skipped result for the Scenario.             |
 | `@pickle:requires:<capability>` | Require a capability from every selected target.    |
 | `@pickle:id:<value>`            | Set an explicit durable identity.                   |
+| `@pickle:setup:<session>`       | Mark the one Scenario that signs in for a session.  |
+| `@pickle:session:<session>`     | Start from the session that its setup captured.     |
 
 IDs are optional. Pickle otherwise derives them from the file URI and Gherkin names.
+
+`@pickle:setup:` and `@pickle:session:` are also ordinary tags for `--tag` expressions. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
+
+## Secret handles
+
+`<secret:NAME>` in the text, data table, or doc string of a `Given` or `When` step refers to the `secrets.NAME` entry in `pickle.config.jsonc`. The value is filled into the page at run time and never appears in the feature file, the model input, or results. Handles are not allowed in `Then` steps, navigation steps, names, or Examples tables. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
 
 ## Data tables and doc strings
 

@@ -6,7 +6,10 @@ import {
   type WebAdapterOptions,
 } from '../adapter/configuration/web-options'
 import type { WebAdapterBehavior } from '../adapter/web-adapter'
-import { webInstructionVariables } from './web-cache-compilation'
+import {
+  misplacedSecretNames,
+  webInstructionVariables,
+} from './web-cache-compilation'
 import {
   type WebExecutionCachePayload,
   webExecutionCachePayloadSchema,
@@ -17,7 +20,10 @@ export {
   compileObservedWebAction,
   compileWebAssertion,
   compileWebNavigation,
+  instructionCoversStepSecrets,
   instructionCoversStepVariables,
+  instructionSecretNames,
+  misplacedSecretNames,
   parseObservedActionPayload,
   stepVariableNames,
   webAssertionCompileSchema,
@@ -31,8 +37,12 @@ export type {
   WebLocator,
   WebTemplate,
 } from './web-cache-schema'
-export type { WebValueProvenance } from './web-template'
-export { bindWebTemplate, parameterizeWebValue } from './web-template'
+export type { WebSecretResolver, WebValueProvenance } from './web-template'
+export {
+  bindWebTemplate,
+  parameterizeWebValue,
+  templateSecretNames,
+} from './web-template'
 
 export const defaultWebActionTimeoutMs = 15_000
 export const defaultWebNavigationTimeoutMs = 15_000
@@ -51,7 +61,13 @@ export function parseWebExecutionCachePayload(
       ),
     ),
   )
-  return referencesUnknownVariable ? undefined : parsed.data
+  // A secret may only be bound to an input value, never a selector, URL, or assertion.
+  const misplacesSecret = parsed.data.steps.some((step) =>
+    step.instructions.some(
+      (instruction) => misplacedSecretNames(instruction).length > 0,
+    ),
+  )
+  return referencesUnknownVariable || misplacesSecret ? undefined : parsed.data
 }
 
 export function webPrefixStepCount(payload: WebExecutionCachePayload): number {
