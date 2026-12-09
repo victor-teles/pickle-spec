@@ -185,6 +185,8 @@ describe('secret handles', () => {
     Given I am on "/reset/<secret:TOKEN>"
     When I enter <secret:bad-name> into the field
     And I enter <secret:UNDECLARED> into the field
+    And I send a GET request to "/api?key=<secret:TOKEN>"
+    And the request header "Authorization" is "Bearer <secret:TOKEN>"
     Then the page shows <secret:TOKEN>
 
   Scenario Outline: Bad Examples
@@ -203,6 +205,8 @@ describe('secret handles', () => {
     expect(joined).toContain('Feature "Invalid <secret:FEATURE_NAME>"')
     expect(joined).toContain('<secret:TOKEN> is used in a navigation step')
     expect(joined).toContain('"<secret:bad-name>" is malformed')
+    expect(joined).toContain('<secret:TOKEN> is used in a request URL')
+    expect(joined).not.toContain('invalid.feature:7')
     expect(joined).toContain('<secret:UNDECLARED> is not declared')
     expect(joined).toContain('<secret:TOKEN> is used in an outcome step')
     expect(joined).toContain('Examples header "secret:TOKEN"')

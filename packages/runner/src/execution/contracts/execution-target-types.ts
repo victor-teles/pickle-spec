@@ -185,6 +185,12 @@ export interface ExecutionTargetAdapter<
   supportsSecretHandles?: boolean
   /** Whether visual comparison steps run deterministically on this adapter. */
   supportsVisualComparison?: boolean
+  /**
+   * Whether API steps may share a Scenario with this adapter's steps. The
+   * runner executes API steps itself, so the adapter must run step sessions.
+   * Scenarios made only of API steps run on every adapter without a session.
+   */
+  supportsApiSteps?: boolean
   /** Describes captured state so expired or empty sessions re-run setup. */
   describeSessionState?(state: SessionStateValue): SessionStateDescription
   openSession(input: OpenSessionInput): Promise<Session>

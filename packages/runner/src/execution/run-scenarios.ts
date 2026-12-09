@@ -1,10 +1,13 @@
 import {
   ignoreTag,
+  isApiOnlyScenario,
+  isApiStep,
   isVisualStep,
   type ScenarioSelection,
   secretHandle,
   sessionTagPrefix,
   setupTagPrefix,
+  stepsSecretNames,
 } from '@pickle-spec/spec'
 import { requiredValue } from '../required-value'
 import type {
@@ -61,6 +64,13 @@ type ScheduledScenarioTarget = {
   target: RunTarget
 }
 
+export interface RunApiOptions {
+  /** Directory that Specification URIs are relative to; schema files resolve from it. */
+  projectRoot: string
+  /** Base URL for relative request URLs, keyed by execution target profile id. */
+  baseUrls?: ReadonlyMap<string, string>
+}
+
 export interface RunScenariosInput extends ExecutionPolicy {
   selections: readonly ScenarioSelection[]
   targets?: readonly RunTarget[]
@@ -76,6 +86,8 @@ export interface RunScenariosInput extends ExecutionPolicy {
   sessions?: SessionRegistry
   /** Resolved values for `<secret:NAME>` handles in the scheduled Scenarios. */
   secrets?: SecretValues
+  /** Project root and per-profile base URLs for API steps. */
+  api?: RunApiOptions
   /** Stops scheduling after this many failures; share it across calls. */
   failureLimit?: FailureLimit
   /** Runs each non-setup Scenario up to this many times; defaults to 1. */
@@ -162,7 +174,10 @@ function validateSessionSupport(
         'Session reuse is available for web profiles only.',
     )
   }
-  const secretName = scenario.secretNames?.[0]
+  // The runner resolves handles in API steps itself; the adapter sees the rest.
+  const secretName = stepsSecretNames(
+    scenario.steps.filter((step) => !isApiStep(step)),
+  )[0]
   if (secretName !== undefined && !target.adapter.supportsSecretHandles) {
     throw new Error(
       `${targetLabel(target)} does not support secret handles, required by Scenario "${scenario.name}" (${secretHandle(secretName)}). ` +
@@ -176,6 +191,27 @@ function validateSessionSupport(
         'Visual comparison is available for web profiles only.',
     )
   }
+  validateApiSupport(target, scenario)
+}
+
+function validateApiSupport(
+  target: RunTarget,
+  scenario: ScenarioSelection['scenario'],
+): void {
+  const apiStep = scenario.steps.find(isApiStep)
+  if (!apiStep) return
+  if (isApiOnlyScenario(scenario)) {
+    if (scenario.session?.role !== 'setup') return
+    throw new Error(
+      `Setup Scenario "${scenario.name}" has only API steps. Session reuse saves browser state, ` +
+        'so a setup Scenario needs at least one browser step.',
+    )
+  }
+  if (target.adapter.supportsApiSteps) return
+  throw new Error(
+    `${targetLabel(target)} cannot mix API steps with its own steps, required by Scenario "${scenario.name}" (step "${apiStep.text}"). ` +
+      'Mixed Scenarios are available for web profiles; a Scenario of API steps only runs on any profile.',
+  )
 }
 
 function validateSetupSelections(
@@ -307,6 +343,12 @@ export async function runScenarios(
             cachePolicy: input.cachePolicy,
             applicationRevision: input.applicationRevision,
             secrets: input.secrets,
+            api: input.api && {
+              projectRoot: input.api.projectRoot,
+              baseUrl: input.api.baseUrls?.get(
+                target.executionTargetProfile.id,
+              ),
+            },
             now: input.now,
             signal: input.signal,
             retry: input.retry,

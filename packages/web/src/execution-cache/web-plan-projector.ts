@@ -174,6 +174,11 @@ function instructionDisplay(
       }
     case 'match-screenshot':
       return visualDisplay(instruction)
+    case 'api-step':
+      return {
+        kind: instruction.kind,
+        summary: 'API step (runs over HTTP without the browser)',
+      }
     default:
       return checkDisplay(instruction, sensitiveLiterals)
   }

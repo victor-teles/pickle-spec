@@ -106,3 +106,19 @@ export {
   visualScopes,
   visualStepOf,
 } from './src/visual/visual-step'
+export type {
+  ApiJsonLiteral,
+  ApiJsonPathSegment,
+  ApiMethod,
+  ApiStep,
+  ApiStepParse,
+} from './src/api/api-step'
+export {
+  apiMethods,
+  apiRequestUrl,
+  apiSchemaPath,
+  apiStepOf,
+  isApiOnlyScenario,
+  isApiStep,
+  parseApiJsonPath,
+} from './src/api/api-step'

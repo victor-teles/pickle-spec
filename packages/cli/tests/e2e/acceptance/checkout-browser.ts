@@ -146,8 +146,11 @@ async function execute(page: Page, instruction: WebInstruction) {
     const expected = literal(instruction.expected)
     return { success: page.url() === expected, actualState: page.url() }
   }
-  if (instruction.kind === 'match-screenshot') {
-    throw new Error('Acceptance executor does not support match-screenshot')
+  if (
+    instruction.kind === 'match-screenshot' ||
+    instruction.kind === 'api-step'
+  ) {
+    throw new Error(`Acceptance executor does not support ${instruction.kind}`)
   }
   const selector = literal(instruction.locator.selector)
   return executeLocated(page, instruction, selector, page.locator(selector))

@@ -89,6 +89,8 @@ const webInstructionSchema = z.discriminatedUnion('kind', [
     threshold: z.number().min(0).max(1),
     maxDiffPixels: z.number().int().nonnegative(),
   }),
+  // Marks an API step: the runner runs it over HTTP, so the browser does nothing.
+  z.strictObject({ kind: z.literal('api-step') }),
 ])
 
 export const webExecutionCachePayloadSchema = z.strictObject({
