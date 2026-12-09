@@ -71,6 +71,14 @@ export type ScenarioSessionInput =
       restore(): Promise<SessionStateValue>
     }
 
+/** Where API steps resolve relative URLs and schema files for one Scenario. */
+export interface ScenarioApiOptions {
+  /** Directory that Specification URIs are relative to. Defaults to the working directory. */
+  projectRoot: string
+  /** Base URL of the execution target profile for relative request URLs. */
+  baseUrl?: string
+}
+
 export interface RunScenarioInput extends ExecutionPolicy {
   specification: Specification
   scenario: Scenario
@@ -83,6 +91,7 @@ export interface RunScenarioInput extends ExecutionPolicy {
   applicationRevision?: string
   session?: ScenarioSessionInput
   secrets?: SecretValues
+  api?: ScenarioApiOptions
   now?: () => Date
   signal?: AbortSignal
   onEvent?: (event: RunEvent) => void | Promise<void>

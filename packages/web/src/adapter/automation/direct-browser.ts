@@ -160,6 +160,10 @@ export function createDirectBrowser(
         // Visual steps run through the visual comparator, never here.
         throw new Error('Screenshot comparison is not a direct browser action')
       }
+      if (instruction.kind === 'api-step') {
+        // API steps run in the runner, never here.
+        throw new Error('An API step is not a direct browser action')
+      }
       return executeLocatorInstruction(
         page,
         instruction,

@@ -5,6 +5,7 @@ import type {
   StepExecutionContext,
 } from '@pickle-spec/runner'
 import {
+  isApiStep,
   type ScenarioStep,
   type ScenarioVariableBinding,
   type VisualStep,
@@ -48,6 +49,8 @@ export function instructionDescription(
       return `Wait for ${origin} locator to be ${instruction.state}`
     case 'match-screenshot':
       return `Compare the "${instruction.name}" screenshot`
+    case 'api-step':
+      return 'Run the API step without the browser'
     default:
       return `Assert ${instruction.kind}`
   }
@@ -107,6 +110,13 @@ export function validInstructionsForStep(
   step: ScenarioStep,
 ): boolean {
   if (instructions.length === 0) return false
+  // The runner runs API steps; the marker is valid only on one.
+  if (isApiStep(step)) {
+    return instructions.length === 1 && instructions[0]?.kind === 'api-step'
+  }
+  if (instructions.some((instruction) => instruction.kind === 'api-step')) {
+    return false
+  }
   const substantive =
     instructions[0]?.kind === 'navigate' ? instructions.slice(1) : instructions
   if (
@@ -345,6 +355,13 @@ class DirectWebInstructionExecutor implements WebInstructionExecutor {
     const resolvedActions = this.pendingActions.splice(0)
     let sideEffectRan = false
     for (const instruction of instructions) {
+      if (instruction.kind === 'api-step') {
+        return {
+          state: 'failed',
+          resolvedActions,
+          message: 'API steps run in the runner, not in the browser session',
+        }
+      }
       if (instruction.kind === 'match-screenshot') {
         const visual = await this.executeVisual(instruction, signal)
         return {

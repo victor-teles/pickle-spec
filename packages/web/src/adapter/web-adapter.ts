@@ -102,6 +102,7 @@ export function createWebAdapter(
     supportsSessionState: true,
     supportsSecretHandles: true,
     supportsVisualComparison: true,
+    supportsApiSteps: true,
     describeSessionState: describeWebSessionState,
     async dispose() {
       await pool.dispose()

@@ -1,3 +1,4 @@
+import { isApiStep, type ScenarioStep } from '@pickle-spec/spec'
 import type { z } from 'zod'
 import type { ResolvedFidelity } from '../adapter/configuration/fidelity'
 import {
@@ -74,11 +75,23 @@ export function webPrefixStepCount(payload: WebExecutionCachePayload): number {
   return payload.steps.length
 }
 
+/**
+ * Keeps the longest contiguous prefix of compiled steps. API steps never
+ * reach the browser session, so their positions hold the `api-step` marker.
+ */
 export function sealWebCompiledSteps(
   compiledSteps: Array<WebExecutionCachePayload['steps'][number] | undefined>,
+  scenarioSteps: readonly ScenarioStep[],
 ): WebExecutionCachePayload['steps'] {
   const steps: WebExecutionCachePayload['steps'] = []
-  for (const step of compiledSteps) {
+  const length = Math.max(compiledSteps.length, scenarioSteps.length)
+  for (let index = 0; index < length; index++) {
+    const scenarioStep = scenarioSteps[index]
+    const step =
+      compiledSteps[index] ??
+      (scenarioStep && isApiStep(scenarioStep)
+        ? { instructions: [{ kind: 'api-step' as const }] }
+        : undefined)
     if (step === undefined) break
     steps.push(step)
   }

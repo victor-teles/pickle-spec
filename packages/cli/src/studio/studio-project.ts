@@ -196,6 +196,7 @@ function stubAdapter(profile: ExecutionTargetProfile): ExecutionTargetAdapter {
     adapter.supportsSessionState = true
     adapter.supportsSecretHandles = true
     adapter.supportsVisualComparison = true
+    adapter.supportsApiSteps = true
   }
   return adapter
 }

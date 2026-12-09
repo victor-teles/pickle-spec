@@ -52,6 +52,7 @@ export type {
   RunEventScope,
   ScenarioAttempt,
   ScenarioAttemptSession,
+  ScenarioApiOptions,
   ScenarioSessionInput,
   ScenarioSessionOutcome,
   ScenarioSessionRole,
@@ -120,6 +121,7 @@ export {
   visualComparisonOutcomes,
 } from './src/execution/run-scenario'
 export type {
+  RunApiOptions,
   RunScenariosInput,
   RunScheduleInput,
   RunTarget,

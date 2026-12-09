@@ -1,3 +1,4 @@
+import { apiRequestUrl } from '../api/api-step'
 import { navigationTarget } from '../parsing/navigation-step'
 import type {
   Scenario,
@@ -83,6 +84,11 @@ function stepHandleErrors(
       errors.push(
         `Invalid Specification ${location}: ${handle} is used in a navigation step. ` +
           `Secret handles cannot appear in URLs; remove it ${checkAgain}`,
+      )
+    } else if (apiRequestUrl(step)?.includes(handle)) {
+      errors.push(
+        `Invalid Specification ${location}: ${handle} is used in a request URL. ` +
+          `Secret handles cannot appear in URLs; send it in a request header or body ${checkAgain}`,
       )
     }
     if (declared && !declared.has(name)) {

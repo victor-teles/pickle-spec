@@ -1,6 +1,7 @@
 import type {
   ExecutionCachePolicy,
   PersistedTestRun,
+  RunApiOptions,
   ScenarioCompletion,
   ScenarioRun,
   SecretValues,
@@ -16,6 +17,7 @@ import {
 import { type PreparedRunSelection, rerunTargetPredicate } from './selection'
 import type { ResolvedProjectRunConfiguration } from './targets'
 import type { ProjectRunOptions, StartProjectRunInput } from './types'
+import type { PickleConfig } from '../../configuration/config'
 
 type RunSelectedResultPairsInput = {
   selectedResults: readonly TestResult[]
@@ -56,6 +58,24 @@ async function runSelectedResultPairs(
   return runs
 }
 
+/**
+ * API steps resolve relative URLs against the profile's `web.baseUrl`, or
+ * `server.url` for any profile, and schema files from the project root.
+ */
+export function projectRunApiOptions(
+  config: PickleConfig,
+  root: string,
+  targets: ResolvedProjectRunConfiguration['targets'],
+): RunApiOptions {
+  const baseUrls = new Map<string, string>()
+  for (const { executionTargetProfile } of targets) {
+    const profile = config.executionTargetProfiles?.[executionTargetProfile.id]
+    const baseUrl = profile?.web?.baseUrl ?? config.server?.url
+    if (baseUrl) baseUrls.set(executionTargetProfile.id, baseUrl)
+  }
+  return { projectRoot: root, baseUrls }
+}
+
 async function configuredExecutionCache(
   input: StartProjectRunInput,
   root: string,
@@ -76,12 +96,14 @@ export async function executePreparedRun(
 ): Promise<ScenarioRun[]> {
   const { args, configuration, input, onEvent, root, selection, testRun } =
     context
+  const api = projectRunApiOptions(input.config, root, configuration.targets)
   if (input.executionPlanValidation) {
     return runScenarios({
       selections: selection.selections,
       targets: configuration.targets,
       sessions: context.sessions,
       secrets: context.secrets,
+      api,
       concurrency: 1,
       retry: undefined,
       timeout: configuration.timeout,
@@ -116,6 +138,7 @@ export async function executePreparedRun(
     cachePolicy,
     sessions: context.sessions,
     secrets: context.secrets,
+    api,
     // One limit for the whole Test run, shared by the per-profile rerun calls.
     failureLimit:
       args.maxFailures === undefined

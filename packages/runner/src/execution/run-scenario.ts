@@ -2,7 +2,7 @@ import {
   runCacheOnlyMiss,
   runScenarioWithExecutionCache,
 } from '../execution-cache/run-scenario-cache'
-import { scenarioRevision } from '@pickle-spec/spec'
+import { isApiOnlyScenario, scenarioRevision } from '@pickle-spec/spec'
 import { planDigest } from '../execution-plans/execution-plan-json'
 import type {
   RunEvent,
@@ -181,6 +181,8 @@ export async function runScenario(
     }
     return runAuthoredReplay(input)
   }
+  // API steps are deterministic and never reach the model: nothing to cache.
+  if (isApiOnlyScenario(input.scenario)) return runWithoutExecutionCache(input)
   const explicitlyRequiresCache =
     input.cachePolicy === 'cache-only' || input.cachePolicy === 'refresh'
   if (

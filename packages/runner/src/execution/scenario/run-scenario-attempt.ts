@@ -1,4 +1,4 @@
-import { ignoreTag } from '@pickle-spec/spec'
+import { ignoreTag, isApiOnlyScenario, isApiStep } from '@pickle-spec/spec'
 import { withSharedEvidenceObservations } from '../../results/evidence-observations'
 import type {
   AttemptScenarioRun,
@@ -16,6 +16,7 @@ import type {
 } from '../run-scenario-types'
 import { testRunSchemaVersion } from '../run-scenario-types'
 import { authoredPlanRunSchemaVersion } from '../run-scenario-types'
+import { apiStepSessionInput, withApiSteps } from '../api/api-step-session'
 import { recordExecutionError } from './scenario-diagnostics'
 import {
   type AttemptProgress,
@@ -115,6 +116,9 @@ async function finishAttempt(
   context: FinishAttemptInput,
 ): Promise<AttemptScenarioRun> {
   const finishedAt = context.now().toISOString()
+  const executionMode = context.progress.adaptiveEvaluated
+    ? 'adaptive'
+    : context.input.mode
   const attempt: ScenarioAttempt = {
     attempt: context.input.attempt,
     startedAt: context.scenarioStartedAt,
@@ -122,9 +126,10 @@ async function finishAttempt(
     durationMs: durationMs(context.scenarioStartedAt, finishedAt),
     state: context.state,
     steps: context.steps,
-    executionMode: context.progress.adaptiveEvaluated
-      ? 'adaptive'
-      : context.input.mode,
+    // A Scenario of API steps only uses neither the model nor the cache.
+    executionMode: isApiOnlyScenario(context.input.scenario)
+      ? undefined
+      : executionMode,
     inferenceCount: context.completion?.inferenceCount ?? 0,
     fidelityPolicy: context.input.adapter.fidelityPolicy,
     message: context.message,
@@ -218,7 +223,7 @@ function sessionSecrets(
   }
 }
 
-async function openAttemptSession(
+async function openAdapterSession(
   input: ScenarioAttemptInput,
 ): Promise<TargetSession> {
   const sessionState = await sessionStateInput(input)
@@ -241,6 +246,27 @@ async function openAttemptSession(
     secrets: sessionSecrets(input),
     signal: input.signal,
   })
+}
+
+/**
+ * Opens the adapter session, wrapped so the runner executes API steps. A
+ * Scenario of API steps only opens no adapter session: no browser, no device.
+ */
+async function openAttemptSession(
+  input: ScenarioAttemptInput,
+): Promise<TargetSession> {
+  if (isApiOnlyScenario(input.scenario)) {
+    return withApiSteps(undefined, apiStepSessionInput(input))
+  }
+  const session = await openAdapterSession(input)
+  if (!input.scenario.steps.some(isApiStep)) return session
+  if (session.executeScenario) {
+    await session.close()
+    throw new Error(
+      'This execution target adapter runs whole Scenarios, so API steps cannot share a Scenario with its steps',
+    )
+  }
+  return withApiSteps(session, apiStepSessionInput(input))
 }
 
 function createStepRecorder(

@@ -208,7 +208,10 @@ class WebCacheTargetSession implements Omit<StepTargetSession, 'close'> {
   async complete(): Promise<TargetSessionCompletion> {
     const evaluationModel =
       this.context.options.browser?.modelName ?? defaultModelName
-    const steps = sealWebCompiledSteps(this.compiledSteps)
+    const steps = sealWebCompiledSteps(
+      this.compiledSteps,
+      this.context.input.scenario.steps,
+    )
     if (steps.length >= 1) {
       return {
         inferenceCount: this.inference.count,

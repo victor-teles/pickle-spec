@@ -118,6 +118,28 @@ Then use it in a step:
 - Results, events, and MCP output show `<secret:ADMIN_PASSWORD>`, never the
   value.
 
+### API checks: HTTP steps without a model or a browser
+
+Use these exact English phrasings to call an HTTP API and check the response:
+
+```gherkin
+  Scenario: The catalog API lists items
+    Given the request header "Authorization" is "Bearer <secret:API_TOKEN>"
+    When I send a GET request to "/api/items"
+    Then the response status is 200
+    And the response body matches the "item-list" schema
+    And the response JSON at "items[0].name" is "Pickle"
+    And the response body contains "Pickle"
+```
+
+- Requests and headers are `Given`/`When` steps; checks are `Then` steps.
+  A `POST`, `PUT`, or `PATCH` body is a doc string under the request step.
+- Relative URLs use the profile's `web.baseUrl`, or `server.url`.
+- A schema name reads `schemas/<name>.schema.json` next to the Feature file.
+- Secret handles work in header values and bodies, never in URLs or checks.
+- A Scenario of API steps only opens no browser and makes no model call.
+  Web Scenarios can mix API steps with browser steps.
+
 ## 3. Validate before running
 
 ```bash

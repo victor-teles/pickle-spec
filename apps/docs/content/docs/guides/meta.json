@@ -6,6 +6,7 @@
     "application-server",
     "replay",
     "visual-comparison",
+    "api-checks",
     "execution-plans",
     "exploration",
     "sessions-and-secrets",
