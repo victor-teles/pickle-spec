@@ -51,6 +51,11 @@ function automation() {
       current = target
     },
     async observe(prompt) {
+      // Lets tests see every instruction that reached the model.
+      if (env.PICKLE_EXPLORE_OBSERVE_LOG) {
+        const { appendFile } = await import('node:fs/promises')
+        await appendFile(env.PICKLE_EXPLORE_OBSERVE_LOG, JSON.stringify(prompt) + '\\n')
+      }
       return [{ description: prompt, handle: { selector: selectorFor(prompt), method: 'click' } }]
     },
     async act(action) {
@@ -97,6 +102,11 @@ function automation() {
     },
     async summarizeTarget() {
       return { format: 'summary', summary: '', location: current }
+    },
+    async accessibilitySnapshot() {
+      const text = (await pageText()).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim()
+      const echo = env.PICKLE_EXPLORE_ECHO ? ' ' + env[env.PICKLE_EXPLORE_ECHO] : ''
+      return { url: current, title: 'Shop', tree: 'RootWebArea "Shop"\\n  ' + text + echo }
     },
     async readIsolationState() {
       return { cookieCount: 0, storageKeyCount: 0 }

@@ -23,6 +23,7 @@ export type {
   WebSessionState,
 } from './session/web-session-state'
 export type {
+  WebAccessibilitySnapshot,
   WebActResult,
   WebAutomation,
   WebAutomationFactory,

@@ -12,6 +12,7 @@ import {
   reportTargets,
   type StudioCommandInput,
 } from './command-inputs'
+import { agentClients } from './agents/agent-setup'
 import { ciProviders } from './configuration/ci-workflow'
 import { initAdapters } from './configuration/project-init'
 import { absoluteUrl, collect, integer, oneOf } from './command-value-parsers'
@@ -46,6 +47,7 @@ interface InitOptions {
   model?: string
   adapter: InitCommandInput['adapter']
   ci?: InitCommandInput['ci']
+  agent?: InitCommandInput['agent']
 }
 
 interface MigrateOptions {
@@ -156,6 +158,11 @@ function addProjectCommands(
       'also write a CI workflow: github or gitlab',
       oneOf('--ci', ciProviders),
     )
+    .option(
+      '--agent <client>',
+      'also install the agent skill and MCP config: claude, cursor, or codex',
+      oneOf('--agent', agentClients),
+    )
     .allowExcessArguments(false)
   init.action(async () => {
     const options = init.opts<InitOptions>()
@@ -166,6 +173,7 @@ function addProjectCommands(
         model: options.model,
         adapter: options.adapter,
         ci: options.ci,
+        agent: options.agent,
       }),
     )
   })
@@ -370,6 +378,22 @@ function addMcpCommand(
   )
 }
 
+function addGuideCommand(
+  program: Command,
+  actions: CliActions,
+  setExit: SetExit,
+): void {
+  program
+    .command('guide [topic]')
+    .description(
+      'print offline guidance for coding agents; lists topics when none is given',
+    )
+    .allowExcessArguments(false)
+    .action(async (topic: string | undefined) => {
+      setExit(await actions.guide({ topic }))
+    })
+}
+
 function addCommands(
   program: Command,
   actions: CliActions,
@@ -385,6 +409,7 @@ function addCommands(
   addDoctorCommand(program, actions, setExit)
   addMcpCommand(program, actions, setExit)
   addExploreCommand(program, actions, setExit, addProjectOptions)
+  addGuideCommand(program, actions, setExit)
 }
 
 function commandError(

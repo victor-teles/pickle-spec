@@ -122,6 +122,10 @@ function automation() {
         return { success: true }
       }
       if (instruction.kind === 'click') {
+        if (env.PICKLE_SESSION_ECHO_SECRET === 'true') {
+          // An application that echoes the typed password in its error.
+          return { success: false, message: 'Sign-in rejected the password ' + typedPassword }
+        }
         if (env.PICKLE_SESSION_FAIL_SIGN_IN === 'true') return { success: true }
         const digest = new Bun.CryptoHasher('sha256').update(typedPassword ?? '').digest('hex')
         if (digest !== env.PICKLE_SESSION_EXPECTED_PASSWORD_SHA256) {

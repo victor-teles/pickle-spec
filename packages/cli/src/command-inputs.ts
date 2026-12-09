@@ -4,6 +4,7 @@ import type {
 } from '@pickle-spec/runner'
 import type { SelectionOptions } from '@pickle-spec/spec'
 import type { VisualSnapshotMode, WebAdapterOptions } from '@pickle-spec/web'
+import type { AgentClient } from './agents/agent-setup'
 import type { CiProvider } from './configuration/ci-workflow'
 import type { ApplicationOutputOptions } from './run/application-output'
 import type { InitAdapter } from './configuration/project-init'
@@ -55,6 +56,7 @@ export interface InitCommandInput {
   model?: string
   adapter: InitAdapter
   ci?: CiProvider
+  agent?: AgentClient
 }
 
 export interface ProjectCommandInput {
@@ -137,6 +139,10 @@ export interface ExploreCommandInput extends ProjectCommandInput {
   headed: boolean
 }
 
+export interface GuideCommandInput {
+  topic?: string
+}
+
 export interface CliActions {
   run(input: RunCommandInput): Promise<number>
   studio(input: StudioCommandInput): Promise<number>
@@ -153,4 +159,5 @@ export interface CliActions {
   doctor(input: DoctorCommandInput): Promise<number>
   mcp(input: McpCommandInput): Promise<number>
   explore(input: ExploreCommandInput): Promise<number>
+  guide(input: GuideCommandInput): Promise<number>
 }

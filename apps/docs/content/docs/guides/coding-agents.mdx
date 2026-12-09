@@ -1,19 +1,20 @@
 ---
 title: Use Pickle Spec with coding agents
-description: Set up a project without prompts, give Claude Code, Cursor, or Codex the Pickle Spec skill and MCP server, and point them to the docs as Markdown.
+description: Set up a project and a coding agent without prompts, give Claude Code, Cursor, or Codex the Pickle Spec skill and MCP server, let it drive the app in live sessions, and read failure traces.
 ---
 
-A coding agent can set up Pickle Spec, write Specifications, run them, and read the results. Four parts help:
+A coding agent can set up Pickle Spec, look at the running application, write Specifications, run them, and read why they failed. These parts help:
 
-- `pickle init --yes` sets up a project without prompts.
-- The agent skill tells the agent how to write, run, and debug Specifications.
-- `pickle mcp` lets the agent start test runs and read results through tool calls.
+- `pickle init --yes --agent <client>` sets up a project and the agent without prompts.
+- The agent skill tells the agent how to write, run, and debug Specifications. `pickle guide` prints it offline.
+- `pickle mcp` lets the agent open live browser sessions, start test runs, and read results through tool calls.
+- Each failed result has a Markdown failure trace.
 - `/llms.txt`, `/llms-full.txt`, and a `.md` URL for each page serve these docs as Markdown.
 
 ## Set up a project without prompts
 
 ```npm
-npx pickle init --yes --url http://localhost:3000
+npx pickle init --yes --url http://localhost:3000 --agent claude
 ```
 
 `--yes` accepts the detected defaults and never prompts. Without `--url`, the URL comes from the `dev` or `start` script in `package.json`, or defaults to `http://localhost:3000`. The command never overwrites a file. It ends with a numbered `Next:` list: the remaining steps, then `pickle run` and `pickle studio`.
@@ -22,30 +23,41 @@ A model provider key that is not in the environment appears by name only, for ex
 
 ## Agent skill
 
-The skill is one Markdown file with standard Agent Skills frontmatter: [`skills/pickle-spec/SKILL.md`](https://github.com/victor-teles/pickle-spec/blob/main/skills/pickle-spec/SKILL.md). It covers:
+The skill is one Markdown file with standard Agent Skills frontmatter. It ships with the CLI as [`packages/cli/skills/pickle-spec/SKILL.md`](https://github.com/victor-teles/pickle-spec/blob/main/packages/cli/skills/pickle-spec/SKILL.md), and `skills/pickle-spec/SKILL.md` at the repository root links to it. It covers:
 
 - writing a Specification, including `@pickle:setup:`, `@pickle:session:`, and `<secret:NAME>` handles;
 - `pickle check`, `pickle doctor`, and `pickle run`, with their exit codes;
-- reading the JSON result and the results that need attention;
+- reading the JSON result, failure traces, and the results that need attention;
 - when to use `--cache-only`;
-- the `pickle mcp` tool loop;
+- the `pickle mcp` tool loop and live browser sessions;
 - `pickle init --ci`, `pickle report github`, and `pickle merge` for CI.
 
-Copy the `pickle-spec` folder into the skills folder your agent reads:
+`pickle init --agent <client>` installs the skill and the MCP server configuration for one agent:
 
-| Agent       | Project skills folder |
-| ----------- | --------------------- |
-| Claude Code | `.claude/skills/`     |
-| Cursor      | `.cursor/skills/`     |
-| Codex       | `.agents/skills/`     |
+| Agent       | `--agent` | Skill                                 | MCP configuration    |
+| ----------- | --------- | ------------------------------------- | -------------------- |
+| Claude Code | `claude`  | `.claude/skills/pickle-spec/SKILL.md` | `.mcp.json`          |
+| Cursor      | `cursor`  | `.cursor/skills/pickle-spec/SKILL.md` | `.cursor/mcp.json`   |
+| Codex       | `codex`   | `.agents/skills/pickle-spec/SKILL.md` | `.codex/config.toml` |
 
-`pickle init` does not install the skill yet.
+In a project that already has `pickle.config.jsonc`, only these files are written. `init` never overwrites or merges a file. It reports each file it skipped, and for an MCP configuration that already exists it prints the `pickle-spec` entry to add by hand. Restart the agent after `init` so it loads the skill and the server.
+
+### Offline guide
+
+`pickle guide` prints the skill's sections in the terminal, with no network access:
+
+```npm
+npx pickle guide
+npx pickle guide debugging
+```
+
+Without a topic it prints an overview and the topics: `setup`, `writing`, `running`, `debugging`, `mcp`, and `ci`.
 
 ## The MCP server
 
-`pickle mcp` starts a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. A coding agent can use it to list Specifications, run the `pickle doctor` checks, start a test run, follow its run events, and read test results and test artifacts.
+`pickle mcp` starts a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. A coding agent can use it to drive the running application in a live browser session, list Specifications, run the `pickle doctor` checks, start a test run, follow its run events, and read test results, failure traces, and test artifacts.
 
-The server reads and runs. It never edits Feature files, configuration, or the Execution cache.
+The server reads, runs, and drives a browser. It never edits Feature files, configuration, or the Execution cache, and no tool runs code.
 
 ### What the server exposes
 
@@ -61,6 +73,13 @@ The server reads and runs. It never edits Feature files, configuration, or the E
 | `get_exploration_findings` | Read the findings of a [`pickle explore`](/docs/guides/exploration) run and the latest confirmation status of each. Read-only.                                                                                                                                        |
 | `start_exploration`        | Start a [`pickle explore`](/docs/guides/exploration) run and return its id. Calls the model up to twice per step, so it requires `confirm: true`. Local base URLs only; one exploration per project at a time. Follow it with `get_run`, cancel it with `cancel_run`. |
 | `suite_health`             | Read [suite health](/docs/guides/studio#suite-health) over the last `runs` (10, 20, or 50) finished runs, filtered by `suite`, `profile`, and `revision`. Every rate has its denominator. Read-only.                                                                  |
+| `get_failure_trace`        | Read the Markdown failure trace of each failed or infrastructure-error result, filtered by `scenarioId` and `profile`. See [Failure traces](#failure-traces).                                                                                                         |
+| `open_session`             | Open a [live browser session](#live-browser-sessions) on a web profile and return its `sessionId`.                                                                                                                                                                    |
+| `observe`                  | Read the page of a live session as an accessibility tree, with its URL and title. No model call.                                                                                                                                                                      |
+| `act`                      | Perform one natural-language action in a live session, such as `click the Add to cart button`. One model call.                                                                                                                                                        |
+| `locate`                   | Find up to 5 elements that match a description, without acting. One model call.                                                                                                                                                                                       |
+| `screenshot`               | Capture the page of a live session as a PNG image. No model call.                                                                                                                                                                                                     |
+| `close_session`            | Close a live session and its browser.                                                                                                                                                                                                                                 |
 | `get_artifact`             | Read a test artifact by the path in its test result. Text is returned as text, images as image content, and other binary artifacts as a local path.                                                                                                                   |
 | `cancel_run`               | Cancel a test run that the same `pickle mcp` process started.                                                                                                                                                                                                         |
 
@@ -69,6 +88,41 @@ Runs started through `pickle mcp` are ordinary persisted test runs. They appear 
 Results report the recorded state exactly: passed, failed, skipped, cancelled, infrastructure error, or flaky. Replay with an inference count of 0 means no model inference ran. Pass `cacheOnly` to require that; a cache miss then fails instead of falling back to Adaptive mode. See [Replay](/docs/guides/replay).
 
 Tool output passes through the same public projection as `pickle run --reporter ndjson`. Runtime values are already replaced by their placeholders in run evidence. The server also replaces any configured model key, provider credential, or value of an entry in `secrets` (from the environment or the credential store) with `<redacted>` before it sends a message. Steps that use [secret handles](/docs/guides/sessions-and-secrets) show `<secret:NAME>`, and attempts of setup Scenarios and the Scenarios that reuse their session carry a `session` field.
+
+### Live browser sessions
+
+Before it writes a Specification, an agent can look at the running application: open a session, read the page, act in natural language, and close it. The application must already be running.
+
+1. `open_session` with an optional `profile` (required when the project has several web profiles) and `path` on the base URL origin, such as `"/cart"`.
+2. `observe` returns the accessibility tree: one node per line with its role and name. Use `maxChars` (default 20000) to bound it.
+3. `act` with an `instruction` written like a `When` step. The web adapter asks the model once to find the element, then performs the action.
+4. `locate` with a `description` returns up to 5 candidates with a selector and the action method, and acts on none.
+5. `screenshot` returns a PNG; set `fullPage` for the whole page.
+6. `close_session` closes the browser.
+
+Limits:
+
+- A session closes after `idleTimeoutMs` without a call (default 300000, from 1000 to 1800000) and at `maxDurationMs` after it opened (default 1800000, up to 7200000). A call on a closed session says why it closed.
+- At most 3 sessions are open at once. All of them close when the server stops.
+- Web profiles only. A mobile profile is refused.
+- Nothing is persisted: a live session is not a Test run and writes no Execution cache entry.
+- No tool runs code. The agent acts only through the web adapter, in natural language.
+- Live sessions never fill secrets. An `act` or `locate` text that contains `<secret:NAME>` or the value of a configured key, provider credential, or `secrets` entry is refused before it reaches the model. To test signed-in pages, write a [setup Scenario](/docs/guides/sessions-and-secrets) and run it.
+- `observe` output passes the same redaction as every other tool. A screenshot shows the page as it is.
+
+### Failure traces
+
+When a Test run finishes, each failed or infrastructure-error result gets a Markdown `trace.md` in the run's local storage. The terminal report prints its folder after `Failure traces`, and `get_failure_trace` returns the same text with the file `path`. A trace contains:
+
+- the result state, attempt, Specification, Scenario id, and execution target profile;
+- the execution mode, Cache outcome, and inference count;
+- why Replay stopped (for example `target-not-found`), at which step, how Adaptive mode took over (`resumed` or `restarted`), and the Cache write;
+- the error message;
+- each step with its state and message, and the expected outcome steps that did not run;
+- the screenshot paths of the failed step;
+- the last 20 lines of application output, when `--application-output` captured it.
+
+Traces are written from the recorded results, so secret values already appear as `<secret:NAME>`. Run archives do not include them.
 
 ### Before you connect
 
@@ -84,7 +138,7 @@ Stdout carries only protocol messages. Logs go to stderr.
 
 ### Claude Code
 
-Start Claude Code from the project root, then add the server:
+`pickle init --agent claude` writes `.mcp.json` for you. To add the server by hand, start Claude Code from the project root, then run:
 
 ```bash
 claude mcp add --transport stdio pickle-spec -- npx pickle mcp
@@ -94,7 +148,7 @@ To share the server with everyone who clones the project, add `--scope project` 
 
 ### Cursor
 
-Create `.cursor/mcp.json` in the project root:
+`pickle init --agent cursor` writes this file. To add it by hand, create `.cursor/mcp.json` in the project root:
 
 ```json
 {
@@ -117,7 +171,7 @@ Cursor replaces `${workspaceFolder}` with the folder that contains `.cursor/mcp.
 
 ### Codex
 
-Add the server to `~/.codex/config.toml`, or to `.codex/config.toml` in a trusted project. Set `cwd` to the absolute project path:
+`pickle init --agent codex` writes `.codex/config.toml` with the absolute project path of this machine. To add it by hand, add the server to `~/.codex/config.toml`, or to `.codex/config.toml` in a trusted project. Set `cwd` to the absolute project path:
 
 ```toml
 [mcp_servers.pickle-spec]
@@ -128,12 +182,12 @@ cwd = "/absolute/path/to/project"
 
 ### A typical agent loop
 
-1. Call `check_readiness` and fix any failed check before running.
+1. Call `check_readiness` and fix any failed check before running. To write a new Specification, first look at the application with `open_session`, `observe`, and `act`, then `close_session`.
 2. Call `list_specifications` to find the Scenario ids to run.
 3. Call `start_run` with a selection, for example `{ "scenarioIds": ["..."], "cacheOnly": true }`.
 4. Call `get_run_events` with `waitMs` until `finished` is true, passing `nextSequence` as `afterSequence` each time.
 5. Call `get_run` for the summary, then `get_test_results` with `{ "states": ["failed", "infrastructure-error"] }`.
-6. Call `get_artifact` with an artifact path from a failed step to read logs or see screenshots.
+6. Call `get_failure_trace` for the failed results, then `get_artifact` with an artifact path from a failed step to read logs or see screenshots.
 7. After a fix, call `start_run` with `{ "rerun": "<run-id>", "failures": true }`.
 
 ## Docs as Markdown

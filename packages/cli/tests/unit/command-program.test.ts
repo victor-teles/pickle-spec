@@ -3,6 +3,7 @@ import type {
   CliActions,
   DoctorCommandInput,
   ExploreCommandInput,
+  GuideCommandInput,
   InitCommandInput,
   MergeCommandInput,
   ReportCommandInput,
@@ -55,6 +56,9 @@ const defaultActions: CliActions = {
     return 0
   },
   async explore() {
+    return 0
+  },
+  async guide() {
     return 0
   },
 }
@@ -287,6 +291,33 @@ describe('Commander CLI boundary', () => {
     await expect(cli.parse(['init', '--ci', 'bitbucket'])).rejects.toThrow(
       '--ci requires github, gitlab',
     )
+  })
+
+  test('maps the agent client and the guide topic', async () => {
+    let init: InitCommandInput | undefined
+    let guide: GuideCommandInput | undefined
+    const { cli } = program(
+      cliActions({
+        async init(input) {
+          init = input
+          return 0
+        },
+        async guide(input) {
+          guide = input
+          return 0
+        },
+      }),
+    )
+
+    await cli.parse(['init', '--yes', '--agent', 'claude'])
+    expect(init).toEqual({ yes: true, adapter: 'web', agent: 'claude' })
+    await expect(cli.parse(['init', '--agent', 'vscode'])).rejects.toThrow(
+      '--agent requires claude, cursor, codex',
+    )
+    await cli.parse(['guide'])
+    expect(guide).toEqual({ topic: undefined })
+    await cli.parse(['guide', 'debugging'])
+    expect(guide).toEqual({ topic: 'debugging' })
   })
 
   test('maps merge archives and repeated outputs', async () => {

@@ -1,4 +1,9 @@
-import { openTestRunStore, type TestResult } from '@pickle-spec/runner'
+import { join } from 'node:path'
+import {
+  openTestRunStore,
+  resolveLocalProjectStorage,
+  type TestResult,
+} from '@pickle-spec/runner'
 import cliPackage from '../../package.json' with { type: 'json' }
 import type { RunCommandInput } from '../command-inputs'
 import type { PickleConfig } from '../configuration/config'
@@ -104,7 +109,14 @@ async function executeRunCommand(
   const reporterFailure = context.reporting.failure()
   if (reporterFailure) throw reporterFailure.error
   if (context.args.reporter !== 'ndjson') {
-    for (const line of nextStepLines(started.id, exitStatus)) console.log(line)
+    const failureTraces = join(
+      resolveLocalProjectStorage(context.root).runsDirectory,
+      started.id,
+      'results',
+    )
+    for (const line of nextStepLines(started.id, exitStatus, failureTraces)) {
+      console.log(line)
+    }
   }
   return {
     exitCode: testRunExportFailed(outputOutcomes) ? 2 : exitStatus.exitCode,
