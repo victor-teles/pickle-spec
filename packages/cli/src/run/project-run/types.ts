@@ -5,6 +5,7 @@ import type {
   RunEvent,
   ScenarioRun,
   ScheduledTestResult,
+  StepGate,
   TestResult,
   TestRunExploration,
   TestRunManifest,
@@ -87,6 +88,8 @@ export type StartProjectRunInput = {
   ) => void | Promise<void>
   onResult?: (result: TestResult) => void | Promise<void>
   onRunCreated?: (runId: string) => void | Promise<void>
+  /** Holds each step until it may start (`--step`, Studio pause). */
+  stepGate?: StepGate
   executionPlanValidation?: {
     authoredReplay: AuthoredReplayExecution
   }

@@ -16,6 +16,7 @@ import type { LiveResultInspection } from './result/live-result-inspection'
 import type { ResultInspectionLocation } from './result/result-inspection'
 import { EvidenceDetails } from './result/evidence-details'
 import { reasonMessage, resultBadgeVariant } from './result/result-presentation'
+import { RunPauseControl } from './run-pause-control'
 import { RunResults } from './run-results'
 import type { SpecificationEditorLink } from './result/why-it-failed'
 import { durationLabel, inferenceCountLabel } from './run-format'
@@ -28,6 +29,8 @@ type RunDetailProps = {
   runsBlocked: boolean
   onBack: () => void
   onCancel: (runId: string) => void
+  onPause?: (runId: string) => void
+  onResume?: (runId: string) => void
   onOpenArtifact: (
     location: ResultInspectionLocation,
     artifactIndex: number,
@@ -124,6 +127,12 @@ function RunDetailHeader(
   function cancelRun() {
     props.onCancel(props.manifest.id)
   }
+  function pauseRun() {
+    props.onPause?.(props.manifest.id)
+  }
+  function resumeRun() {
+    props.onResume?.(props.manifest.id)
+  }
   function rerunFailures() {
     void props.onRerun({ rerunId: props.manifest.id, failures: true })
   }
@@ -165,6 +174,13 @@ function RunDetailHeader(
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {props.running && props.onPause && props.onResume ? (
+          <RunPauseControl
+            pause={props.live?.pause}
+            onPause={pauseRun}
+            onResume={resumeRun}
+          />
+        ) : null}
         {props.running ? (
           <Button type="button" variant="destructive" onClick={cancelRun}>
             Cancel Test run

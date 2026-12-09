@@ -26,6 +26,8 @@ type RunsAreaProps = {
   route: Extract<StudioRoute, { kind: 'runs' | 'run' | 'result' | 'artifact' }>
   runsBlocked: boolean
   onCancel: (runId: string) => void
+  onPause: (runId: string) => void
+  onResume: (runId: string) => void
   onError: (message: string) => void
   onNavigate: (route: StudioRoute, replace?: boolean) => void
   /** Starts a test run and resolves to its ID, or undefined when it did not start. */
@@ -122,6 +124,8 @@ function SingleRunRoute(
       specificationEditor={specificationEditorFor(props)}
       onBack={() => props.onNavigate({ kind: 'runs', filters: {} })}
       onCancel={props.onCancel}
+      onPause={props.onPause}
+      onResume={props.onResume}
       onOpenArtifact={(location, artifactIndex) =>
         props.onNavigate({
           kind: 'artifact',

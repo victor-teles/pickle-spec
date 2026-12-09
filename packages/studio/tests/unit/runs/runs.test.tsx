@@ -63,6 +63,8 @@ test('composes the Runs dashboard without duplicating active runs in history', (
       route={{ kind: 'runs', filters: {} }}
       runsBlocked={false}
       onCancel={() => {}}
+      onPause={() => {}}
+      onResume={() => {}}
       onError={() => {}}
       onNavigate={() => {}}
       onRerun={async () => {}}

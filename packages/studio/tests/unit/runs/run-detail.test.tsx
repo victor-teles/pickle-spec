@@ -121,3 +121,37 @@ test('lists results failures first and explains the selected failure without cha
   expect(markup).toContain('Why it failed')
   expect(markup).toContain('What does this mean?')
 })
+
+test('offers Pause after step beside Cancel only while the run is running', () => {
+  const render = (inspection: LiveResultInspection) =>
+    renderToStaticMarkup(
+      <RunDetail
+        api={async (_path, schema) => schema.parse(snapshot)}
+        runId="run-42"
+        live={inspection}
+        runsBlocked={true}
+        onBack={() => {}}
+        onCancel={() => {}}
+        onPause={() => {}}
+        onResume={() => {}}
+        onOpenArtifact={() => {}}
+        onRerun={async () => {}}
+        onSelectLocation={() => {}}
+      />,
+    )
+  const running = render({
+    ...live,
+    phase: 'running',
+    pause: { paused: true, waitingSteps: 1 },
+  })
+  expect(running).toContain('Resume test run')
+  expect(running).toContain('Paused before the next step')
+  expect(running).toContain('Cancel Test run')
+  expect(running.indexOf('Resume test run')).toBeLessThan(
+    running.indexOf('Cancel Test run'),
+  )
+
+  const finished = render(live)
+  expect(finished).not.toContain('Pause after step')
+  expect(finished).not.toContain('Resume test run')
+})

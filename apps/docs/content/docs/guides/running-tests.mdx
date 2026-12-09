@@ -90,6 +90,21 @@ after its run index reloads, and does not stream a run started by another
 process live. Press Ctrl-C to cancel the active run and stop watching. See
 [Watch mode](/docs/reference/cli#watch-mode) for the options it rejects.
 
+### Step through a run
+
+Watch a Scenario one step at a time in a visible browser:
+
+```npm
+npx pickle run features/cart.feature --scenario "Add item" --step
+```
+
+Before each step, Pickle prints the step and its Scenario, then waits. Press
+Enter to run the step, `s` to run the rest without pausing, or `a` to abort.
+Paused time does not count toward step or Scenario timeouts, and pausing never
+changes a result. `--step` needs an interactive terminal and refuses to run in
+CI. Studio offers the same pause as **Pause after step**; see
+[Studio](/docs/guides/studio#pause-a-running-test-run).
+
 ### Capture diagnostics
 
 Choose screenshots, application output, or evidence persistence for one run:
@@ -110,6 +125,18 @@ and run events are persisted under every policy. Managed application stdout and
 stderr are independent diagnostic streams. Enable them under `server.output`,
 per profile under `applicationOutput`, or for one run with repeatable
 `--application-output` flags.
+
+Screenshots, traces, and recordings follow the same policy. Web recordings are
+captured whenever screenshots are on. To keep traces and video only for failed
+steps and attempts (`retain-on-failure`), use `--evidence on-failure`; to turn
+video off, use `--screenshot off`.
+
+| Goal                                | Option                  |
+| ----------------------------------- | ----------------------- |
+| Keep traces and video for failures  | `--evidence on-failure` |
+| Keep traces and video for every run | `--evidence always`     |
+| Keep no evidence files              | `--evidence off`        |
+| Capture no screenshots or video     | `--screenshot off`      |
 
 ## Terminal reporter
 

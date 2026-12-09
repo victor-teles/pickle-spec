@@ -81,6 +81,9 @@ function StudioSpecificationsArea(props: {
       project={data.project}
       run={{
         onCancel: studio.actions.cancelCurrentRun,
+        onPauseRun: studio.actions.pauseCurrentRun,
+        onResumeRun: studio.actions.resumeCurrentRun,
+        pause: studio.run.activeLive?.pause,
         onDismissFinishedRun: studio.run.dismissFinishedRun,
         onInspectLocation: studio.run.inspectLocation,
         onInspectTimelineEntry: studio.run.inspectTimelineEntry,
@@ -169,6 +172,8 @@ function StudioAreaContent(props: {
           route={navigation.route}
           runsBlocked={studio.run.running}
           onCancel={studio.actions.cancelRun}
+          onPause={studio.actions.pauseRun}
+          onResume={studio.actions.resumeRun}
           onError={data.setErrorMessage}
           onNavigate={navigation.navigate}
           onRerun={studio.run.startRun}
