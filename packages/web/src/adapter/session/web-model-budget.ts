@@ -68,6 +68,8 @@ export function budgetedAutomation(
     screenshot: (...args) => automation.screenshot(...args),
     captureVisual: automation.captureVisual?.bind(automation),
     summarizeTarget: automation.summarizeTarget?.bind(automation),
+    // A snapshot reads the page's accessibility tree; it makes no model call.
+    accessibilitySnapshot: automation.accessibilitySnapshot?.bind(automation),
     startRecording: automation.startRecording?.bind(automation),
     stopRecording: automation.stopRecording?.bind(automation),
     readIsolationState: () => automation.readIsolationState(),

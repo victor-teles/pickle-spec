@@ -292,7 +292,7 @@ test('suggests a project id without failing the project', async () => {
   const { projectId: _projectId, ...checkoutConfig } = customConfig
 
   const exitCode = await runDoctorCommand(
-    { verbose: false, checkUpdates: false },
+    { verbose: false, checkUpdates: false, checkModel: false },
     {
       cwd: '/project',
       async check() {},
