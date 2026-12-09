@@ -269,6 +269,7 @@ function projectAttempt(
     exploration: attempt.exploration
       ? structuredClone(attempt.exploration)
       : undefined,
+    repetition: attempt.repetition,
   }
 }
 

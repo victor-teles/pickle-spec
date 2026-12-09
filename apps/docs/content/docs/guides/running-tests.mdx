@@ -31,6 +31,47 @@ npx pickle run "features/**/*.feature" --shard 1/3
 npx pickle run "features/**/*.feature" --concurrency 5 --retries 1
 ```
 
+### Run what changed
+
+On a pull request, run only the Specifications that changed. A change to the
+configuration or extensions file runs everything:
+
+```npm
+npx pickle run --changed-since origin/main
+```
+
+Each selected file is printed with the reason, such as
+`CHANGED features/cart.feature (changed since origin/main)`. When no
+Specification changed, the command runs nothing and exits `0`. Changes to
+application code do not select Scenarios; run the full suite for those.
+
+To rerun only what failed in the latest Test run:
+
+```npm
+npx pickle run --last-failed
+```
+
+### Stop early and find flaky Scenarios
+
+Stop starting new Scenarios after a number of failures. The rest are recorded as
+skipped with the reason:
+
+```npm
+npx pickle run --max-failures 3
+```
+
+Run each Scenario several times to find flaky ones. Repetition stops at the
+first failing run of a Scenario; a Scenario that passed and then failed is
+marked flaky and fails the run:
+
+```npm
+npx pickle run --tag "@new" --repeat-each 5
+```
+
+See [Change-aware selection](/docs/reference/cli#change-aware-selection) and
+[Execution and output](/docs/reference/cli#execution-and-output) for the exact
+rules and the flags these cannot be combined with.
+
 ### Rerun on save
 
 Keep a terminal open while you edit Specifications. Watch mode runs the

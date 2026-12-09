@@ -5,7 +5,7 @@ import {
   defaultExplorationTimeoutMs,
 } from '@pickle-spec/web'
 import type { PickleConfig } from '../configuration/config'
-import { ChangedSinceError, validateChangedSinceRef } from './changed-paths'
+import { ChangedSinceError, validateChangedSinceRef } from '../changed-paths'
 import { acquireExplorationLock } from './exploration-lock'
 import {
   type ExplorationRunOutcome,

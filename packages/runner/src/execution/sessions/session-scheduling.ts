@@ -62,7 +62,7 @@ export interface RunSessionScheduledScenarioInput {
   onEvent?: ScheduledEventSink
 }
 
-type AttemptAnnotation = (attempt: ScenarioAttempt) => ScenarioAttempt
+export type AttemptAnnotation = (attempt: ScenarioAttempt) => ScenarioAttempt
 
 function registryKey(key: SessionKey): string {
   return `${key.name}\0${key.profileId}`
@@ -76,13 +76,16 @@ function setupFailedMessage(
   return `Setup Scenario "${setupName}" for session "${sessionName}" did not pass (${state}).`
 }
 
-function annotateEvent(event: RunEvent, annotate: AttemptAnnotation): RunEvent {
+export function annotateEvent(
+  event: RunEvent,
+  annotate: AttemptAnnotation,
+): RunEvent {
   return event.type === 'scenario-finished'
     ? { ...event, attempt: annotate(event.attempt) }
     : event
 }
 
-function annotateRun(
+export function annotateRun(
   run: ScenarioRun,
   annotate: AttemptAnnotation,
 ): ScenarioRun {
@@ -110,7 +113,7 @@ function refreshAnnotation(offset: number, name: string): AttemptAnnotation {
   })
 }
 
-function shiftEventScope(event: RunEvent, offset: number): RunEvent {
+export function shiftEventScope(event: RunEvent, offset: number): RunEvent {
   return 'scope' in event
     ? {
         ...event,
@@ -154,7 +157,8 @@ function setupCapture(
     })
 }
 
-function mergedResult(
+/** Appends attempts to a result and recomputes its state and flaky flag. */
+export function mergedResult(
   result: TestResult,
   additional: readonly ScenarioAttempt[],
 ): TestResult {
@@ -242,20 +246,27 @@ function refreshSetup(
   }
 }
 
-async function syntheticDependentRun(
+/**
+ * Records a scheduled Scenario that did not run, such as a dependent whose
+ * setup failed or a Scenario after the failure limit, with one attempt.
+ */
+export async function syntheticScheduledRun(
   input: RunSessionScheduledScenarioInput,
   state: 'skipped' | 'cancelled',
   message: string,
-  session: ScenarioAttemptSession,
+  session?: ScenarioAttemptSession,
 ): Promise<ScenarioRun> {
   const runInput: RunScenarioInput = {
     ...input.scheduled.input,
     onEvent: eventSink(input, input.scheduled, (event) => event),
   }
-  const result = withFinalAttempt(
-    createSyntheticTestResult(runInput, 'adaptive', state, message),
-    { session },
+  const synthetic = createSyntheticTestResult(
+    runInput,
+    'adaptive',
+    state,
+    message,
   )
+  const result = session ? withFinalAttempt(synthetic, { session }) : synthetic
   const events: RunEvent[] = []
   await appendSyntheticScenarioStartedEvent(events, runInput, result)
   return finishRun(runInput, events, result)
@@ -272,7 +283,7 @@ async function runDependentScenario(
     scheduled.input.signal,
   )
   if (acquisition.kind === 'cancelled') {
-    return syntheticDependentRun(
+    return syntheticScheduledRun(
       input,
       'cancelled',
       `Scenario cancelled while waiting for session "${key.name}"`,
@@ -283,7 +294,7 @@ async function runDependentScenario(
     const setup = input.setupRuns.get(registryKey(key))
     const setupName =
       setup?.scheduled.selection.scenario.name ?? `@pickle:setup:${key.name}`
-    return syntheticDependentRun(
+    return syntheticScheduledRun(
       input,
       'skipped',
       setupFailedMessage(setupName, key.name, acquisition.setupState),

@@ -131,6 +131,8 @@ export {
   scheduleScenarios,
   validateTargetSelection,
 } from './src/execution/run-scenarios'
+export type { FailureLimit } from './src/execution/failure-limit'
+export { createFailureLimit } from './src/execution/failure-limit'
 export type {
   SealedSessionState,
   SessionAdditionalDataInput,
@@ -332,6 +334,7 @@ export type {
 export { compareTestRuns } from './src/results/compare'
 export {
   historicalDurationsFrom,
+  latestFinishedTestRun,
   latestHistoricalDurations,
 } from './src/results/historical-durations'
 export type { FindingConfirmationStatus } from './src/results/exploration'

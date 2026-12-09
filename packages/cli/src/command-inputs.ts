@@ -39,6 +39,14 @@ export interface RunCommandInput {
   watch?: boolean
   /** `update` from --update-snapshots, `ignore` from --ignore-snapshots. */
   snapshots?: Exclude<VisualSnapshotMode, 'compare'>
+  /** Git ref: select Specifications changed since it. */
+  changedSince?: string
+  /** Rerun the failures of the latest finished Test run. */
+  lastFailed?: boolean
+  /** Stop scheduling after this many failed results. */
+  maxFailures?: number
+  /** Run each selected Scenario up to this many times. */
+  repeatEach?: number
 }
 
 export interface StudioCommandInput {
@@ -123,6 +131,11 @@ export interface DoctorCommandInput extends ProjectCommandInput {
   checkUpdates: boolean
 }
 
+export interface UpgradeCommandInput {
+  /** Run the upgrade command instead of printing it. */
+  run: boolean
+}
+
 export type McpCommandInput = ProjectCommandInput
 
 export interface ExploreCommandInput extends ProjectCommandInput {
@@ -153,4 +166,5 @@ export interface CliActions {
   doctor(input: DoctorCommandInput): Promise<number>
   mcp(input: McpCommandInput): Promise<number>
   explore(input: ExploreCommandInput): Promise<number>
+  upgrade(input: UpgradeCommandInput): Promise<number>
 }

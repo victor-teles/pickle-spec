@@ -255,6 +255,7 @@ export const scenarioAttemptSchema: z.ZodType<ScenarioAttempt> = z
     remainingOutcomeSteps: z.array(remainingOutcomeStepSchema).optional(),
     repair: cacheRepairSchema.optional(),
     exploration: explorationRecordSchema.optional(),
+    repetition: positiveIntegerSchema.optional(),
   })
   .superRefine((attempt, context) => {
     validateTiming(attempt, context)

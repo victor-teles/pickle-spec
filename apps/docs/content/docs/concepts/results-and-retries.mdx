@@ -32,7 +32,9 @@ Add this fragment to `pickle.config.jsonc` to configure both budgets:
 }
 ```
 
-A retry creates another attempt. A final passing result with multiple attempts is marked flaky. Cancelled execution and Replay divergence do not trigger ordinary retries.
+A retry creates another attempt. A final passing result with a non-passing earlier attempt is marked flaky. Cancelled execution and Replay divergence do not trigger ordinary retries.
+
+`pickle run --repeat-each <n>` also adds attempts: each repetition's attempts carry a `repetition` number, and retries apply inside each repetition. Repetition stops at the first repetition that does not pass. A result that failed after an earlier repetition passed is marked flaky and keeps its failed state.
 
 ## Timeouts and concurrency
 
