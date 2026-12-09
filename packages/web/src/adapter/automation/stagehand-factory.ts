@@ -20,6 +20,7 @@ import {
   defaultModelName,
   resolveBrowserConnection,
 } from '../configuration/web-options'
+import { openAICompatibleClient } from '../models/openai-compatible'
 import { abortError } from './abort'
 import {
   createStagehandAutomation,
@@ -53,11 +54,33 @@ export function stagehandModelConfig(
   })
 }
 
+/**
+ * Stagehand's model for resolved browser options: a client model for an
+ * OpenAI-compatible endpoint (`web.browser.model`), otherwise a supported
+ * `provider/model` name.
+ */
+export function stagehandModelFor(
+  browser: BrowserOptions,
+): NonNullable<StagehandCreateOptions['model']> {
+  if (browser.model) {
+    return openAICompatibleClient({
+      name: browser.model.name,
+      baseURL: browser.model.baseURL,
+      apiKey: browser.modelApiKey,
+    })
+  }
+  return stagehandModelConfig(browser.modelName, browser.modelApiKey)
+}
+
 function stagehandModel(context: WebClientContext, defaults: BrowserOptions) {
-  return stagehandModelConfig(
-    context.browser.modelName ?? defaults.modelName,
-    context.browser.modelApiKey ?? defaults.modelApiKey,
-  )
+  const model = context.browser.model ?? defaults.model
+  return stagehandModelFor({
+    model,
+    modelName: model
+      ? undefined
+      : (context.browser.modelName ?? defaults.modelName),
+    modelApiKey: context.browser.modelApiKey ?? defaults.modelApiKey,
+  })
 }
 
 function stagehandCreateOptions(

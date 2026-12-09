@@ -30,8 +30,11 @@ import {
   type StudioSuite,
 } from '@pickle-spec/studio'
 import {
-  defaultModelName,
-  modelApiKeyEnvNames,
+  type BrowserOptions,
+  browserModelApiKeyEnvNames,
+  browserModelLabel,
+  checkModelAccess,
+  type ModelCheckResult,
   modelApiKeyProviders,
 } from '@pickle-spec/web'
 import {
@@ -51,9 +54,10 @@ import { projectSessionErrors } from '../configuration/project-sessions'
 import {
   type MissingModelCredential,
   missingModelCredentials,
+  projectSecretHandleNames,
 } from '../configuration/secrets'
 import type { ProjectEnvironmentReport } from '../doctor/project-environment'
-import { diagnoseModelCredentials } from '../doctor/setup-checks'
+import { diagnoseModelAccess } from '../doctor/model-check'
 import {
   loadProjectSpecifications,
   scenarioSelectionId,
@@ -470,8 +474,8 @@ function studioWebProfiles(config: PickleConfig): StudioWebProfile[] {
     const profile: StudioWebProfile = {
       id,
       baseUrl: web.baseUrl,
-      effectiveModelName: web.browser?.modelName ?? defaultModelName,
-      credentialVariables: modelApiKeyEnvNames(web.browser?.modelName),
+      effectiveModelName: browserModelLabel(web.browser),
+      credentialVariables: browserModelApiKeyEnvNames(web.browser),
     }
     if (web.browser?.modelName) profile.modelName = web.browser.modelName
     return profile
@@ -641,15 +645,22 @@ export async function saveStudioCredential(
 }
 
 /**
- * Runs the model credential check `pickle doctor` uses. Results name
- * profiles, models, and variables only; key values never leave the store.
+ * Runs the real model check of `pickle doctor --check-model`: one short,
+ * billed request per distinct model and key. Results name profiles, models,
+ * and variables only; key values never leave this process.
  */
 export async function testStudioCredentials(
   context: StudioProjectContext,
+  check: (browser: BrowserOptions | undefined) => Promise<ModelCheckResult> = (
+    browser,
+  ) => checkModelAccess(browser),
 ): Promise<StudioCredentialCheck> {
   const config = await loadConfig(context.configPath, context.root)
-  const diagnostics = await diagnoseModelCredentials(config, {
+  const diagnostics = await diagnoseModelAccess(config, {
     credentials: async () => context.credentials,
+    secretHandleNames: (loaded) =>
+      projectSecretHandleNames(loaded, context.root),
+    check,
   })
   const results = diagnostics.map(({ profileIds, diagnostic }) =>
     diagnostic.kind === 'blocked'

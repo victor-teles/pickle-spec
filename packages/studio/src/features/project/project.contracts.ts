@@ -160,7 +160,7 @@ export interface StudioCredentialCheckResult {
   remediation?: string
 }
 
-/** The model credential check `pickle doctor` runs, without key values. */
+/** The real model check of `pickle doctor --check-model`, without key values. */
 export interface StudioCredentialCheck {
   ready: boolean
   results: readonly StudioCredentialCheckResult[]

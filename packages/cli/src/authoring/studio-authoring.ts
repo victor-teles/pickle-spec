@@ -1,8 +1,8 @@
 import type { StudioAuthoringGateway } from '@pickle-spec/studio'
 import {
   type BrowserOptions,
+  browserModelLabel,
   createWebAuthoringModel,
-  defaultModelName,
   type WebAuthoringModel,
 } from '@pickle-spec/web'
 import { type PickleConfig, webProfileOptions } from '../configuration/config'
@@ -18,8 +18,7 @@ export interface StudioAuthoringOptions {
   createModel?: (browser: BrowserOptions) => WebAuthoringModel
 }
 
-function authoringModel(modelName: string | undefined) {
-  const value = modelName ?? defaultModelName
+function authoringModel(value: string) {
   const separator = value.indexOf('/')
   if (separator <= 0) return { provider: value, name: value }
   return {
@@ -37,7 +36,7 @@ export function studioAuthoringGateway(
 ): StudioAuthoringGateway {
   return {
     model: authoringModel(
-      webProfileOptions(options.config)[0]?.web.browser?.modelName,
+      browserModelLabel(webProfileOptions(options.config)[0]?.web.browser),
     ),
     propose:
       options.extensions.authorSpecification ??

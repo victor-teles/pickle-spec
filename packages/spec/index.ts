@@ -92,6 +92,17 @@ export {
   withRequiredSetups,
 } from './src/sessions/required-setups'
 export type {
+  ModelBudget,
+  ModelBudgetLimit,
+} from './src/budgets/model-budget-tags'
+export {
+  isModelBudgetTag,
+  modelBudgetLimits,
+  modelBudgetOf,
+  modelBudgetTagErrors,
+  modelBudgetTagPrefixes,
+} from './src/budgets/model-budget-tags'
+export type {
   VisualScope,
   VisualStep,
   VisualStepParse,

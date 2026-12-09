@@ -65,7 +65,8 @@ Each test case also carries properties from its final attempt:
 `execution-mode`, `cache-outcome`, and `inference-count`, plus
 `cache-uncacheable-reason`, `failure-kind`, and `flaky` when they apply.
 `failure-kind` is `cache-miss` only when Replay could not run the cached
-steps. When a complete Replay runs every cached step and an assertion fails,
+steps, and `budget-exceeded` when the attempt used up its
+[model budget](/docs/guides/models#budgets). When a complete Replay runs every cached step and an assertion fails,
 the test case has `cache-outcome=hit` and no `failure-kind`: the application
 failed, not the cache. The
 file does not record durations. A Scenario that Replayed in a cache-only run

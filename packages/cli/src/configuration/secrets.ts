@@ -1,5 +1,9 @@
 import type { CredentialStore } from '@pickle-spec/studio'
-import { defaultModelName, modelApiKeyEnvNames } from '@pickle-spec/web'
+import {
+  browserModelApiKeyEnvNames,
+  browserModelLabel,
+  browserModelNeedsApiKey,
+} from '@pickle-spec/web'
 import { loadProjectSpecifications } from '../run/project-run/inputs'
 import {
   defaultSpecificationGlob,
@@ -54,7 +58,8 @@ export async function resolveConfigSecrets(
   const resolved = { ...profiles }
   for (const { id, web } of webProfileOptions(config)) {
     if (web.browser?.modelApiKey) continue
-    const envNames = modelApiKeyEnvNames(web.browser?.modelName)
+    if (!browserModelNeedsApiKey(web.browser)) continue
+    const envNames = browserModelApiKeyEnvNames(web.browser)
     if (environmentModelApiKey(envNames)) continue
     const modelApiKey = await storedModelApiKey(
       config,
@@ -132,13 +137,16 @@ export async function missingModelCredentials(
   const missing: MissingModelCredential[] = []
   for (const { id, web } of webProfileOptions(config)) {
     if (web.browser?.modelApiKey?.trim()) continue
-    if (web.browser?.environment === 'browserbase') continue
-    const envNames = modelApiKeyEnvNames(web.browser?.modelName)
+    if (!browserModelNeedsApiKey(web.browser)) continue
+    if (!web.browser?.model && web.browser?.environment === 'browserbase') {
+      continue
+    }
+    const envNames = browserModelApiKeyEnvNames(web.browser)
     if (environmentModelApiKey(envNames)) continue
     if (await hasStoredCredential(config, credentials)) continue
     missing.push({
       profileId: id,
-      modelName: web.browser?.modelName ?? defaultModelName,
+      modelName: browserModelLabel(web.browser),
       envNames,
     })
   }

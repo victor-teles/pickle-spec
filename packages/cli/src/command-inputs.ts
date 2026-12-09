@@ -129,6 +129,8 @@ export interface DoctorCommandInput extends ProjectCommandInput {
   verbose: boolean
   /** Opt-in npm registry lookup for a newer CLI release. */
   checkUpdates: boolean
+  /** Opt-in real request to each configured model (billed by the provider). */
+  checkModel: boolean
 }
 
 export interface UpgradeCommandInput {

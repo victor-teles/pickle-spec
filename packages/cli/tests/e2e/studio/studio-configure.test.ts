@@ -9,7 +9,14 @@ import { StudioBrowserFixture } from '../support/studio-browser-fixture'
 const wcagTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const modelKey = 'sk-e2e-studio-configure'
 
-const initialConfig = `// Managed from Pickle Spec Studio in this test.
+/**
+ * The profile's model is an OpenAI-compatible endpoint served by the test's
+ * application server, so Test key makes its real request without leaving
+ * this machine.
+ */
+const initialConfig = (
+  modelBaseUrl: string,
+) => `// Managed from Pickle Spec Studio in this test.
 {
   "schemaVersion": 1,
   "specifications": "features/**/*.feature",
@@ -20,7 +27,11 @@ const initialConfig = `// Managed from Pickle Spec Studio in this test.
       "web": {
         "baseUrl": "http://127.0.0.1:9/", // replaced from Settings
         "browser": {
-          "modelName": "anthropic/claude-sonnet-4-6",
+          "model": {
+            "name": "e2e-model",
+            "baseURL": "${modelBaseUrl}",
+            "apiKeyEnv": "E2E_MODEL_KEY",
+          },
           "headless": true,
         },
       },
@@ -106,12 +117,28 @@ describe('Studio configures a project without editing files', () => {
   }, 15_000)
 
   test('edits the base URL and model key in Settings, then runs green', async () => {
+    const modelRequests: (string | null)[] = []
     const application = Bun.serve({
       port: 0,
-      fetch: () =>
-        new Response('<title>Shop</title><h1>Pickle shop</h1>', {
+      fetch(request) {
+        if (new URL(request.url).pathname === '/v1/chat/completions') {
+          const authorization = request.headers.get('authorization')
+          modelRequests.push(authorization)
+          return authorization === `Bearer ${modelKey}`
+            ? Response.json({
+                choices: [
+                  { message: { content: 'OK' }, finish_reason: 'stop' },
+                ],
+              })
+            : Response.json(
+                { error: { message: 'invalid key' } },
+                { status: 401 },
+              )
+        }
+        return new Response('<title>Shop</title><h1>Pickle shop</h1>', {
           headers: { 'content-type': 'text/html' },
-        }),
+        })
+      },
     })
     const project = await fixture.createProject('configure-web')
     await rm(join(project, 'features', 'checkout.feature'))
@@ -126,10 +153,11 @@ Feature: Home page
 `,
     )
     const configPath = join(project, 'pickle.config.jsonc')
-    await Bun.write(configPath, initialConfig)
+    await Bun.write(configPath, initialConfig(`${application.url.origin}/v1`))
     await Bun.write(join(project, 'pickle.extensions.ts'), controlledExtensions)
     const keychain = join(project, 'keychain')
     const { child, url } = await fixture.start(project, {
+      E2E_MODEL_KEY: '',
       ANTHROPIC_API_KEY: '',
       OPENAI_API_KEY: '',
       GEMINI_API_KEY: '',
@@ -170,16 +198,21 @@ Feature: Home page
       )
       expect(
         await page.getByRole('combobox', { name: 'Provider' }).textContent(),
-      ).toContain('Anthropic')
-      await page.getByText('Stored as ANTHROPIC_API_KEY.').waitFor()
+      ).toContain('Other variable')
+      await page.getByText('Stored as E2E_MODEL_KEY.').waitFor()
       await page.keyboard.type(modelKey)
       await page.getByRole('button', { name: 'Save key' }).click()
-      await page.getByText('ANTHROPIC_API_KEY (present)').waitFor()
+      await page.getByText('E2E_MODEL_KEY (present)').waitFor()
       expect(await page.getByLabel('API key').inputValue()).toBe('')
 
       await page.getByRole('button', { name: 'Test key' }).click()
       const check = page.getByRole('list', { name: 'Credential check' })
-      await check.getByText('A model API key is available.').waitFor()
+      await check
+        .getByText(
+          'Model "openai-compatible/e2e-model" answered and accepted the API key.',
+        )
+        .waitFor()
+      expect(modelRequests).toEqual([`Bearer ${modelKey}`])
       expect(await page.content()).not.toContain(modelKey)
 
       // Base URL is written back to the profile without losing comments.
@@ -202,9 +235,9 @@ Feature: Home page
         `"baseUrl": "${application.url.href}", // replaced from Settings`,
       )
       expect(config).toContain('"headless": true,')
-      expect(config).toContain('"keychain": "ANTHROPIC_API_KEY"')
+      expect(config).toContain('"keychain": "E2E_MODEL_KEY"')
       expect(config).not.toContain(modelKey)
-      expect(await Bun.file(join(keychain, 'ANTHROPIC_API_KEY')).text()).toBe(
+      expect(await Bun.file(join(keychain, 'E2E_MODEL_KEY')).text()).toBe(
         modelKey,
       )
       expect(await focusedElementId(page)).not.toBe('credential-key')

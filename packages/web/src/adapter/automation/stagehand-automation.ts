@@ -3,6 +3,7 @@ import type {
   BrowserContext,
   Stagehand,
   StagehandBrowser,
+  StagehandResultMetadata,
   StagehandClientExtractOptions as StagehandExtractOptions,
   StagehandClientObserveOptions as StagehandObserveOptions,
 } from '@browserbasehq/stagehand'
@@ -135,6 +136,8 @@ class StagehandAutomation implements WebAutomation {
   private readonly direct
   /** Selectors of elements that received a secret; hidden from later model calls. */
   private readonly secretSelectors = new Set<string>()
+  /** Input plus output tokens of every model call in this context. */
+  private reportedTokens = 0
   private viewportHandle: WebLiveViewportController | undefined
   private viewportClosed = false
   private recording: WebRecording | undefined
@@ -175,6 +178,17 @@ class StagehandAutomation implements WebAutomation {
         ...this.viewport,
       })
     } catch {}
+  }
+
+  private recordUsage(metadata: StagehandResultMetadata | undefined): void {
+    const usage = metadata?.usage
+    if (!usage) return
+    const tokens = usage.inputTokens + usage.outputTokens
+    if (Number.isFinite(tokens)) this.reportedTokens += tokens
+  }
+
+  modelUsage() {
+    return { totalTokens: this.reportedTokens }
   }
 
   async screenshot(options: WebScreenshotCapture): Promise<Uint8Array> {
@@ -259,6 +273,7 @@ class StagehandAutomation implements WebAutomation {
       this.stagehand.observe(prompt, observeOptions),
       signal,
     )
+    this.recordUsage(result.metadata)
     const page = await this.browser.context.activePage()
     const actions: WebObservedAction[] = []
     for (const action of result.data) {
@@ -286,6 +301,7 @@ class StagehandAutomation implements WebAutomation {
       ),
       signal,
     )
+    this.recordUsage(result.metadata)
     return {
       success: result.data.success,
       message: result.data.success ? undefined : result.data.message,
@@ -314,6 +330,7 @@ class StagehandAutomation implements WebAutomation {
       ),
       signal,
     )
+    this.recordUsage(result.metadata)
     return result.data
   }
 
@@ -327,6 +344,7 @@ class StagehandAutomation implements WebAutomation {
       ),
       signal,
     )
+    this.recordUsage(result.metadata)
     return result.data
   }
 
@@ -344,6 +362,7 @@ class StagehandAutomation implements WebAutomation {
       ),
       signal,
     )
+    this.recordUsage(result.metadata)
     const page = await activePage(this.browser.context)
     const assertions: WebAssertionDraft[] = []
     for (const draft of result.data.assertions) {

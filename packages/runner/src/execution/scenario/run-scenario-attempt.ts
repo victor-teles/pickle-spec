@@ -126,6 +126,7 @@ async function finishAttempt(
       ? 'adaptive'
       : context.input.mode,
     inferenceCount: context.completion?.inferenceCount ?? 0,
+    failureKind: context.progress.failureKind,
     fidelityPolicy: context.input.adapter.fidelityPolicy,
     message: context.message,
     diagnostics:

@@ -1,0 +1,104 @@
+---
+title: Models and budgets
+description: Use an OpenAI-compatible model endpoint, cap model use per Scenario, and check a model key with one short request.
+---
+
+Web execution target profiles use a model for Adaptive execution, Cache refresh, authoring, and exploration. Replay does not use the model. This page covers three settings: the model endpoint, the budget for each Scenario attempt, and the model key check.
+
+## Use an OpenAI-compatible endpoint
+
+`web.browser.modelName` selects a Stagehand-supported `provider/model`, such as `anthropic/claude-sonnet-4-6`. To use a gateway, a hosted open model, or a local server, set `web.browser.model` instead. The endpoint must implement the OpenAI Chat Completions API (`POST <baseURL>/chat/completions`).
+
+```jsonc
+"web": {
+  "baseUrl": "http://localhost:3000",
+  "browser": {
+    "environment": "local",
+    "model": {
+      "name": "meta-llama/llama-3.3-70b-instruct",
+      "baseURL": "https://openrouter.ai/api/v1",
+      "apiKeyEnv": "OPENROUTER_API_KEY",
+    },
+  },
+}
+```
+
+| Field       | Purpose                                                                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `name`      | The model name the endpoint expects.                                                                                             |
+| `baseURL`   | The absolute HTTP or HTTPS URL of the API, without a user name or password.                                                      |
+| `apiKeyEnv` | Optional. The name of the variable that holds the key. Omit it for an endpoint that needs no key, such as a local Ollama server. |
+
+Set `model` or `modelName` in a profile, not both. Results, events, and messages name the model as `openai-compatible/<name>` and never include the URL or the key.
+
+The key is read from the variable that `apiKeyEnv` names: the environment, `.env`, or a key stored in [Studio](/docs/guides/studio) under **Settings → Credentials**. In Studio, pick **Other variable** and enter the same name. `pickle.config.jsonc` holds only the variable name. `web.browser.modelApiKey` still takes precedence when it is set.
+
+A local Ollama server needs no key:
+
+```jsonc
+"model": {
+  "name": "qwen2.5vl:7b",
+  "baseURL": "http://localhost:11434/v1",
+}
+```
+
+The model must support tool calls and JSON output for Adaptive execution to work well. Check a model on a few Scenarios before you use it in CI.
+
+## Budgets
+
+A budget caps model use for one Scenario attempt. Set it for a profile with `web.budget`:
+
+```jsonc
+"web": {
+  "baseUrl": "http://localhost:3000",
+  "budget": {
+    "maxModelCalls": 40,
+    "maxAgentSteps": 20,
+    "maxTokens": 200000,
+  },
+}
+```
+
+| Limit           | Counts                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| `maxModelCalls` | Model requests: resolving a step, performing an action, checking an assertion, compiling one. |
+| `maxAgentSteps` | Browser actions the model chooses.                                                            |
+| `maxTokens`     | Input plus output tokens the model reports. Requests that report no usage are not counted.    |
+
+Each limit is a positive whole number and is optional. To set a limit for one Scenario, tag it. A tag on a Feature applies to its Scenarios, and a tag replaces the profile value of its own limit only:
+
+```gherkin
+@pickle:max-model-calls:10
+Feature: Checkout
+
+  @pickle:max-tokens:50000
+  Scenario: Pay with a saved card
+    Given I am on "/checkout"
+    When I pay with the saved card
+    Then the order confirmation is visible
+```
+
+`pickle check` reports a budget tag that is not a positive whole number, or a limit that a Scenario sets twice.
+
+Pickle Spec checks the call and step limits before each request and the token limit after each response. When an attempt would go over a limit, it stops and records the attempt as `failed` with `failureKind: budget-exceeded`, never as `passed`. The message names the limit and where it was set, for example `Model budget exceeded: 10 of 10 model calls used (@pickle:max-model-calls:10).` The Markdown summary shows **model budget exceeded**, and JUnit XML carries the `failure-kind` property.
+
+Replay runs stored browser operations without the model, so a Replay attempt consumes no budget. A partial Replay counts only the steps the model resolves. A `budget-exceeded` attempt is a functional failure, so it is retried only when `execution.functionalRetries` allows it, and each retry starts with a full budget. Budgets apply to `pickle run` with web profiles; mobile profiles and `pickle explore` are not budgeted.
+
+## Check a model key
+
+`pickle doctor` checks that a model key is set. It sends no request. To check that the provider accepts the key, run:
+
+```sh
+pickle doctor --check-model
+```
+
+Doctor prints the cost before it sends anything: one short request per model, about 15 input tokens and a one-word reply, billed by your provider at its normal rate. It sends one request for each distinct model and key in the configured profiles and reports one of these results:
+
+- The model answered and accepted the key.
+- The provider rejected the key (HTTP 401 or 403).
+- The provider does not know the model (HTTP 404).
+- The endpoint could not be reached, or answered with another HTTP status.
+
+Any result other than an answer fails the check, and doctor exits `2`. Browserbase profiles are skipped because Browserbase supplies the model. Doctor and Studio never print the key; a provider message that repeats it shows `<redacted>` instead.
+
+**Test key** in Studio under **Settings → Credentials** runs the same check with the same cost. Studio shows the cost next to the button.

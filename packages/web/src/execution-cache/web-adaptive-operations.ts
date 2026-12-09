@@ -8,6 +8,7 @@ import type {
   WebObserveOptions,
 } from '../adapter/automation/web-automation'
 import type { WebAdapterOptions } from '../adapter/configuration/web-options'
+import { rethrowModelBudgetExceeded } from '../adapter/session/web-model-budget'
 import { captureWebAction } from '../evidence/web-action-evidence'
 import type { WebAssertionDraft, WebInstruction } from './web-execution-cache'
 
@@ -27,7 +28,8 @@ export async function compileAssertionDrafts(
     if (drafts === undefined) return []
     if ('kind' in drafts) return [drafts]
     return [...drafts]
-  } catch {
+  } catch (error) {
+    rethrowModelBudgetExceeded(error)
     return []
   }
 }

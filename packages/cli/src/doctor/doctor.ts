@@ -18,6 +18,12 @@ import {
   type ProfileEnvironmentDiagnostic,
   type ProjectEnvironmentReport,
 } from './project-environment'
+import { modelCheckCost } from '@pickle-spec/web'
+import { projectSecretHandleNames } from '../configuration/secrets'
+import {
+  defaultModelCheckDependencies,
+  diagnoseModelAccess,
+} from './model-check'
 import { diagnoseProjectSetup } from './setup-checks'
 import {
   checkForUpdate,
@@ -44,6 +50,8 @@ interface DoctorDependencies {
   /** The npm registry lookup; runs only with `--check-updates`. */
   checkForUpdate(installed: string): Promise<UpdateCheck>
   packageManager(cwd: string): Promise<PackageManager>
+  /** Real model requests; runs only with `--check-model`. */
+  checkModels(config: PickleConfig): Promise<ProfileEnvironmentDiagnostic[]>
 }
 
 const terminalCapabilities = terminalReporterCapabilities(
@@ -86,23 +94,38 @@ const defaultDependencies: DoctorDependencies = {
       registry: configuredRegistry(Bun.env),
     }),
   packageManager: detectPackageManager,
+  checkModels: (config) =>
+    diagnoseModelAccess(
+      config,
+      defaultModelCheckDependencies((loaded) =>
+        projectSecretHandleNames(loaded, process.cwd()),
+      ),
+    ),
 }
 
 async function diagnoseConfig(
   config: PickleConfig,
   dependencies: Pick<DoctorDependencies, 'diagnose' | 'setup'>,
+  checkModels: DoctorCollectionOptions['checkModels'],
 ): Promise<ProjectEnvironmentReport> {
-  const [setup, environment] = await Promise.all([
+  const [setup, environment, models] = await Promise.all([
     dependencies.setup(config),
     dependencies.diagnose(config),
+    checkModels ? checkModels(config) : [],
   ])
+  const checks = [...setup, ...models]
   return {
     ...environment,
     ready:
       environment.ready &&
-      setup.every(({ diagnostic }) => diagnostic.kind === 'ready'),
-    diagnostics: [...setup, ...environment.diagnostics],
+      checks.every(({ diagnostic }) => diagnostic.kind === 'ready'),
+    diagnostics: [...checks, ...environment.diagnostics],
   }
+}
+
+export interface DoctorCollectionOptions {
+  /** Real model requests; pass only when the user asked for them. */
+  checkModels?: DoctorDependencies['checkModels']
 }
 
 export type DoctorCollectionDependencies = Pick<
@@ -115,8 +138,9 @@ export type DoctorCollectionDependencies = Pick<
  * the environment, model key, and application checks from running.
  */
 export async function collectDoctorReport(
-  input: Omit<DoctorCommandInput, 'verbose' | 'checkUpdates'>,
+  input: Omit<DoctorCommandInput, 'verbose' | 'checkUpdates' | 'checkModel'>,
   dependencies: DoctorCollectionDependencies = defaultDependencies,
+  options: DoctorCollectionOptions = {},
 ): Promise<DoctorReport> {
   let report: DoctorReport = {
     ready: true,
@@ -143,7 +167,7 @@ export async function collectDoctorReport(
     if (config) {
       dependencies.progress.update('Checking configured environments')
       report = {
-        ...(await diagnoseConfig(config, dependencies)),
+        ...(await diagnoseConfig(config, dependencies, options.checkModels)),
         projectFilesError: report.projectFilesError,
       }
     }
@@ -165,7 +189,13 @@ export async function runDoctorCommand(
   const pendingUpdate = input.checkUpdates
     ? dependencies.checkForUpdate(runtime.cliVersion)
     : undefined
-  const report = await collectDoctorReport(input, dependencies)
+  if (input.checkModel) {
+    // Disclose the cost before any model request is sent.
+    dependencies.report(`Model check: ${modelCheckCost}`)
+  }
+  const report = await collectDoctorReport(input, dependencies, {
+    checkModels: input.checkModel ? dependencies.checkModels : undefined,
+  })
   const update = await pendingUpdate
   const packageManager =
     update?.kind === 'outdated'

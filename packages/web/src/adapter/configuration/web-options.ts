@@ -43,6 +43,44 @@ const cdpExtensionIdSchema = z
   .min(1, { error: 'web.browser.cdpExtensionId must not be empty' })
   .optional()
 
+const environmentVariableName = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+/** Prefix of the label for a model served by an OpenAI-compatible endpoint. */
+export const openAICompatibleModelPrefix = 'openai-compatible/'
+
+const customModelSchema = strictObject('web.browser.model', {
+  name: z
+    .string({ error: 'web.browser.model.name must be a string' })
+    .trim()
+    .min(1, { error: 'web.browser.model.name must not be empty' }),
+  baseURL: z
+    .string({ error: 'web.browser.model.baseURL must be a string' })
+    .trim()
+    .refine(
+      (value) => {
+        if (!URL.canParse(value)) return false
+        const url = new URL(value)
+        return (
+          (url.protocol === 'http:' || url.protocol === 'https:') &&
+          !url.username &&
+          !url.password
+        )
+      },
+      {
+        error:
+          'web.browser.model.baseURL must be an absolute HTTP(S) URL without a user name or password',
+      },
+    ),
+  apiKeyEnv: z
+    .string({ error: 'web.browser.model.apiKeyEnv must be a string' })
+    .trim()
+    .regex(environmentVariableName, {
+      error:
+        'web.browser.model.apiKeyEnv must be an environment variable name, not a key',
+    })
+    .optional(),
+})
+
 const browserOptionsSchema = strictObject('web.browser', {
   environment: z
     .enum(browserEnvironments, {
@@ -70,6 +108,7 @@ const browserOptionsSchema = strictObject('web.browser', {
       }
     },
   ),
+  model: customModelSchema.optional(),
   modelApiKey: optionalString('web.browser.modelApiKey'),
   headless: optionalBoolean('web.browser.headless'),
   cdpUrl: cdpUrlSchema,
@@ -86,6 +125,13 @@ const browserOptionsSchema = strictObject('web.browser', {
   ),
   idleTimeoutMs: optionalPositiveInteger('web.browser.idleTimeoutMs'),
 }).superRefine((options, context) => {
+  if (options.model && options.modelName !== undefined) {
+    context.addIssue({
+      code: 'custom',
+      message:
+        'web.browser.model and web.browser.modelName cannot both be set. Use model for an OpenAI-compatible endpoint',
+    })
+  }
   if (options.environment === 'browserbase' && options.cdpUrl !== undefined) {
     context.addIssue({
       code: 'custom',
@@ -98,6 +144,12 @@ const browserOptionsSchema = strictObject('web.browser', {
       message: 'web.browser.cdpExtensionId requires web.browser.cdpUrl',
     })
   }
+})
+
+const budgetOptionsSchema = strictObject('web.budget', {
+  maxModelCalls: optionalPositiveInteger('web.budget.maxModelCalls'),
+  maxAgentSteps: optionalPositiveInteger('web.budget.maxAgentSteps'),
+  maxTokens: optionalPositiveInteger('web.budget.maxTokens'),
 })
 
 const screenshotOptionsSchema = strictObject('web.screenshots', {
@@ -150,6 +202,7 @@ export const webAdapterOptionsSchema = strictObject('web', {
     })
     .optional(),
   fidelity: fidelityOptionsSchema.optional(),
+  budget: budgetOptionsSchema.optional(),
 }).superRefine((options, context) => {
   if (options.profile !== 'fast' && options.fidelity) {
     context.addIssue({

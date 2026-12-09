@@ -5,6 +5,7 @@ import {
   offsetAt,
   tagReplacement,
 } from './source-operations'
+import { isModelBudgetTag } from '../budgets/model-budget-tags'
 import { parseGherkinDocument, tagNames } from './specification-document'
 
 export interface ExternalLink {
@@ -78,6 +79,7 @@ function nextFeatureTags(
   ]
   const identity = current.filter((tag) => tag.startsWith(idTagPrefix))
   const requires = current.filter((tag) => tag.startsWith(requiresTagPrefix))
+  const budgets = current.filter(isModelBudgetTag)
   const state = metadata.state
     ? [`${stateTagPrefix}${metadata.state}`]
     : current.filter((tag) => tag.startsWith(stateTagPrefix))
@@ -96,7 +98,7 @@ function nextFeatureTags(
         linkNamespaces,
       )
     : authorTags(current, linkNamespaces)
-  return [...identity, ...state, ...authors, ...links, ...requires]
+  return [...identity, ...state, ...authors, ...links, ...requires, ...budgets]
 }
 
 export function applySpecificationMetadata(

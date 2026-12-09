@@ -235,7 +235,7 @@ describe('pickle doctor --check-updates', () => {
     const output: string[] = []
     let updateChecks = 0
     const exitCode = await runDoctorCommand(
-      { verbose: false, checkUpdates: input.checkUpdates },
+      { verbose: false, checkUpdates: input.checkUpdates, checkModel: false },
       {
         cwd: '/project',
         async check() {
@@ -269,6 +269,9 @@ describe('pickle doctor --check-updates', () => {
         },
         async packageManager() {
           return 'bun'
+        },
+        async checkModels() {
+          throw new Error('doctor must not call a model without --check-model')
         },
       },
     )

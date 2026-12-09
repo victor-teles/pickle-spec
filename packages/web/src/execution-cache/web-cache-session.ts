@@ -8,11 +8,10 @@ import type {
 } from '@pickle-spec/runner'
 import type { ScenarioStep } from '@pickle-spec/spec'
 import { abortError, isAbortError } from '../adapter/automation/abort'
+import { rethrowModelBudgetExceeded } from '../adapter/session/web-model-budget'
 import type { WebAutomation } from '../adapter/automation/web-automation'
-import {
-  defaultModelName,
-  type WebAdapterOptions,
-} from '../adapter/configuration/web-options'
+import type { WebAdapterOptions } from '../adapter/configuration/web-options'
+import { browserModelLabel } from '../adapter/session/web-browser-options'
 import { capturedActionFromError } from '../evidence/web-action-evidence'
 import { createWebAdaptiveRuntime } from './web-cache-adaptive-session'
 import {
@@ -193,6 +192,7 @@ class WebCacheTargetSession implements Omit<StepTargetSession, 'close'> {
       )
     } catch (error) {
       if (isAbortError(error, operationSignal)) throw abortError()
+      rethrowModelBudgetExceeded(error)
       const capturedAction = capturedActionFromError(error)
       return this.context.finish(
         {
@@ -206,8 +206,7 @@ class WebCacheTargetSession implements Omit<StepTargetSession, 'close'> {
   }
 
   async complete(): Promise<TargetSessionCompletion> {
-    const evaluationModel =
-      this.context.options.browser?.modelName ?? defaultModelName
+    const evaluationModel = browserModelLabel(this.context.options.browser)
     const steps = sealWebCompiledSteps(this.compiledSteps)
     if (steps.length >= 1) {
       return {

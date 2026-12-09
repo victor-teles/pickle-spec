@@ -537,7 +537,7 @@ describe('Commander CLI boundary', () => {
     ).rejects.toThrow('--session requires a session name')
   })
 
-  test('maps doctor options and leaves the update check off by default', async () => {
+  test('maps doctor options and leaves the update and model checks off by default', async () => {
     const received: DoctorCommandInput[] = []
     const { cli } = program(
       cliActions({
@@ -550,10 +550,12 @@ describe('Commander CLI boundary', () => {
 
     await cli.parse(['doctor'])
     await cli.parse(['doctor', '--verbose', '--check-updates'])
+    await cli.parse(['doctor', '--check-model'])
 
     expect(received).toEqual([
-      { verbose: false, checkUpdates: false },
-      { verbose: true, checkUpdates: true },
+      { verbose: false, checkUpdates: false, checkModel: false },
+      { verbose: true, checkUpdates: true, checkModel: false },
+      { verbose: false, checkUpdates: false, checkModel: true },
     ])
   })
 

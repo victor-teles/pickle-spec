@@ -16,7 +16,7 @@ npx pickle run --help
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `init`                                 | Create a runnable project; supports `--yes`, `--url`, `--model`, `--adapter`, and `--ci github\|gitlab`.                      |
 | `check`                                | Validate project files.                                                                                                       |
-| `doctor`                               | Check project files, browser, application URL, and model key; supports `--verbose` and `--check-updates`.                     |
+| `doctor`                               | Check project files, browser, application URL, and model key; supports `--verbose`, `--check-updates`, and `--check-model`.   |
 | `migrate`                              | Preview and apply Specification metadata migrations.                                                                          |
 | `studio`                               | Open Studio; supports `--port`, `--no-open`, and `--remote`.                                                                  |
 | `run [specifications]`                 | Execute selected Specifications.                                                                                              |
@@ -144,6 +144,7 @@ platform. It reads them locally. The project checks follow. The command exits
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `--verbose`       | Show passed checks as well as failed and skipped ones.                                                                            |
 | `--check-updates` | Ask the npm registry for the latest `@pickle-spec/cli` release and compare it with the installed version. Off unless you pass it. |
+| `--check-model`   | Send one short request to each configured model to check that it answers and accepts the key. Off unless you pass it.             |
 
 Without `--check-updates`, doctor makes no request to the npm registry. With
 it, doctor sends one request with a 3-second timeout and no retries. It uses
@@ -159,6 +160,17 @@ name or password in that URL, and `https://registry.npmjs.org` otherwise.
 
 The update check never changes the exit code. The MCP `check_readiness` tool
 runs the project checks only and never makes this request.
+
+Without `--check-model`, doctor only checks that a model key is set and sends
+no model request. With it, doctor first prints the cost:
+`Model check: One short request per model: about 15 input tokens and a one-word reply. Your provider bills it at its normal rate.`
+It then sends one request for each distinct model and key in the configured
+profiles. The check reports `Model check` as passed when the model answers, and
+fails with the HTTP status when the provider rejects the key, does not know the
+model, or cannot be reached. A failed model check exits `2`. Doctor never
+prints the key. Browserbase profiles are skipped because Browserbase supplies
+the model. The MCP `check_readiness` tool never sends a model request. See
+[Models and budgets](/docs/guides/models).
 
 ## Upgrade
 

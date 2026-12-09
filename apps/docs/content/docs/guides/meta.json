@@ -5,6 +5,7 @@
     "running-tests",
     "application-server",
     "replay",
+    "models",
     "visual-comparison",
     "execution-plans",
     "exploration",

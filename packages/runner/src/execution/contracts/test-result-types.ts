@@ -97,6 +97,14 @@ export interface CacheRepair {
   steps: Array<{ index: number; cached: string[]; repaired: string[] }>
 }
 
+/**
+ * Why an attempt failed when its state alone does not say: `cache-miss` when
+ * a cache-only run found no usable entry, `budget-exceeded` when the attempt
+ * hit its model budget.
+ */
+export const scenarioFailureKinds = ['cache-miss', 'budget-exceeded'] as const
+export type ScenarioFailureKind = (typeof scenarioFailureKinds)[number]
+
 export interface ScenarioAttempt {
   attempt: number
   startedAt: string
@@ -109,7 +117,7 @@ export interface ScenarioAttempt {
   inferenceCount?: number
   prefixStepCount?: number
   cacheUncacheableReason?: ExecutionCacheUncacheableReason
-  failureKind?: 'cache-miss'
+  failureKind?: ScenarioFailureKind
   message?: string
   fidelityPolicy?: FidelityPolicy
   evidenceAvailability: EvidenceAvailability[]

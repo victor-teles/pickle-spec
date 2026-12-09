@@ -6,8 +6,9 @@ import {
 } from '@pickle-spec/spec'
 import { StudioAuthoringSetupError } from '@pickle-spec/studio'
 import {
-  defaultModelName,
-  modelApiKeyEnvNames,
+  browserModelApiKeyEnvNames,
+  browserModelLabel,
+  browserModelNeedsApiKey,
   type BrowserOptions,
   type WebAuthoringModel,
 } from '@pickle-spec/web'
@@ -56,8 +57,9 @@ function environmentKey(envNames: readonly string[]): string | undefined {
   return undefined
 }
 
-function missingKeyMessage(profileId: string, modelName: string): string {
-  const envNames = modelApiKeyEnvNames(modelName)
+function missingKeyMessage(profileId: string, browser: BrowserOptions): string {
+  const modelName = browserModelLabel(browser)
+  const envNames = browserModelApiKeyEnvNames(browser)
   const add = envNames[0]
     ? `Add ${envNames.join(' or ')} in Studio → Settings → Credentials, or set it in .env`
     : 'Add the provider API key in Studio → Settings → Credentials, or set web.browser.modelApiKey'
@@ -76,18 +78,22 @@ function authoringBrowser(config: PickleConfig): AuthoringTarget {
         'or provide authorSpecification in pickle.extensions.ts. Run pickle doctor to check the setup.',
     )
   }
-  const browser = profile.web.browser ?? {}
-  const modelName = browser.modelName ?? defaultModelName
+  const configured = profile.web.browser ?? {}
+  const browser = configured.model
+    ? configured
+    : { ...configured, modelName: browserModelLabel(configured) }
   const modelApiKey =
     browser.modelApiKey?.trim() ||
-    environmentKey(modelApiKeyEnvNames(modelName))
-  if (!modelApiKey && browser.environment !== 'browserbase') {
-    throw new StudioAuthoringSetupError(
-      missingKeyMessage(profile.id, modelName),
-    )
+    environmentKey(browserModelApiKeyEnvNames(browser))
+  if (
+    !modelApiKey &&
+    browserModelNeedsApiKey(browser) &&
+    (browser.model !== undefined || browser.environment !== 'browserbase')
+  ) {
+    throw new StudioAuthoringSetupError(missingKeyMessage(profile.id, browser))
   }
   return {
-    browser: { ...browser, modelName, modelApiKey },
+    browser: { ...browser, modelApiKey },
     baseUrl: profile.web.baseUrl,
   }
 }
