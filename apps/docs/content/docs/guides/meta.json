@@ -4,6 +4,7 @@
     "studio",
     "running-tests",
     "application-server",
+    "services-and-hooks",
     "replay",
     "visual-comparison",
     "api-checks",

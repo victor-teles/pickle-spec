@@ -26,6 +26,12 @@ import {
 import { z } from 'zod'
 import { requiredValue } from '../required-value'
 import { applyJsoncEdits, type JsoncValue, jsoncChanges } from './jsonc-edit'
+import {
+  hooksSchema,
+  type ProjectHooks,
+  type ServiceConfig,
+  servicesSchema,
+} from './services-config'
 
 export const defaultConfigFile = 'pickle.config.jsonc'
 export const defaultExtensionsFile = 'pickle.extensions.ts'
@@ -106,6 +112,10 @@ export interface PickleConfig {
   execution?: ExecutionSettings
   concurrency?: number
   server?: ServerConfig
+  /** Supporting processes started in order before the server. */
+  services?: Record<string, ServiceConfig>
+  /** Shell commands run around Features and Scenarios. */
+  hooks?: ProjectHooks
   retention?: ProjectRetention
   cache?: ProjectCache
   evidence?: ProjectEvidence
@@ -437,6 +447,8 @@ const pickleConfigSchema = strictObject('configuration', {
       }
     })
     .optional(),
+  services: servicesSchema,
+  hooks: hooksSchema,
   retention: strictObject('retention', {
     days: optionalPositiveInteger('retention.days'),
     maxBytes: optionalPositiveInteger('retention.maxBytes'),

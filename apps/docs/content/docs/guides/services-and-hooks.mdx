@@ -1,0 +1,138 @@
+---
+title: Services and hooks
+description: Start supporting services before the application, pass their values through the environment, and run setup and teardown commands around Features and Scenarios.
+---
+
+Some applications need more than one process: a mail catcher, a database, or a fake payment provider. Some Scenarios need data that is created before they start and removed after they finish. Declare both in `pickle.config.jsonc`. Pickle Spec runs them as shell commands, so they work with any language and any tool.
+
+## Start services
+
+Add `services` to `pickle.config.jsonc`. Pickle starts the services in the order you write them, waits until each one is ready, and then starts the [application server](/docs/guides/application-server). After the run, Pickle stops the server and then the services, in reverse order. Pickle also stops them when a run fails or you press Ctrl-C.
+
+```jsonc
+"services": {
+  "mail": {
+    "command": "bun scripts/mail-catcher.ts",
+    "port": 1025,
+    "exports": { "SMTP_URL": "smtp://localhost:{port}" }
+  },
+  "payments": {
+    "command": "bun scripts/fake-payments.ts",
+    "url": "http://localhost:4010",
+    "readinessPath": "/health",
+    "env": { "PAYMENTS_KEY": "<secret:PAYMENTS_KEY>" },
+    "exports": { "PAYMENTS_URL": "{url}" }
+  }
+},
+"server": {
+  "command": "npm run start",
+  "url": "http://localhost:3000"
+}
+```
+
+| Field              | Meaning                                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `command`          | Shell command. Pickle runs it with `/bin/sh -c` (`cmd.exe` on Windows) in its own process group.                      |
+| `cwd`              | Working directory, relative to the project. Defaults to the project root.                                             |
+| `env`              | Variables added to the service's environment. Values can contain `<secret:NAME>` handles.                             |
+| `url`              | Readiness URL, polled like `server.url`: a status below 500 counts as ready, or 200 through 399 with `readinessPath`. |
+| `readinessPath`    | Path added to `url` for the readiness check.                                                                          |
+| `port`             | Without `url`, Pickle checks readiness by opening a TCP connection to this port on `localhost`. Use it for databases. |
+| `startupTimeoutMs` | Time to wait for readiness. Defaults to 30000.                                                                        |
+| `pollIntervalMs`   | Time between readiness checks. Defaults to 500.                                                                       |
+| `reuseExisting`    | Use a service that is already ready instead of starting one. `pickle run --reuse-server` does this for every service. |
+| `exports`          | Environment variables that the service provides to the later services, the application server, and the hooks.         |
+
+Each service needs `url` or `port`. In `exports`, `{url}` becomes the service's `url`, and `{port}` becomes its `port` (or the port of its `url`).
+
+### Pass values to the application
+
+Exports reach the application server's environment. In the example, the application reads `SMTP_URL` and `PAYMENTS_URL` at startup. A service also receives the exports of every service declared before it. Pickle does not change its own environment, so Studio and later runs are not affected.
+
+### Failures
+
+If a service is not ready within `startupTimeoutMs`, the run stops before any Scenario starts. Pickle stops the services that it already started, and `pickle run` exits with code 2:
+
+```text
+ERROR Service "mail" failed to start within 30000ms. Command: "bun scripts/mail-catcher.ts", Port: 1025
+```
+
+### Output
+
+Service output is captured with the same settings as the application server output: `server.output`, the profile `applicationOutput`, or `--application-output stdout`. Each line is recorded as an application diagnostic that starts with the service name, for example `[mail] listening on 1025`.
+
+## Run setup and teardown hooks
+
+Add `hooks` to run commands around Features and Scenarios. Each phase is a list of commands that run in the order you write them.
+
+```jsonc
+"hooks": {
+  "beforeFeature": [{ "command": "bun scripts/seed-catalog.ts" }],
+  "beforeScenario": [
+    { "command": "bun scripts/reset-db.ts" },
+    { "command": "bun scripts/seed-orders.ts", "tags": "@orders" }
+  ],
+  "afterScenario": [{ "command": "bun scripts/clear-mailbox.ts", "tags": "@mail" }],
+  "afterFeature": [{ "command": "bun scripts/drop-catalog.ts" }]
+}
+```
+
+| Field       | Meaning                                                                                                   |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| `command`   | Shell command, run like a service command. Exit code 0 means success.                                     |
+| `tags`      | Tag expression, as in `--tag`. The hook runs only for Scenarios (or Features) whose tags match.           |
+| `cwd`       | Working directory, relative to the project.                                                               |
+| `env`       | Variables added to the hook's environment. Values can contain `<secret:NAME>` handles.                    |
+| `timeoutMs` | Time limit for the command. Defaults to 60000. Pickle stops the command and its child processes after it. |
+
+Tags make the data needs visible in the Feature file: a Scenario tagged `@orders` gets the order seed. Scenarios inherit the tags of their Feature. Feature hooks match the Feature's own tags.
+
+### When hooks run
+
+- **Scenario hooks** run around every attempt: before Pickle opens the browser or device, and after it closes. Every new attempt, such as a retry, starts with the before hooks again. Hooks do not run for Scenarios tagged `@ignore`.
+- **Feature hooks** run once per Feature and execution target profile in a run. `beforeFeature` runs before the first attempt of the Feature's first Scenario. `afterFeature` runs after the Feature's last scheduled Scenario finishes, or at the end of the run if the run stops early.
+- Hooks run for `pickle run`, watch mode, Studio runs, execution plan validation, and the MCP `start_run` tool. [Exploration](/docs/guides/exploration) starts services but runs no hooks.
+
+### Environment
+
+A hook receives Pickle's environment, the service exports, its own `env`, and these variables:
+
+| Variable                | Value                                                                         |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `PICKLE_RUN_ID`         | Test run id.                                                                  |
+| `PICKLE_HOOK`           | `beforeFeature`, `beforeScenario`, `afterScenario`, or `afterFeature`.        |
+| `PICKLE_PROFILE`        | Execution target profile id.                                                  |
+| `PICKLE_FEATURE_URI`    | Specification path, for example `features/checkout.feature`.                  |
+| `PICKLE_FEATURE_NAME`   | Feature name.                                                                 |
+| `PICKLE_SCENARIO_ID`    | Scenario id (Scenario hooks).                                                 |
+| `PICKLE_SCENARIO_NAME`  | Scenario name (Scenario hooks).                                               |
+| `PICKLE_SCENARIO_TAGS`  | Scenario tags separated by spaces (Scenario hooks).                           |
+| `PICKLE_ATTEMPT`        | Attempt number, starting at 1 (Scenario hooks).                               |
+| `PICKLE_SCENARIO_STATE` | `passed`, `failed`, `infrastructure-error`, or `cancelled` (`afterScenario`). |
+
+Use the run id and the Scenario id to name records, so that Scenarios that run at the same time do not share data.
+
+### Failures
+
+| Failure                     | Result                                                                                                                        |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `beforeFeature` hook fails  | Every Scenario of that Feature on that profile is an `infrastructure-error` that names the hook. The hook does not run again. |
+| `beforeScenario` hook fails | The attempt is an `infrastructure-error` that names the hook. The later before hooks do not run, and no browser opens.        |
+| `afterScenario` hook fails  | The Scenario keeps its own result. The failure is an error diagnostic on the attempt and a `WARN` line after the summary.     |
+| `afterFeature` hook fails   | A `WARN` line after the run summary.                                                                                          |
+
+After hooks always run, also when the Scenario or a before hook failed, so they can remove partial data. Pressing Ctrl-C cancels a running before hook; after hooks still run, each limited by its `timeoutMs`. A failure message includes the last 20 lines of the hook's output. Infrastructure errors are retried as set in `execution.infrastructureRetries` (1 by default), and the hooks run again for each retry. Hook failures never change the exit code by themselves.
+
+Studio and MCP show `afterScenario` failures in the attempt diagnostics. `WARN` lines appear only in the `pickle run` terminal output.
+
+## Secrets
+
+Pass secrets to services and hooks only through `env`, with a `<secret:NAME>` handle. Pickle resolves the handle like a [secret handle in a step](/docs/guides/sessions-and-secrets): from the environment variable `NAME`, then from the credential store entry in `secrets.NAME.keychain`. A missing value stops the run before it starts.
+
+A handle in `command`, `cwd`, `url`, `readinessPath`, or `exports` is a configuration error, so secret values never appear on a command line. When a service or hook prints a resolved value, run records, exports, and `WARN` lines show `<secret:NAME>` instead.
+
+## Limitations
+
+- Exports are environment variables only. Steps cannot read them; there is no variable syntax for configuration values.
+- Hook output is kept only in failure messages.
+- Pickle starts services on the machine that runs Pickle. To use containers, start them from a service command, for example `docker compose up db`, with a readiness `port`.

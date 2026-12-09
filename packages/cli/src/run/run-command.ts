@@ -77,7 +77,7 @@ async function executeRunCommand(
   })
   runState.startedRunId = started.id
   context.reporting.start()
-  const { runs } = await started.done
+  const { runs, warnings } = await started.done
   const store = openTestRunStore({ root: context.root })
   const outputOutcomes = await writeRunOutputs(
     context.args,
@@ -109,6 +109,7 @@ async function executeRunCommand(
   )
   const reporterFailure = context.reporting.failure()
   if (reporterFailure) throw reporterFailure.error
+  for (const warning of warnings ?? []) console.error(`WARN ${warning}`)
   if (context.args.reporter !== 'ndjson') {
     const failureTraces = join(
       resolveLocalProjectStorage(context.root).runsDirectory,

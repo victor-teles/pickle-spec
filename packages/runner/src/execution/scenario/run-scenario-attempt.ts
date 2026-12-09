@@ -7,6 +7,7 @@ import type {
   RunEvent,
   ScenarioAttempt,
   ScenarioAttemptInput,
+  ScenarioHookContext,
   ScenarioAttemptSession,
   StepExecution,
   TargetSession,
@@ -17,7 +18,8 @@ import type {
 import { testRunSchemaVersion } from '../run-scenario-types'
 import { authoredPlanRunSchemaVersion } from '../run-scenario-types'
 import { apiStepSessionInput, withApiSteps } from '../api/api-step-session'
-import { recordExecutionError } from './scenario-diagnostics'
+import { recordExecutionError, runnerDiagnostic } from './scenario-diagnostics'
+import { errorMessage } from './scenario-deadlines'
 import {
   type AttemptProgress,
   attemptIdentity,
@@ -30,7 +32,12 @@ import {
   durationMs,
   scenarioFinishedPayload,
 } from './scenario-results'
-import { redactionBindings, templateStepAt } from './scenario-runtime'
+import {
+  redactionBindings,
+  redactString,
+  stringContainsBinding,
+  templateStepAt,
+} from './scenario-runtime'
 import {
   executeTargetSession,
   recordStepExecution,
@@ -269,6 +276,40 @@ async function openAttemptSession(
   return withApiSteps(session, apiStepSessionInput(input))
 }
 
+function hookContext(input: ScenarioAttemptInput): ScenarioHookContext {
+  return {
+    specification: input.specification,
+    scenario: input.scenario,
+    executionTargetProfile: input.executionTargetProfile,
+    attempt: input.attempt,
+    signal: input.signal,
+  }
+}
+
+/** Runs teardown; a failure is recorded on the attempt, never its state. */
+async function runAfterScenarioHook(
+  input: ScenarioAttemptInput,
+  progress: AttemptProgress,
+  now: () => Date,
+): Promise<void> {
+  const hooks = input.scenarioHooks
+  if (!hooks?.afterScenario) return
+  try {
+    await hooks.afterScenario({ ...hookContext(input), state: progress.state })
+  } catch (error) {
+    const bindings = redactionBindings(input)
+    const rawMessage = errorMessage(error)
+    progress.runtimeValueExposed ||= stringContainsBinding(rawMessage, bindings)
+    progress.diagnostics.push(
+      runnerDiagnostic(
+        input,
+        redactString(rawMessage, bindings),
+        now().toISOString(),
+      ),
+    )
+  }
+}
+
 function createStepRecorder(
   input: ScenarioAttemptInput,
   now: () => Date,
@@ -398,6 +439,27 @@ export async function runScenarioAttempt(
   if (initialOutcome)
     return finish(initialOutcome.state, [], initialOutcome.message)
 
+  const finishAfterHooks = async (steps: TestStepResult[]) => {
+    await runAfterScenarioHook(input, progress, now)
+    return finish(progress.state, steps, progress.message)
+  }
+
+  try {
+    await input.scenarioHooks?.beforeScenario?.(hookContext(input))
+  } catch (error) {
+    const bindings = redactionBindings(input)
+    const occurredAt = now().toISOString()
+    recordExecutionError(
+      progress,
+      error,
+      bindings,
+      input,
+      occurredAt,
+      input.signal,
+    )
+    return finishAfterHooks([])
+  }
+
   let session: TargetSession
   try {
     session = await openAttemptSession(input)
@@ -411,7 +473,7 @@ export async function runScenarioAttempt(
       scenarioStartedAt,
       input.signal,
     )
-    return finish(progress.state, [], progress.message)
+    return finishAfterHooks([])
   }
 
   const executed = await executeOpenedAttempt({
@@ -426,5 +488,5 @@ export async function runScenarioAttempt(
   })
   completion = executed.completion
 
-  return finish(progress.state, executed.steps, progress.message)
+  return finishAfterHooks(executed.steps)
 }

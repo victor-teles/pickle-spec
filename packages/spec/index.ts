@@ -57,6 +57,10 @@ export {
   selectScenarios,
   validateSelectionOptions,
 } from './src/selection/selection'
+export {
+  createTagPredicate,
+  validateTagExpression,
+} from './src/selection/tag-expression'
 export { navigationTarget } from './src/parsing/navigation-step'
 export {
   containsSecretHandle,

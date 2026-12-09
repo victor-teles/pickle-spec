@@ -12,7 +12,10 @@ import type {
   TargetSessionCompletion,
 } from './contracts/execution-target-types'
 import type { RunEvent } from './contracts/run-event-types'
-import type { ExecutionMode } from './contracts/run-evidence-types'
+import type {
+  ExecutionMode,
+  TestResultState,
+} from './contracts/run-evidence-types'
 import type { PlanUse } from '../execution-plans/execution-plan-revision'
 import type { ScenarioAttempt, TestResult } from './contracts/test-result-types'
 
@@ -79,6 +82,29 @@ export interface ScenarioApiOptions {
   baseUrl?: string
 }
 
+/** One Scenario attempt, as its setup and teardown hooks see it. */
+export interface ScenarioHookContext {
+  specification: Specification
+  scenario: Scenario
+  executionTargetProfile: ExecutionTargetProfile
+  attempt: number
+  signal?: AbortSignal
+}
+
+/**
+ * Setup and teardown around every Scenario attempt that starts, supplied by
+ * the caller. A `beforeScenario` error makes the attempt an infrastructure
+ * error without opening a session. `afterScenario` runs after every started
+ * attempt, even a failed one; its error becomes a diagnostic on the attempt
+ * and keeps the attempt's own state.
+ */
+export interface ScenarioHooks {
+  beforeScenario?(context: ScenarioHookContext): Promise<void>
+  afterScenario?(
+    context: ScenarioHookContext & { state: TestResultState },
+  ): Promise<void>
+}
+
 export interface RunScenarioInput extends ExecutionPolicy {
   specification: Specification
   scenario: Scenario
@@ -92,6 +118,7 @@ export interface RunScenarioInput extends ExecutionPolicy {
   session?: ScenarioSessionInput
   secrets?: SecretValues
   api?: ScenarioApiOptions
+  scenarioHooks?: ScenarioHooks
   now?: () => Date
   signal?: AbortSignal
   onEvent?: (event: RunEvent) => void | Promise<void>

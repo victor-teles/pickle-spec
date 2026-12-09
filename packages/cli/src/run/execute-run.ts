@@ -1,6 +1,7 @@
 import type {
   PersistedTestRun,
   RunEvent,
+  ScheduledTestResult,
   TestRunStore,
 } from '@pickle-spec/runner'
 import {
@@ -13,10 +14,12 @@ import { resolveApplicationRevision } from '../configuration/application-revisio
 import type { ApplicationDiagnosticBuffer } from './application-diagnostics'
 import { resolveEvidencePersistence } from './evidence-persistence'
 import {
-  type ManagedProjectServer,
+  type StartedApplicationDiagnostics,
   startApplicationDiagnostics,
+  stopApplication,
 } from './project-run/diagnostics'
 import { executePreparedRun } from './project-run/execution'
+import { createRunHooks, type RunHooks } from './project-run/hooks'
 import {
   type RunSecretHandles,
   resolveRunSecretHandles,
@@ -59,19 +62,19 @@ async function publishRunSchedule(
   input: StartProjectRunInput,
   selection: PreparedRunSelection,
   configuration: ResolvedProjectRunConfiguration,
-): Promise<void> {
-  await input.onSchedule?.(
-    scheduleScenarios({
-      selections: selection.selections,
-      executionTargetProfiles: configuration.targets.map(
-        ({ executionTargetProfile }) => executionTargetProfile,
-      ),
-      includeTarget: selectedTargetFilter(
-        selection.selectedResults,
-        selection.selections,
-      ),
-    }),
-  )
+): Promise<ScheduledTestResult[]> {
+  const schedule = scheduleScenarios({
+    selections: selection.selections,
+    executionTargetProfiles: configuration.targets.map(
+      ({ executionTargetProfile }) => executionTargetProfile,
+    ),
+    includeTarget: selectedTargetFilter(
+      selection.selectedResults,
+      selection.selections,
+    ),
+  })
+  await input.onSchedule?.(schedule)
+  return schedule
 }
 
 function createPersistedEventHandler(
@@ -98,17 +101,14 @@ async function replayPersistedEvents(
   for (const event of await testRun.events()) await input.onEvent?.(event)
 }
 
+/** Closes open Features, then stops the server, the services, and the targets. */
 async function stopProjectResources(
-  server: ManagedProjectServer,
+  hooks: RunHooks | undefined,
+  application: StartedApplicationDiagnostics | undefined,
   configuration: ResolvedProjectRunConfiguration | undefined,
 ): Promise<void> {
-  if (server) {
-    server.stop()
-    await Promise.race([
-      server.outputComplete.catch(() => {}),
-      Bun.sleep(1_000),
-    ])
-  }
+  await hooks?.finish()
+  if (application) await stopApplication(application)
   if (configuration) await disposeProjectRunTargets(configuration.targets)
 }
 
@@ -149,7 +149,8 @@ interface ProjectRunWorkInput {
 async function runProjectWork(context: ProjectRunWorkInput) {
   const { applicationRevision, args, input, root, store, testRun } = context
   let configuration: ResolvedProjectRunConfiguration | undefined
-  let server: ManagedProjectServer
+  let application: StartedApplicationDiagnostics | undefined
+  let hooks: RunHooks | undefined
   try {
     const selection = await prepareRunSelection(store, root, input.config, args)
     configuration = await resolveProjectRunConfiguration({
@@ -166,13 +167,22 @@ async function runProjectWork(context: ProjectRunWorkInput) {
       input.config,
       selection.selections,
     )
-    await publishRunSchedule(input, selection, configuration)
-    const application = await startApplicationDiagnostics(
+    const schedule = await publishRunSchedule(input, selection, configuration)
+    application = await startApplicationDiagnostics(
       input,
       args,
       configuration.targets,
+      secretHandles.secrets,
     )
-    server = application.server
+    hooks = createRunHooks({
+      hooks: input.config.hooks,
+      root,
+      runId: testRun.id,
+      environment: application.services.environment,
+      secrets: secretHandles.secrets,
+      redactText: (text) => secretHandles.redactText(text),
+      schedule,
+    })
     const onEvent = createPersistedEventHandler(
       input,
       testRun,
@@ -193,10 +203,16 @@ async function runProjectWork(context: ProjectRunWorkInput) {
         maxAgeMinutes: (name) => input.config.sessions?.[name]?.maxAgeMinutes,
       }),
       secrets: secretHandles.secrets,
+      hooks,
     })
-    return { runs, manifest: await testRun.materialize() }
+    await hooks.finish()
+    return {
+      runs,
+      manifest: await testRun.materialize(),
+      warnings: hooks.warnings(),
+    }
   } finally {
-    await stopProjectResources(server, configuration)
+    await stopProjectResources(hooks, application, configuration)
   }
 }
 

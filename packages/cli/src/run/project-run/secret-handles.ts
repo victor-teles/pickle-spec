@@ -3,9 +3,14 @@ import {
   runEventSchema,
   type SecretValues,
 } from '@pickle-spec/runner'
-import type { ScenarioSelection } from '@pickle-spec/spec'
+import {
+  type ScenarioSelection,
+  secretHandleNames,
+  secretHandlePattern,
+} from '@pickle-spec/spec'
 import type { CredentialStore } from '@pickle-spec/studio'
 import type { PickleConfig } from '../../configuration/config'
+import { hookPhases } from '../../configuration/services-config'
 import {
   resolveSecretHandleValues,
   type SecretHandleReference,
@@ -18,7 +23,11 @@ export interface RunSecretHandles {
   secrets?: SecretValues
   /** Replaces any resolved value in an event with its `<secret:NAME>` handle. */
   redactEvent(event: RunEvent): RunEvent
+  /** Replaces any resolved value in a text with its `<secret:NAME>` handle. */
+  redactText(text: string): string
 }
+
+type ProcessConfig = Pick<PickleConfig, 'services' | 'hooks'>
 
 async function projectCredentialStore(): Promise<CredentialReader> {
   const { createCredentialStore } = await import('@pickle-spec/studio')
@@ -44,6 +53,68 @@ export function selectionSecretReferences(
     }
   }
   return [...references.values()]
+}
+
+function environmentReferences(
+  env: Readonly<Record<string, string>> | undefined,
+  location: string,
+): SecretHandleReference[] {
+  return Object.entries(env ?? {}).flatMap(([variable, value]) =>
+    secretHandleNames(value).map((name) => ({
+      name,
+      uri: `${location}.env.${variable}`,
+    })),
+  )
+}
+
+/** Lists the handles in the `env` values of configured services and hooks. */
+export function configSecretReferences(
+  config: ProcessConfig,
+): SecretHandleReference[] {
+  const services = Object.entries(config.services ?? {}).flatMap(
+    ([name, service]) => environmentReferences(service.env, `services.${name}`),
+  )
+  const hooks = hookPhases.flatMap((phase) =>
+    (config.hooks?.[phase] ?? []).flatMap((hook, index) =>
+      environmentReferences(hook.env, `hooks.${phase}[${index}]`),
+    ),
+  )
+  return [...services, ...hooks]
+}
+
+/**
+ * Replaces `<secret:NAME>` handles in environment values with their resolved
+ * values. Secrets reach a child process only through its environment.
+ */
+export function environmentWithSecrets(
+  env: Readonly<Record<string, string>>,
+  secrets: SecretValues | undefined,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).map(([variable, value]) => [
+      variable,
+      value.replace(secretHandlePattern, (handle, name: string) => {
+        const resolved = secrets?.value(name)
+        if (resolved === undefined) {
+          throw new Error(`Secret "${name}" for ${variable} has no value`)
+        }
+        return resolved
+      }),
+    ]),
+  )
+}
+
+function createSecretTextRedactor(
+  values: ReadonlyMap<string, string>,
+): (text: string) => string {
+  const replacements = [...values]
+    .map(([name, value]) => ({ value, handle: `<secret:${name}>` }))
+    .toSorted((left, right) => right.value.length - left.value.length)
+  return (text) =>
+    replacements.reduce(
+      (redacted, { value, handle }) => redacted.replaceAll(value, handle),
+      text,
+    )
 }
 
 /**
@@ -75,16 +146,22 @@ export function createSecretEventRedactor(
 }
 
 /**
- * Resolves the secret handles referenced by the scheduled Scenarios once per
- * Test run. A missing value fails the run before any Scenario starts.
+ * Resolves the secret handles referenced by the scheduled Scenarios and by
+ * the `env` of services and hooks once per Test run. A missing value fails
+ * the run before any Scenario starts.
  */
 export async function resolveRunSecretHandles(
-  config: Pick<PickleConfig, 'secrets'>,
+  config: Pick<PickleConfig, 'secrets'> & ProcessConfig,
   selections: readonly ScenarioSelection[],
   credentials: () => Promise<CredentialReader> = projectCredentialStore,
 ): Promise<RunSecretHandles> {
-  const references = selectionSecretReferences(selections)
-  if (references.length === 0) return { redactEvent: (event) => event }
+  const references = [
+    ...selectionSecretReferences(selections),
+    ...configSecretReferences(config),
+  ]
+  if (references.length === 0) {
+    return { redactEvent: (event) => event, redactText: (text) => text }
+  }
   let store: CredentialReader | undefined
   const lazyStore: CredentialReader = {
     async get(account) {
@@ -99,5 +176,6 @@ export async function resolveRunSecretHandles(
       value: (name) => values.get(name),
     },
     redactEvent: createSecretEventRedactor(values),
+    redactText: createSecretTextRedactor(values),
   }
 }
