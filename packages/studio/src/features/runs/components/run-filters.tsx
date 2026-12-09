@@ -25,7 +25,11 @@ type RunFiltersProps = {
 
 export function RunFilters(props: RunFiltersProps) {
   return (
-    <div className="flex flex-wrap items-end gap-2">
+    <div
+      role="group"
+      aria-label="Run history filters"
+      className="flex flex-wrap items-end gap-2"
+    >
       <div className="min-w-56 flex-1 space-y-1">
         <label htmlFor="run-search" className="text-xs text-muted-foreground">
           Search Runs

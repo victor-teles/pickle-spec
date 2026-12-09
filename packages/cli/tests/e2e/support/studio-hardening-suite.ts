@@ -428,7 +428,11 @@ Feature: Fixture ${suffix}
         .click()
       await page.keyboard.press('Escape')
       await page.getByText('1 of 2 runs selected for comparison').waitFor()
-      await page.getByRole('button', { name: 'State: All' }).focus()
+      // Suite health has its own Suite and Target menus on the same page.
+      const runFilters = page.getByRole('group', {
+        name: 'Run history filters',
+      })
+      await runFilters.getByRole('button', { name: 'State: All' }).focus()
       await page.keyboard.press('Enter')
       await filterMenu.getByText('passed', { exact: true }).click()
       expect(new URL(page.url()).searchParams.get('state')).toBe('passed')
@@ -440,15 +444,17 @@ Feature: Fixture ${suffix}
       ).toBe('true')
       await page.keyboard.press('Escape')
 
-      await page.getByRole('button', { name: 'Specification: All' }).click()
+      await runFilters
+        .getByRole('button', { name: 'Specification: All' })
+        .click()
       await filterMenu.getByText('Checkout', { exact: true }).click()
       expect(new URL(page.url()).searchParams.get('specification')).toBe(
         'features/checkout.feature',
       )
-      await page.getByRole('button', { name: 'Target: All' }).click()
+      await runFilters.getByRole('button', { name: 'Target: All' }).click()
       await filterMenu.getByText('chrome', { exact: true }).click()
       expect(new URL(page.url()).searchParams.get('profile')).toBe('chrome')
-      await page.getByRole('button', { name: 'Suite: All' }).click()
+      await runFilters.getByRole('button', { name: 'Suite: All' }).click()
       await filterMenu.getByText('large-results', { exact: true }).click()
       expect(new URL(page.url()).searchParams.get('suite')).toBe(
         'large-results',
