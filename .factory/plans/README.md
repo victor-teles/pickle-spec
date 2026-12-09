@@ -16,7 +16,7 @@ honor its STOP conditions, and update your row when done.
 | 001 · UX4    | Configure without editing files                                                       | P1       | M      | UX1, UX2              | DONE (gaps in ROADMAP)                                                                                                        |
 | 001 · UX5    | Platform interaction: watch, CI, built-in authoring, MCP                              | P2       | L      | UX1                   | DONE (gaps in ROADMAP)                                                                                                        |
 | 003          | Professional product: landing page, trust, docs depth, feature gaps vs e2e            | P1       | L      | 001 UX3–UX5 (P0)      | P0, P1 (006), P2 (007), P3, P4 (008), P5 (009), P6 (010), P7 (011), R1, A1, T1, T2 DONE; M1, M2 built (copy draft); rest TODO |
-| 004          | Core gaps vs e2e: portable cache, hand-off reasons, sessions, agent loop, CI, explore | P1       | L      | 003 P0 landed         | TODO                                                                                                                          |
+| 004          | Core gaps vs e2e: portable cache, hand-off reasons, sessions, agent loop, CI, explore | P1       | L      | 003 P0 landed         | DONE (C1–C15 built via 006–019; exit code 3 deferred; device providers deferred)                                              |
 | 005          | Studio UI on Uai registry (Radix new-york, lucide, Pickle tokens)                     | P1       | L      | 003 P0 landed         | TODO                                                                                                                          |
 | 006          | 004 C3: Setup Scenarios, session reuse, secret handles (replaces 003 P1)              | P0       | L      | 003 P0 landed         | DONE (cross-run reuse cut)                                                                                                    |
 | 007          | 004 C6: CI reporting, markdown summary, shard merge, GitLab init (replaces 003 P2)    | P1       | M–L    | 003 P0 landed         | DONE (exit code 3 deferred to C14)                                                                                            |
@@ -24,6 +24,14 @@ honor its STOP conditions, and update your row when done.
 | 009          | 004 C9: Visual comparison (replaces 003 P5)                                           | P1       | M      | 006 landed            | DONE (web only)                                                                                                               |
 | 010          | 003 P6: Suite health in Studio (roadmap F6)                                           | P2       | M      | 007, 008 landed       | DONE (time window not built)                                                                                                  |
 | 011          | 004 C7: `pickle explore` with reviewed proposals (replaces 003 P7)                    | P1       | L      | 006 landed            | DONE (bug-bash D6 not built)                                                                                                  |
+| 012          | 004 C1: Portable Execution cache, `projectId`, cache modes                            | P0       | L      | 004 owner decisions   | DONE                                                                                                                          |
+| 013          | 004 C4: MCP live sessions, trace.md, `init --agent`, `pickle guide`                   | P0       | M      | —                     | DONE (web only)                                                                                                               |
+| 014          | 004 C5 + C14: change-aware run selection, flake controls, `pickle upgrade`            | P1       | S–M    | —                     | DONE (exit code 3 deferred)                                                                                                   |
+| 015          | 004 C8: OpenAI-compatible endpoints, model budgets, real key checks                   | P1       | M      | 014 landed            | DONE (budgets web only)                                                                                                       |
+| 016          | 004 C10: API checks in Gherkin                                                        | P2       | M      | 013 landed            | DONE                                                                                                                          |
+| 017          | 004 C12: `run --step` and Studio pause after step                                     | P2       | M      | 012 landed            | DONE (mobile worker does not pause)                                                                                           |
+| 018          | 004 C11: services and hooks                                                           | P2       | M      | 016 landed            | DONE                                                                                                                          |
+| 019          | 004 C13: browser provider contract                                                    | P2       | M      | 017 landed            | DONE (device providers deferred)                                                                                              |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
@@ -598,3 +606,27 @@ Not fixed: this is a dependency decision for the owner.
   - `dompurify`, through `monaco-editor`;
   - `uuid`, through `@cucumber/messages`;
   - `minimatch`.
+
+## Owner decisions (2026-12-08, plan 004 build)
+
+- Build every remaining 004 capability, including P2 (C10–C14).
+- C1 cache key: an explicit `projectId` in config. `init` writes one; projects
+  without it keep the per-checkout key, so different applications never share entries.
+- C14: exit code 3 for infrastructure-only failures stays deferred.
+- No new dependencies; C8 OpenAI-compatible endpoints needed none.
+
+## 004 build results (2026-12-09)
+
+Eight executors built 012–019 in separate worktrees (at most three at a time); each
+branch was merged into `t3/plan-product-maturity` in turn, with the full check
+suite rerun after each merge. Integration fixes made during merging:
+
+- C8 × C4: the budgeted automation forwards `accessibilitySnapshot` (no model call).
+- C8 × C13: model key rules keep C8's OpenAI-compatible handling and select
+  Browserbase by provider id; doctor runs both provider and model checks; Studio
+  authoring launches through the provider registry with C8's model client.
+- C1 × C5, C10 × C1, C12 × C10, C11 × C12: additive conflicts in run options,
+  the runner input, and the CLI reference, resolved by keeping both sides.
+
+Not run anywhere: Google Chrome E2E (no Chrome on the build machine), hosted CI,
+real model providers, real Browserbase, physical devices.

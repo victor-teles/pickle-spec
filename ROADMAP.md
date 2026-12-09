@@ -194,8 +194,8 @@ without switching tabs. This continues old U2 and extends U3–U5.
 - [x] CI handoff (old F3): `pickle init --ci github` writes a workflow with
       `--cache-only`, JUnit output, and correct exit codes; failures open locally
       (builds on [portable diagnosis](docs/roadmap-qa-ux-review.md#portable-diagnosis-workflow-verification)).
-      **Gap:** with the default `applicationRevision: git:HEAD`, every new commit
-      misses the CI cache; see the CI guide. Not yet run on GitHub Actions.
+      The old `applicationRevision: git:HEAD` cache-miss gap is resolved by plan 004 C1.
+      **Gap:** not yet run on GitHub Actions.
 - [x] CI reporting (plan 004 C6, plan 007): `pickle report github` appends a
       Markdown summary to the job summary and, with `--comment`, keeps one pull request
       comment per job key (fork PRs, non-PR events, and a missing token are skipped);
@@ -220,6 +220,46 @@ Controlled evidence for UX3–UX5 (2026-12-05): root lint, typecheck, and tests;
 integration (41 files); CLI/Studio browser E2E (44 files, 238 tests, run against cached
 Chrome for Testing because Google Chrome was not installed). Real-target acceptance
 remains with the pilot.
+
+## Core gaps vs e2e (plan 004)
+
+Built 2026-12-09 from plans 012–019. Controlled fixtures and fake or stub models
+only; no hosted CI run, real provider, or Google Chrome E2E was exercised.
+
+- [x] **C1 Portable Execution cache** (plan 012). With a `projectId` in config
+      (written by `init`), entries are also stored in `.pickle/cache/` for commit, so
+      teammates and CI replay without model calls. `--cache-mode read-write|read-only|strict`
+      (read-only by default in CI), `pickle cache ls` and `pickle cache stats`.
+      `applicationRevision` is opt-in, which resolves the UX5 `git:HEAD` cache-miss gap.
+      The cache schema change invalidates existing entries once. **Gap:** `.pickle/cache`
+      has no size limit; MCP `start_run` has no cache-mode option.
+- [x] **C4 Agent-native loop** (plan 013). `pickle mcp` live browser sessions
+      (`open_session`, `observe`, `act`, `locate`, `screenshot`, `close_session`) with
+      time limits, secret refusal, and no code execution; `trace.md` per failed result
+      and `get_failure_trace`; `pickle init --agent claude|cursor|codex`; `pickle guide`.
+      The skill now ships in the CLI package. **Gap:** web only; no sign-in reuse or
+      recording in live sessions.
+- [x] **C5 Change-aware selection** (plan 014). `pickle run --changed-since <ref>`,
+      `--last-failed`, `--max-failures <n>`, and `--repeat-each <n>` (a pass followed
+      by a failure is flaky).
+- [x] **C8 Models and budgets** (plan 015). OpenAI-compatible endpoints through
+      `web.browser.model`; `web.budget` and `@pickle:max-*` tags fail attempts as
+      `budget-exceeded` (Replay is free); `pickle doctor --check-model` and Studio
+      "Test key" send one disclosed, billed request. **Gap:** budgets are web only.
+- [x] **C10 API checks** (plan 016). HTTP request, header, status, JSON-path, and
+      JSON Schema steps run without a model; API-only Scenarios open no browser.
+- [x] **C11 Services and hooks** (plan 018). `services` in config start before the
+      application server with readiness and `exports`; tag-filtered `hooks` run around
+      Scenarios and Features. Secrets pass only through `env`.
+- [x] **C12 Step-through** (plan 017). `pickle run --step` and Studio "Pause after
+      step", separate from Follow; paused time is excluded from timeouts.
+      **Gap:** the mobile worker does not pause.
+- [x] **C13 Browser providers** (plan 019). Local, CDP, and Browserbase run behind
+      one provider contract; custom providers come from `pickle.extensions.ts` and
+      are selected with `web.browser.provider`. **Gap:** device providers are deferred.
+- [x] **C14 Operations** (plan 014). `pickle upgrade [--run]`. Exit code 3 for
+      infrastructure-only failures stays deferred by owner decision.
+- [x] **C15 Migration guides.** Cucumber.js with Playwright, Playwright Test, and Cypress.
 
 ## Pilot and technical preview
 
