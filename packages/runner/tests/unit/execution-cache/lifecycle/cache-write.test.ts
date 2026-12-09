@@ -11,6 +11,7 @@ import {
   executionCache,
   localStore,
   memoryStore,
+  readOnly,
   type Payload,
   prefixRepresentation,
   scenario,
@@ -130,22 +131,43 @@ describe('Cache write outcome', () => {
     expect(finalScenarioAttempt(failed.result).replayStop).toBeUndefined()
   })
 
-  test('not-written when the run cannot use the cache', async () => {
+  test('would-update when a read-only run produces a cacheable entry', async () => {
     const script: Script = { compiled: ['confirm', 'assert-receipt'] }
     const { store, writes } = memoryStore()
 
-    const uncacheable = await runScenario(
-      cacheRunInput({
-        adapter: adapterFor(script),
-        store,
-        applicationRevision: null,
-      }),
+    const run = await runScenario(
+      cacheRunInput({ adapter: adapterFor(script), store: readOnly(store) }),
     )
 
-    expect(finalScenarioAttempt(uncacheable.result).cacheWrite).toBe(
-      'not-written',
-    )
+    expect(finalScenarioAttempt(run.result)).toMatchObject({
+      state: 'passed',
+      cacheOutcome: 'miss',
+      cacheWrite: 'would-update',
+    })
+    expect(run.events.map((event) => event.type)).not.toContain('cache-written')
     expect(writes).toHaveLength(0)
+  })
+
+  test('a read-only run keeps an invalid entry and writes nothing', async () => {
+    const script: Script = { compiled: ['confirm', 'assert-receipt'] }
+    const { entries, store, writes } = memoryStore()
+    const input = cacheRunInput({ adapter: adapterFor(script), store })
+    await runScenario(input)
+    const [entryKey] = [...entries.keys()]
+    if (!entryKey) throw new Error('Expected a cache entry')
+    entries.set(entryKey, '{"invalid":true}')
+
+    const run = await runScenario({
+      ...input,
+      executionCache: { ...input.executionCache, store: readOnly(store) },
+    })
+
+    expect(finalScenarioAttempt(run.result)).toMatchObject({
+      cacheWrite: 'would-update',
+      replayStop: { reason: 'invalid-entry' },
+    })
+    expect(entries.get(entryKey)).toBe('{"invalid":true}')
+    expect(writes).toHaveLength(1)
   })
 
   test('a passing repair is unconfirmed, keeps the entry, and shows a diff', async () => {

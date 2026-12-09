@@ -5,6 +5,8 @@ import type { StudioExecutionCacheInspection } from './execution-cache.contracts
 export const executionCacheInspectionSchema: z.ZodType<StudioExecutionCacheInspection> =
   z.object({
     projectKey: z.string(),
+    projectId: z.string().optional(),
+    sharedDirectory: z.string().optional(),
     maxBytes: z.number(),
     entries: z.array(
       z.object({

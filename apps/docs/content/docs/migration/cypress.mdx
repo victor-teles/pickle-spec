@@ -72,8 +72,8 @@ Feature: Customer authentication
   [Isolate test data](/docs/recipes/test-data-isolation).
 
 The first run of each Scenario is Adaptive and needs the key for the configured
-model provider. With `applicationRevision` set, later runs against the same
-revision Replay without model calls. See
+model provider. Later runs Replay without model calls until the Scenario
+changes. See
 [Adaptive execution and Replay](/docs/guides/replay).
 
 ## Override the base URL

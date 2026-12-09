@@ -1,5 +1,6 @@
 import type {
   ExecutionCachePolicy,
+  ExecutionCacheStore,
   PersistedTestRun,
   ScenarioCompletion,
   ScenarioRun,
@@ -9,10 +10,14 @@ import type {
 } from '@pickle-spec/runner'
 import {
   createFailureLimit,
-  localProjectKey,
-  openLocalExecutionCache,
+  executionCacheProjectKey,
   runScenarios,
 } from '@pickle-spec/runner'
+import {
+  cacheStoreForMode,
+  defaultCacheMode,
+  openProjectCache,
+} from '../../execution-cache/project-cache'
 import { type PreparedRunSelection, rerunTargetPredicate } from './selection'
 import type { ResolvedProjectRunConfiguration } from './targets'
 import type { ProjectRunOptions, StartProjectRunInput } from './types'
@@ -58,17 +63,27 @@ async function runSelectedResultPairs(
 
 async function configuredExecutionCache(
   input: StartProjectRunInput,
+  args: ProjectRunOptions,
   root: string,
   targets: ResolvedProjectRunConfiguration['targets'],
-): Promise<Awaited<ReturnType<typeof openLocalExecutionCache>> | undefined> {
+): Promise<ScenarioExecutionCacheInput | undefined> {
   if (!targets.some((target) => target.adapter.executionCache !== undefined)) {
     return undefined
   }
-  return openLocalExecutionCache({
-    projectRoot: root,
-    cacheRoot: process.env.PICKLE_CACHE_ROOT,
-    maxBytes: input.config.cache?.maxBytes,
-  })
+  const cache = await openProjectCache({ root, config: input.config })
+  const mode = args.cacheMode ?? defaultCacheMode(cache)
+  return { store: cacheStoreForMode(cache, mode), projectKey: cache.projectKey }
+}
+
+interface ScenarioExecutionCacheInput {
+  store: ExecutionCacheStore
+  projectKey: string
+}
+
+function cachePolicyFor(args: ProjectRunOptions): ExecutionCachePolicy {
+  if (args.cacheOnly || args.cacheMode === 'strict') return 'cache-only'
+  if (args.refreshCache) return 'refresh'
+  return 'prefer-cache'
 }
 
 export async function executePreparedRun(
@@ -89,7 +104,7 @@ export async function executePreparedRun(
       signal: input.signal,
       onEvent,
       authoredReplay: input.executionPlanValidation.authoredReplay,
-      projectKey: localProjectKey(root),
+      projectKey: executionCacheProjectKey(root, input.config.projectId),
       onResult: input.onResult
         ? (completion: ScenarioCompletion) =>
             input.onResult?.(completion.result)
@@ -98,22 +113,16 @@ export async function executePreparedRun(
   }
   const executionCache = await configuredExecutionCache(
     input,
+    args,
     root,
     configuration.targets,
   )
-  let cachePolicy: ExecutionCachePolicy = 'prefer-cache'
-  if (args.cacheOnly) cachePolicy = 'cache-only'
-  else if (args.refreshCache) cachePolicy = 'refresh'
   const onResult = input.onResult
   const shared = {
     executionCache: executionCache
-      ? {
-          store: executionCache,
-          projectKey: executionCache.projectKey,
-          sourceRunId: testRun.id,
-        }
+      ? { ...executionCache, sourceRunId: testRun.id }
       : undefined,
-    cachePolicy,
+    cachePolicy: cachePolicyFor(args),
     sessions: context.sessions,
     secrets: context.secrets,
     // One limit for the whole Test run, shared by the per-profile rerun calls.

@@ -1,4 +1,5 @@
-import { resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { basename, resolve } from 'node:path'
 import { defaultModelName, modelApiKeyEnvNames } from '@pickle-spec/web'
 import prompts from 'prompts'
 import { z } from 'zod'
@@ -38,7 +39,7 @@ interface ProjectAnswers {
   url: string
   model: string
   server?: DevServer
-  gitRevision: boolean
+  projectId: string
 }
 
 const packageManifestSchema = z.object({
@@ -123,16 +124,18 @@ function localUrl(port: number): string {
   return `http://localhost:${port}`
 }
 
-function hasGitCommit(cwd: string): boolean {
-  return (
-    Bun.spawnSync({
-      cmd: ['git', 'rev-parse', '--verify', 'HEAD'],
-      cwd,
-      stdin: 'ignore',
-      stdout: 'ignore',
-      stderr: 'ignore',
-    }).exitCode === 0
-  )
+/**
+ * A new, unique Execution cache identity: the folder name plus random hex, so
+ * two applications never share entries unless someone copies the id.
+ */
+export function generatedProjectId(cwd: string): string {
+  const name = basename(cwd)
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+  return `${name || 'project'}-${randomUUID().slice(0, 8)}`
 }
 
 async function promptForAnswers(
@@ -194,7 +197,7 @@ async function projectAnswers(
       options.url ?? localUrl(detectedServer?.port ?? defaultApplicationPort),
     model: options.model ?? detectedModel(),
     server: options.url ? undefined : detectedServer,
-    gitRevision: hasGitCommit(cwd),
+    projectId: generatedProjectId(cwd),
   }
   const interactive =
     !options.yes && !options.url && process.stdin.isTTY && process.stdout.isTTY
@@ -213,18 +216,18 @@ function serverConfiguration(answers: ProjectAnswers): string {
   },`
 }
 
-function revisionConfiguration(answers: ProjectAnswers): string {
-  if (!answers.gitRevision) return ''
+function projectIdConfiguration(projectId: string): string {
   return `
-  // Lets later runs of the same commit replay without model inference.
-  "applicationRevision": "git:HEAD",`
+  // Identifies this application's Execution cache. Checkouts and CI runs with
+  // the same id replay entries from .pickle/cache; keep it unique per app.
+  "projectId": ${JSON.stringify(projectId)},`
 }
 
 function webConfiguration(answers: ProjectAnswers): string {
   return `{
   // Pickle Spec project configuration.
   "schemaVersion": 1,
-  "specifications": "${defaultSpecificationGlob}",${revisionConfiguration(answers)}${serverConfiguration(answers)}
+  "specifications": "${defaultSpecificationGlob}",${projectIdConfiguration(answers.projectId)}${serverConfiguration(answers)}
   "executionTargetProfiles": {
     "web": {
       "adapter": "web",
@@ -240,11 +243,11 @@ function webConfiguration(answers: ProjectAnswers): string {
 `
 }
 
-function customConfiguration(): string {
+function customConfiguration(projectId: string): string {
   return `{
   // Pickle Spec project configuration.
   "schemaVersion": 1,
-  "specifications": "${defaultSpecificationGlob}",
+  "specifications": "${defaultSpecificationGlob}",${projectIdConfiguration(projectId)}
   "executionTargetProfiles": {
     "custom": { "adapter": "custom" }
   }
@@ -366,7 +369,12 @@ async function initializeCustomProject(
   cwd: string,
   report: (message: string) => void,
 ): Promise<string[]> {
-  await writeNewFile(cwd, defaultConfigFile, customConfiguration(), report)
+  await writeNewFile(
+    cwd,
+    defaultConfigFile,
+    customConfiguration(generatedProjectId(cwd)),
+    report,
+  )
   await writeNewFile(cwd, defaultExtensionsFile, customExtensions, report)
   return [`Implement the adapter in ${defaultExtensionsFile}`]
 }

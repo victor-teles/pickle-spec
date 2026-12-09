@@ -50,6 +50,21 @@ export function localProjectKey(projectRoot: string): string {
   return createHash('sha256').update(projectIdentity(projectRoot)).digest('hex')
 }
 
+/**
+ * The Execution cache's project key. A configured `projectId` makes entries
+ * portable between checkouts and machines; without one the key stays bound to
+ * this checkout, so two applications can never share entries by accident.
+ */
+export function executionCacheProjectKey(
+  projectRoot: string,
+  projectId?: string,
+): string {
+  if (projectId === undefined) return localProjectKey(projectRoot)
+  return createHash('sha256')
+    .update(`pickle-project-id:${projectId}`)
+    .digest('hex')
+}
+
 function projectDirectoryName(projectRoot: string, projectKey: string): string {
   const identity = projectIdentity(projectRoot)
   const projectName = basename(

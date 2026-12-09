@@ -13,6 +13,7 @@ import {
   type ExecutionCacheKey,
   type ExecutionCacheLease,
   type ExecutionCacheUncacheableReason,
+  executionCacheEnvelopeSchemaVersion,
   isTerminalCacheOutcome,
   type SerializedExecutionCacheEnvelope,
   type SerializedExecutionCacheTerminalOutcome,
@@ -36,6 +37,7 @@ import {
 
 type AdaptiveCachePublication =
   | { status: 'published' }
+  | { status: 'would-update' }
   | { status: 'uncacheable'; reason: ExecutionCacheUncacheableReason }
   | { status: 'failed'; result: TestResult }
 
@@ -86,7 +88,7 @@ function serializedPrefixEntry(
   try {
     return serializeExecutionCacheEnvelope(
       {
-        schemaVersion: 1,
+        schemaVersion: executionCacheEnvelopeSchemaVersion,
         key: cacheKey,
         requiredVariables: [...prefix.requiredVariables],
         adapterPayload: prefix.adapterPayload,
@@ -111,6 +113,9 @@ async function publishAdaptiveEntry(
   }
   if (serializedContainsRuntimeValue(serialized.source, input)) {
     return { status: 'uncacheable', reason: 'bound-parameter-value' }
+  }
+  if (requiredValue(input.executionCache).store.readOnly) {
+    return { status: 'would-update' }
   }
 
   const metadata = {
@@ -187,7 +192,7 @@ async function finishSuccessfulAdaptiveRun(
 
 async function finishPublishedAdaptive(
   context: AdaptiveResultContext,
-  publicationReason: ExecutionCacheUncacheableReason | undefined,
+  publicationReason?: ExecutionCacheUncacheableReason,
 ): Promise<ScenarioRun> {
   if (context.result.state !== 'passed') {
     return finishRun(context.input, context.events, context.result)
@@ -232,6 +237,12 @@ async function publishThenFinishAdaptive(
     publication?.status === 'uncacheable' ? publication.reason : undefined
   if (publication?.status === 'published') {
     return finishPublishedAdaptive(context, publicationReason)
+  }
+  if (publication?.status === 'would-update') {
+    return finishPublishedAdaptive({
+      ...context,
+      result: withFinalAttempt(result, { cacheWrite: 'would-update' }),
+    })
   }
   return finishUnpublishedAdaptive(
     context,

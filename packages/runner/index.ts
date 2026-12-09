@@ -184,9 +184,12 @@ export type {
   SerializedExecutionCacheTerminalOutcome,
 } from './src/execution-cache/execution-cache'
 export {
+  anyApplicationRevision,
   cacheWriteOutcomes,
   deserializeExecutionCacheEnvelope,
   deserializeExecutionCacheTerminalOutcome,
+  executionCacheApplicationRevision,
+  executionCacheEnvelopeSchemaVersion,
   prefixPolicyOf,
   replayHandoffs,
   replayStopReasons,
@@ -203,6 +206,12 @@ export {
   defaultExecutionCacheMaxBytes,
   openLocalExecutionCache,
 } from './src/execution-cache/local-execution-cache'
+export type {
+  ProjectExecutionCache,
+  ProjectExecutionCacheOptions,
+  ReadOnlyExecutionCache,
+} from './src/execution-cache/project-execution-cache'
+export { openProjectExecutionCache } from './src/execution-cache/project-execution-cache'
 export { requiredVariablesAreValid } from './src/execution-cache/scenario/scenario-cache-run'
 export type {
   ExecutionPlanApplicability,
@@ -403,6 +412,7 @@ export {
 } from './src/results/test-run-store'
 export type { LocalProjectStorage } from './src/storage/local-project-storage'
 export {
+  executionCacheProjectKey,
   localProjectKey,
   resolveLocalProjectStorage,
 } from './src/storage/local-project-storage'

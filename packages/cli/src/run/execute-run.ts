@@ -207,6 +207,11 @@ export async function startProjectRun(
   if (args.refreshCache && args.cacheOnly) {
     throw new Error('--refresh-cache cannot be combined with --cache-only')
   }
+  if (args.refreshCache && args.cacheMode === 'strict') {
+    throw new Error(
+      '--refresh-cache cannot be combined with --cache-mode strict',
+    )
+  }
   const root = input.root
   const applicationRevision = resolveApplicationRevision(
     args.applicationRevision ?? input.config.applicationRevision,

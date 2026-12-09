@@ -38,7 +38,7 @@ Steps such as `Given I am on the login page`, `I navigate to /checkout`, and `I 
 
 ## Control inference with the Execution cache
 
-Set `applicationRevision` to identify the application build under test. A successful Adaptive run can store deterministic browser instructions. Later matching runs Replay those instructions without model inference.
+A successful Adaptive run can store deterministic browser instructions in the Execution cache. Later matching runs Replay those instructions without model inference. Set `projectId` to share the entries through `.pickle/cache`, and set `applicationRevision` only when a new application build should record entries again.
 
 Use these commands when cache behavior matters:
 

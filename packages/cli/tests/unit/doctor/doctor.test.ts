@@ -7,6 +7,7 @@ import {
 
 const customConfig: PickleConfig = {
   schemaVersion: 1,
+  projectId: 'device-lab-app',
   executionTargetProfiles: {
     custom: { adapter: 'company-device-lab' },
   },
@@ -281,4 +282,36 @@ test('skips environment checks when the configuration cannot load', async () => 
     '0/1 check passed. 1 check failed. Possible issue detected:',
   )
   expect(output).toContain('  Invalid configuration pickle.config.jsonc')
+})
+
+test('suggests a project id without failing the project', async () => {
+  const output: string[] = []
+  const { projectId: _projectId, ...checkoutConfig } = customConfig
+
+  const exitCode = await runDoctorCommand(
+    { verbose: false, checkUpdates: false },
+    {
+      cwd: '/project',
+      async check() {},
+      async load() {
+        return checkoutConfig
+      },
+      async setup() {
+        return []
+      },
+      async diagnose() {
+        return { ready: true, diagnostics: [], uncheckedProfileIds: [] }
+      },
+      ...offlineAbout,
+      color: false,
+      progress: silentProgress,
+      report(message) {
+        output.push(message)
+      },
+    },
+  )
+
+  expect(exitCode).toBe(0)
+  expect(output).toContain('! Execution cache is kept per checkout')
+  expect(output.join('\n')).toContain('Add a unique "projectId"')
 })

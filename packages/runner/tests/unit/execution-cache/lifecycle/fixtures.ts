@@ -166,6 +166,19 @@ export function memoryStore() {
   return { entries, store, writes }
 }
 
+const refuse = () => Promise.reject(new Error('read-only store'))
+
+/** The same entries behind a store that refuses every change. */
+export function readOnly(store: ExecutionCacheStore): ExecutionCacheStore {
+  return {
+    ...store,
+    readOnly: true,
+    write: refuse,
+    delete: refuse,
+    clear: refuse,
+  }
+}
+
 export interface CacheRunFixtureOptions {
   adapter: ExecutionTargetAdapter
   store: ExecutionCacheStore

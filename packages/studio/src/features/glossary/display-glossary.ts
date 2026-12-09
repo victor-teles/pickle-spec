@@ -55,7 +55,7 @@ export const displayGlossary: Readonly<Record<GlossaryTermId, GlossaryEntry>> =
       term: 'Cache write',
       label: 'Cached path',
       description:
-        'What this run did to the cached path: saved a new one, left it unchanged, kept it after Replay stopped, recorded a repair that needs review before it replaces the cached path (unconfirmed), removed an invalid entry (evicted), or wrote nothing.',
+        'What this run did to the cached path: saved a new one, left it unchanged, kept it after Replay stopped, recorded a repair that needs review before it replaces the cached path (unconfirmed), removed an invalid entry (evicted), wrote nothing, or found a cacheable path that a read-only run (CI) did not write (would update).',
     },
     divergence: {
       id: 'divergence',
@@ -134,6 +134,7 @@ const cacheWriteLabels: Readonly<Record<CacheWriteOutcome, string>> = {
   evicted: 'Invalid entry removed',
   unchanged: 'Unchanged',
   'not-written': 'Nothing written',
+  'would-update': 'Would update (read-only run)',
 }
 
 /** Plain-language label for a Cache write outcome. */

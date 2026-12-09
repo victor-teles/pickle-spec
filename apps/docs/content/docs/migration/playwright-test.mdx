@@ -94,7 +94,7 @@ Map `playwright.config.ts` settings to `pickle.config.jsonc`:
     "command": "npm run start",
     "url": "http://localhost:3000",
   },
-  "applicationRevision": "git:HEAD",
+  "projectId": "shop-3f9a1c2b",
   "execution": {
     "infrastructureRetries": 1,
     "functionalRetries": 1,
@@ -104,8 +104,8 @@ Map `playwright.config.ts` settings to `pickle.config.jsonc`:
 ```
 
 The first run of each Scenario is Adaptive and needs the key for the configured
-model provider. With `applicationRevision` set, later runs against the same
-revision Replay without model calls. See
+model provider. Later runs Replay without model calls until the Scenario
+changes. See
 [Adaptive execution and Replay](/docs/guides/replay).
 
 ## Run both during the migration

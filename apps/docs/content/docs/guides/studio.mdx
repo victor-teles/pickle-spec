@@ -128,7 +128,7 @@ Each figure names its denominator. A figure without data shows **—** and a rea
 | Inferences        | Model inferences over all attempts, retries included, and the mean per run.                    | Runs that record an inference count.                                                |
 | Measured cost     | Not recorded. Test runs do not record token usage or cost.                                     | None.                                                                               |
 
-Skipped and cancelled Test results are counted, listed, and left out of the rates. A cache lookup excludes `refresh` attempts (the run bypassed the cache on purpose) and `uncacheable` attempts. The most common uncacheable reason is a run without an `applicationRevision`, which runs in Adaptive mode only. Studio lists each exclusion with its count. A complete Replay records 0 inferences, and Studio shows that 0.
+Skipped and cancelled Test results are counted, listed, and left out of the rates. A cache lookup excludes `refresh` attempts (the run bypassed the cache on purpose) and `uncacheable` attempts. A common uncacheable reason is a step whose action or assertion Pickle cannot repeat deterministically. Studio lists each exclusion with its count. A complete Replay records 0 inferences, and Studio shows that 0.
 
 A merged run from `pickle merge` replaces its shard runs, so each Test result counts once. A shard run without a merged run counts as its own run, and Studio says how many such runs the window holds. An imported run counts like a run made on this machine.
 

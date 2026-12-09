@@ -2,7 +2,8 @@ import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import {
   canonicalJson,
-  localProjectKey,
+  executionCacheApplicationRevision,
+  executionCacheProjectKey,
   openLocalExecutionPlanStore,
   openLocalPlanValidationStore,
   openTestRunStore,
@@ -251,15 +252,12 @@ export async function resolvePlanValidation(
   assertSupportedRevision(revision)
   const baseline = await assertionBaseline(root, revision)
   const config = await project.loadConfig()
-  const applicationRevision = resolveApplicationRevision(
+  const configuredRevision = resolveApplicationRevision(
     config.applicationRevision,
     root,
   )
-  if (!applicationRevision)
-    throw new PlanValidationError(
-      'inapplicable',
-      'Configure an application revision before validating a candidate.',
-    )
+  const applicationRevision =
+    executionCacheApplicationRevision(configuredRevision)
   const options = {
     profiles: [revision.scope.executionTargetProfileId],
     scenarioIds: [revision.scope.scenarioId],
@@ -277,7 +275,7 @@ export async function resolvePlanValidation(
   const configured = await resolveProjectRunConfiguration({
     config,
     args: options,
-    applicationRevision,
+    applicationRevision: configuredRevision,
     profileIds: options.profiles,
     root,
   })
@@ -296,7 +294,7 @@ export async function resolvePlanValidation(
       )
     }
     const key: ExecutionCacheKey = {
-      projectKey: localProjectKey(root),
+      projectKey: executionCacheProjectKey(root, config.projectId),
       scenarioId: scenarioSelectionId(selection),
       scenarioRevision: scenarioRevision(selection.scenario),
       executionTargetProfileId: target.executionTargetProfile.id,

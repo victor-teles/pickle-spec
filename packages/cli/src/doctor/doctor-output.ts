@@ -12,6 +12,13 @@ type Colors = ReturnType<typeof createColors>
 export interface DoctorReport extends ProjectEnvironmentReport {
   /** Why configuration, extensions, or Specifications failed validation. */
   projectFilesError?: string
+  /** Improvements that are not problems; they never change the exit code. */
+  suggestions?: readonly DoctorSuggestion[]
+}
+
+export interface DoctorSuggestion {
+  title: string
+  detail: string
 }
 
 /** Facts about the running CLI, read without any network request. */
@@ -225,13 +232,26 @@ function aboutLines(about: DoctorAbout, colors: Colors): string[] {
   return [...lines, '']
 }
 
+function suggestionLines(
+  suggestions: readonly DoctorSuggestion[],
+  colors: Colors,
+): string[] {
+  return suggestions.flatMap((suggestion) => [
+    `${colors.yellow('!')} ${suggestion.title}`,
+    `  ${suggestion.detail}`,
+  ])
+}
+
 export function formatDoctorReport(
   report: DoctorReport,
   options: DoctorReportOptions = { color: false, verbose: false },
 ): string[] {
   const checks = doctorChecks(report)
   const colors = createColors(options.color)
-  const details = checks.flatMap((check) => checkLines(check, options, colors))
+  const details = [
+    ...checks.flatMap((check) => checkLines(check, options, colors)),
+    ...suggestionLines(report.suggestions ?? [], colors),
+  ]
   return [
     ...(options.about ? aboutLines(options.about, colors) : []),
     ...summaryLines(checks, options),

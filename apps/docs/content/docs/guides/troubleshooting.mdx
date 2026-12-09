@@ -29,7 +29,7 @@ Doctor output starts with the installed CLI version, the Bun version, and the pl
 
 A cache-only run requires a complete applicable entry. It fails on a cache miss, partial prefix, or Replay divergence.
 
-Check `applicationRevision`, the selected profile, and the Scenario revision. Changes to these values can make an existing entry inapplicable.
+Check `projectId`, `applicationRevision`, the selected profile, and the Scenario revision. Changes to these values can make an existing entry inapplicable. Without a `projectId`, entries recorded in another checkout never apply.
 
 To inspect cache metadata:
 

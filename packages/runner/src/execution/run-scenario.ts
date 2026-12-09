@@ -3,6 +3,10 @@ import {
   runScenarioWithExecutionCache,
 } from '../execution-cache/run-scenario-cache'
 import { scenarioRevision } from '@pickle-spec/spec'
+import {
+  executionCacheApplicationRevision,
+  executionCacheEnvelopeSchemaVersion,
+} from '../execution-cache/execution-cache'
 import { planDigest } from '../execution-plans/execution-plan-json'
 import type {
   RunEvent,
@@ -88,7 +92,7 @@ async function runAuthoredReplay(
     mode: 'replay',
     attempt: 1,
     cacheEntry: {
-      schemaVersion: 1,
+      schemaVersion: executionCacheEnvelopeSchemaVersion,
       key: authoredReplay.planUse.key,
       requiredVariables: [...authoredReplay.replay.requiredVariables],
       adapterPayload: authoredReplay.replay.adapterPayload,
@@ -141,7 +145,8 @@ function authoredReplayPreflight(input: RunScenarioInput): string | undefined {
     key.scenarioId !== expectedScenarioId ||
     key.scenarioRevision !== scenarioRevision(input.scenario) ||
     key.executionTargetProfileId !== input.executionTargetProfile.id ||
-    key.applicationRevision !== input.applicationRevision ||
+    key.applicationRevision !==
+      executionCacheApplicationRevision(input.applicationRevision) ||
     key.adapterKind !== cache.adapterKind ||
     key.adapterCacheSchemaVersion !== cache.adapterCacheSchemaVersion ||
     key.targetConfigurationFingerprint !== cache.targetConfigurationFingerprint

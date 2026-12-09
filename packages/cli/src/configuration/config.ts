@@ -86,8 +86,15 @@ export interface ProjectSessionSettings {
 
 export const maxSessionAgeMinutes = 1440
 
+export const projectIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/
+
 export interface PickleConfig {
   schemaVersion: 1
+  /**
+   * Stable identity of this application's Execution cache. Checkouts and CI
+   * runs with the same id share entries; without one they stay per checkout.
+   */
+  projectId?: string
   language?: string
   specifications?: string | string[]
   suites?: Record<string, SelectionOptions>
@@ -334,6 +341,13 @@ const pickleConfigSchema = strictObject('configuration', {
       })
     })
     .transform(() => 1 as const),
+  projectId: z
+    .string({ error: 'projectId must be a string' })
+    .regex(projectIdPattern, {
+      error:
+        'projectId must be 3 to 128 letters, digits, dots, underscores, or hyphens, starting with a letter or digit',
+    })
+    .optional(),
   language: optionalString('language'),
   specifications: z
     .union([

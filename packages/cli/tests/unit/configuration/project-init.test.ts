@@ -56,6 +56,8 @@ test('creates a runnable web project from the detected dev server', async () => 
 
   expect(fetched).toEqual(['http://localhost:5173'])
   const config = await loadConfig(undefined, cwd)
+  expect(config.projectId).toMatch(/^pickle-init-[a-z0-9-]+-[a-f0-9]{8}$/)
+  expect(config.applicationRevision).toBeUndefined()
   expect(config.server).toEqual({
     command: 'bun run dev',
     url: 'http://localhost:5173',
@@ -154,4 +156,16 @@ test('creates a custom adapter project on request', async () => {
   expect(messages).toContain(
     '  1. Implement the adapter in pickle.extensions.ts',
   )
+})
+
+test('generates a different project id for every new project', async () => {
+  const first = await projectDirectory()
+  const second = await projectDirectory()
+  await initialize(first, { adapter: 'custom' })
+  await initialize(second, { adapter: 'custom' })
+
+  const firstId = (await loadConfig(undefined, first)).projectId
+  const secondId = (await loadConfig(undefined, second)).projectId
+  expect(firstId).toBeDefined()
+  expect(firstId).not.toBe(secondId)
 })
