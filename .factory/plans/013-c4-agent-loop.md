@@ -213,4 +213,3 @@ Deviations and follow-ups:
   `packages/cli/skills/pickle-spec/SKILL.md` instead.
 - Follow-ups: sign-in reuse in live sessions (`open_session { session }` from a
   setup Scenario), mobile live sessions, a `recording` option.
-
