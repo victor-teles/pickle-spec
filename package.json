@@ -18,7 +18,7 @@
       "typescript": "^7.0.2",
       "vitest": "5.0.0",
       "vitest-mock-extended": "5.1.1",
-      "zod": "^4",
+      "zod": "^4.6.6",
       "oxlint": "^1.75.0",
       "oxfmt": "^0.60.0",
       "oxlint-tsgolint": "^7.0.2001"
@@ -52,6 +52,9 @@
     "typescript": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"
+  },
+  "overrides": {
+    "zod": "^4.6.6"
   },
   "packageManager": "bun@1.4.2"
 }

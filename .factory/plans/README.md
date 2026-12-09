@@ -566,3 +566,19 @@ Limits:
    - It fails 3 `built-in-author` unit tests, and 11 integration tests (explore and secret-handle confidentiality) that start Studio.
 
 Not fixed: this is a dependency decision for the owner.
+
+**Resolved (2026-12-08, owner: "fix zod, without vulnerabilities").**
+
+- **zod:** pinning zod to 4.4.3 was rejected, because zod <4.6.6 has GHSA-mrhx-c7xc-m3w5 (high). Instead, the root `package.json` now sets the catalog `zod` to `^4.6.6` and adds `"overrides": { "zod": "^4.6.6" }`. The lockfile now holds a single zod 4.6.6, including Stagehand's copy.
+- **Studio:** the Studio failures came from the commit bumping `@tanstack/react-start` to 1.168.60 without its matching `@tanstack/react-router`. Two router copies meant `router` was null in `HeadContent`, nested `seroval-plugins@1.9.0` came in, and server functions had type errors. `packages/studio` now uses `@tanstack/react-router` 1.170.41. That leaves one router, one router-core, and `seroval` with `seroval-plugins` at 1.9.0, with no seroval override.
+- **Checks after the fix:**
+  - root lint, typecheck and test pass;
+  - CLI integration: 361 tests plus confidentiality 1;
+  - web integration: 15 pass, 2 skipped, including real Stagehand on bundled Chromium with zod 4.6.6;
+  - Studio build and docs `verify:content` pass.
+- **`bun audit`:** nothing flagged for zod, seroval, TanStack or Next. 47 advisories remain, all already present at `9f4d54c`:
+  - `vitest` 5.0.0 → `tinypool` 2.1.0 (2 critical) and `@vitest/mocker`;
+  - `monaco-editor` → `dompurify` 3.4.8;
+  - `agent-device` → `@limrun/api` → `undici` 7.24/7.29;
+  - `@cucumber/messages` → `uuid` 9/10;
+  - `minimatch` 10.2.6.
