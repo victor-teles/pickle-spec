@@ -68,6 +68,8 @@ export interface ProjectRunOptions {
 export type ProjectRunResult = {
   runs: ScenarioRun[]
   manifest: TestRunManifest
+  /** Redacted teardown hook failures; they never change result states. */
+  warnings?: readonly string[]
 }
 
 export interface StartedProjectRun {

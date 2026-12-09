@@ -18,6 +18,7 @@ import type {
   RunEvent,
   ScenarioExecutionCache,
   AuthoredReplayExecution,
+  ScenarioHooks,
   ScenarioRun,
   SecretValues,
   TestResult,
@@ -89,6 +90,8 @@ export interface RunScenariosInput extends ExecutionPolicy {
   secrets?: SecretValues
   /** Project root and per-profile base URLs for API steps. */
   api?: RunApiOptions
+  /** Setup and teardown around every Scenario attempt. */
+  scenarioHooks?: ScenarioHooks
   /** Stops scheduling after this many failures; share it across calls. */
   failureLimit?: FailureLimit
   /** Runs each non-setup Scenario up to this many times; defaults to 1. */
@@ -353,6 +356,7 @@ export async function runScenarios(
               ),
             },
             stepGate: input.stepGate,
+            scenarioHooks: input.scenarioHooks,
             now: input.now,
             signal: input.signal,
             retry: input.retry,

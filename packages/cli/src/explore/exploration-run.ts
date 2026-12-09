@@ -36,7 +36,11 @@ import {
 } from '../configuration/config'
 import { validateProjectSessions } from '../configuration/project-sessions'
 import { projectSecretValues } from '../mcp/mcp-redaction'
-import { startApplicationDiagnostics } from '../run/project-run/diagnostics'
+import {
+  type StartedApplicationDiagnostics,
+  startApplicationDiagnostics,
+  stopApplication,
+} from '../run/project-run/diagnostics'
 import { executePreparedRun } from '../run/project-run/execution'
 import {
   loadExtensions,
@@ -515,14 +519,20 @@ export async function runExplorationRun(
       await input.onEvent?.(persisted)
     },
   }
-  let server: Awaited<ReturnType<typeof startApplicationDiagnostics>>['server']
+  let application: StartedApplicationDiagnostics | undefined
   try {
-    const application = await startApplicationDiagnostics(
+    // Services may read secrets through their env; explorations run no hooks.
+    const serviceSecrets = await resolveRunSecretHandles(input.config, [])
+    for (const name of serviceSecrets.secrets?.names ?? []) {
+      const value = serviceSecrets.secrets?.value(name)
+      if (value) redactor.addSecret(name, value)
+    }
+    application = await startApplicationDiagnostics(
       startInputFor(input),
       {},
       configuration.targets,
+      serviceSecrets.secrets,
     )
-    server = application.server
     const outcome = await runExploration(context)
     const manifest = await testRun.materialize(
       outcome.problem && !outcome.record
@@ -538,7 +548,7 @@ export async function runExplorationRun(
       .catch(() => {})
     throw error
   } finally {
-    server?.stop()
+    if (application) await stopApplication(application)
     await disposeProjectRunTargets(configuration.targets)
   }
 }

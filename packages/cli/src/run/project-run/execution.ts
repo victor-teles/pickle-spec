@@ -23,6 +23,7 @@ import { type PreparedRunSelection, rerunTargetPredicate } from './selection'
 import type { ResolvedProjectRunConfiguration } from './targets'
 import type { ProjectRunOptions, StartProjectRunInput } from './types'
 import type { PickleConfig } from '../../configuration/config'
+import type { RunHooks } from './hooks'
 
 type RunSelectedResultPairsInput = {
   selectedResults: readonly TestResult[]
@@ -40,6 +41,8 @@ interface ExecutePreparedRunInput {
   onEvent: StartProjectRunInput['onEvent']
   sessions: SessionRegistry
   secrets?: SecretValues
+  /** Setup and teardown hooks of a Test run; exploration runs none. */
+  hooks?: RunHooks
 }
 
 async function runSelectedResultPairs(
@@ -106,12 +109,26 @@ function cachePolicyFor(args: ProjectRunOptions): ExecutionCachePolicy {
   return 'prefer-cache'
 }
 
+/** Reports each completion to the run's hooks (Feature teardown) and caller. */
+function completionHandler(
+  context: ExecutePreparedRunInput,
+): ((completion: ScenarioCompletion) => Promise<void>) | undefined {
+  const { hooks, input } = context
+  if (!hooks?.scenarioHooks && !input.onResult) return undefined
+  return async ({ result }) => {
+    await hooks?.scenarioFinished(result)
+    await input.onResult?.(result)
+  }
+}
+
 export async function executePreparedRun(
   context: ExecutePreparedRunInput,
 ): Promise<ScenarioRun[]> {
   const { args, configuration, input, onEvent, root, selection, testRun } =
     context
   const api = projectRunApiOptions(input.config, root, configuration.targets)
+  const onResult = completionHandler(context)
+  const scenarioHooks = context.hooks?.scenarioHooks
   if (input.executionPlanValidation) {
     return runScenarios({
       selections: selection.selections,
@@ -119,6 +136,7 @@ export async function executePreparedRun(
       sessions: context.sessions,
       secrets: context.secrets,
       api,
+      scenarioHooks,
       concurrency: 1,
       retry: undefined,
       timeout: configuration.timeout,
@@ -127,10 +145,7 @@ export async function executePreparedRun(
       onEvent,
       authoredReplay: input.executionPlanValidation.authoredReplay,
       projectKey: executionCacheProjectKey(root, input.config.projectId),
-      onResult: input.onResult
-        ? (completion: ScenarioCompletion) =>
-            input.onResult?.(completion.result)
-        : undefined,
+      onResult,
     })
   }
   const executionCache = await configuredExecutionCache(
@@ -139,7 +154,6 @@ export async function executePreparedRun(
     root,
     configuration.targets,
   )
-  const onResult = input.onResult
   const shared = {
     executionCache: executionCache
       ? { ...executionCache, sourceRunId: testRun.id }
@@ -148,6 +162,7 @@ export async function executePreparedRun(
     sessions: context.sessions,
     secrets: context.secrets,
     api,
+    scenarioHooks,
     // One limit for the whole Test run, shared by the per-profile rerun calls.
     failureLimit:
       args.maxFailures === undefined
@@ -157,9 +172,7 @@ export async function executePreparedRun(
     stepGate: input.stepGate,
     signal: input.signal,
     onEvent,
-    onResult: onResult
-      ? (completion: ScenarioCompletion) => onResult(completion.result)
-      : undefined,
+    onResult,
   }
   if (selection.selectedResults) {
     return runSelectedResultPairs({

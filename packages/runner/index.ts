@@ -63,6 +63,8 @@ export type {
   OpenSessionStateInput,
   ScenarioExecution,
   ScenarioExecutionCache,
+  ScenarioHookContext,
+  ScenarioHooks,
   ScenarioIdentity,
   ScenarioRun,
   ScenarioTargetSession,
