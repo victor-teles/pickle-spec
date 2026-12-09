@@ -742,3 +742,24 @@ test('reconstructs the same visible evidence from persisted Test evidence', () =
   ).toEqual(liveTimeline)
   expect(inspection.phase).toBe('finished')
 })
+
+test('tracks the pause state of a running Test run and clears it when the run finishes', () => {
+  const started = startLiveInspection({ specificationUri, runId: 'run-1' })
+  const pausing = receiveLiveStreamEvent(started, {
+    type: 'run-pause-changed',
+    pause: { paused: true, waitingSteps: 0 },
+  })
+  expect(pausing.pause).toEqual({ paused: true, waitingSteps: 0 })
+  expect(pausing.following).toBe(started.following)
+  const finished = receiveLiveStreamEvent(pausing, {
+    type: 'run-finished',
+    run: { id: 'run-1' },
+  })
+  expect(finished.pause).toBeUndefined()
+
+  const restored = liveInspectionFromSnapshot(
+    { id: 'run-1', events: [], pause: { paused: true, waitingSteps: 1 } },
+    specificationUri,
+  )
+  expect(restored.pause).toEqual({ paused: true, waitingSteps: 1 })
+})

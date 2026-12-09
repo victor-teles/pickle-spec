@@ -55,6 +55,7 @@ interface RunOptions {
   lastFailed?: boolean
   maxFailures?: number
   repeatEach?: number
+  step?: boolean
 }
 
 function collectString(value: string, previous: string[]): string[] {
@@ -149,6 +150,7 @@ function runInput(
     lastFailed: options.lastFailed,
     maxFailures: options.maxFailures,
     repeatEach: options.repeatEach,
+    step: options.step,
   }
 }
 
@@ -203,6 +205,12 @@ function addRunExecutionOptions(command: Command): Command {
     .option('--step-timeout <ms>', 'step timeout', integer('--step-timeout', 1))
     .option('--reuse-server', 'reuse the configured application server')
     .option('--headed', 'show the browser')
+    .addOption(
+      new Option(
+        '--step',
+        'pause before each step and ask to continue; implies --headed and --concurrency 1',
+      ).conflicts('watch'),
+    )
     .option(
       '--screenshot <mode>',
       'screenshot capture mode',

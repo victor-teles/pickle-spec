@@ -86,6 +86,7 @@ when that run has no failures.
 | `--repeat-each <count>`                           | Run each Scenario up to this many times.                   |
 | `--scenario-timeout <ms>` / `--step-timeout <ms>` | Set positive timeout values in milliseconds.               |
 | `--headed`                                        | Show the local browser.                                    |
+| `--step`                                          | Pause before each step and ask whether to continue.        |
 | `--reuse-server`                                  | Reuse the configured application server.                   |
 | `--fast`                                          | Use fast web fidelity settings for this run.               |
 | `--application-revision <revision>`               | Set the application revision for cache selection.          |
@@ -115,6 +116,15 @@ repetitions as attempts of one Test result; each attempt carries its
 the first repetition that does not pass, so the result's state is the state of
 its last attempt. A result that passed in an earlier repetition and then failed
 is marked `flaky` and still fails the run. Setup Scenarios run once.
+
+`--step` pauses before each step and prints it, then waits for an answer:
+Enter (or `c`) runs that step, `s` runs the rest of the Test run without
+pausing, and `a` (or `q`) aborts the run and exits with code 130, like Ctrl-C.
+It implies `--headed` and `--concurrency 1`, and prompts on stderr. Time spent
+paused does not count toward `--step-timeout` or `--scenario-timeout` and does
+not change any result. `--step` exits with code 2 when stdin is not a terminal,
+when `CI` is set, with `--watch`, or with `--concurrency` above 1. Adapters that
+run a whole Scenario at once, such as the mobile adapters, do not pause.
 
 `--refresh-cache` and `--cache-only` cannot be combined, nor can `--cache-mode` and `--cache-only`, `--refresh-cache` and `--cache-mode strict`, or `--update-snapshots` and `--ignore-snapshots`. See [Test runs and exports](/docs/guides/results) for output formats and [Visual comparison](/docs/guides/visual-comparison) for baselines.
 

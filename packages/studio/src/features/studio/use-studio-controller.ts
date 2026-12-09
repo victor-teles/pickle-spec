@@ -29,6 +29,10 @@ function studioActions({
   return {
     cancelCurrentRun: () => void run.cancelRun(),
     cancelRun: (activeRunId: string) => void run.cancelRun(activeRunId),
+    pauseCurrentRun: () => void run.pauseRun(),
+    pauseRun: (activeRunId: string) => void run.pauseRun(activeRunId),
+    resumeCurrentRun: () => void run.resumeRun(),
+    resumeRun: (activeRunId: string) => void run.resumeRun(activeRunId),
     jumpRun: (activeRunId: string) =>
       navigation.navigate({ kind: 'run', runId: activeRunId }),
     openCommands: () => commandPalette.setVisibility(true),

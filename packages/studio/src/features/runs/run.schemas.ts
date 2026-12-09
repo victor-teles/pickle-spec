@@ -43,11 +43,16 @@ const scheduledResultSchema = z.object({
   scenario: scenarioIdentitySchema,
   executionTargetProfile: executionTargetProfileSchema,
 })
+const runPauseStateSchema = z.object({
+  paused: z.boolean(),
+  waitingSteps: z.number().int().nonnegative(),
+})
 export const studioRunSnapshotSchema: z.ZodType<StudioRunSnapshot> = z.object({
   id: z.string(),
   events: z.array(runEventSchema),
   manifest: testRunManifestSchema.optional(),
   schedule: z.array(scheduledResultSchema).optional(),
+  pause: runPauseStateSchema.optional(),
 })
 const viewportTargetSchema = z.object({
   scenarioId: z.string(),
@@ -99,6 +104,10 @@ export const studioRunStreamEventSchema: z.ZodType<StudioRunStreamEvent> =
       z.object({
         type: z.literal('run-scheduled'),
         schedule: z.array(scheduledResultSchema),
+      }),
+      z.object({
+        type: z.literal('run-pause-changed'),
+        pause: runPauseStateSchema,
       }),
       z.object({
         type: z.literal('run-finished'),

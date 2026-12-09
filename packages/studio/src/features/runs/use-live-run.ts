@@ -293,16 +293,18 @@ async function startLiveRun(
   }
 }
 
-async function cancelLiveRun(
+/** Cancels, pauses, or resumes the running Test run. */
+async function controlLiveRun(
   options: UseLiveRunOptions,
   running: boolean,
+  control: 'cancel' | 'pause' | 'resume',
   runId?: string,
 ): Promise<void> {
   if (!runId || !running) return
   options.onClearError()
   try {
     const response = await fetch(
-      `/api/runs/${encodeURIComponent(runId)}/cancel`,
+      `/api/runs/${encodeURIComponent(runId)}/${control}`,
       {
         method: 'POST',
         headers: { Authorization: `Bearer ${studioToken}` },
@@ -424,12 +426,18 @@ export function useLiveRun(options: UseLiveRunOptions) {
   }
 
   const cancelRun = (requestedRunId = runId) =>
-    cancelLiveRun(options, running, requestedRunId)
+    controlLiveRun(options, running, 'cancel', requestedRunId)
+  const pauseRun = (requestedRunId = runId) =>
+    controlLiveRun(options, running, 'pause', requestedRunId)
+  const resumeRun = (requestedRunId = runId) =>
+    controlLiveRun(options, running, 'resume', requestedRunId)
 
   return {
     ...controls,
     activeLive: live,
     cancelRun,
+    pauseRun,
+    resumeRun,
     cells,
     clearReadinessAttempt,
     live: selectedLive,

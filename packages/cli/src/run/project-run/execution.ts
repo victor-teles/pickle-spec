@@ -154,6 +154,7 @@ export async function executePreparedRun(
         ? undefined
         : createFailureLimit(args.maxFailures),
     repeatEach: args.repeatEach,
+    stepGate: input.stepGate,
     signal: input.signal,
     onEvent,
     onResult: onResult

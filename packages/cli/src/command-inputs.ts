@@ -50,6 +50,8 @@ export interface RunCommandInput {
   maxFailures?: number
   /** Run each selected Scenario up to this many times. */
   repeatEach?: number
+  /** Pause before each step and ask whether to continue (`--step`). */
+  step?: boolean
 }
 
 export interface StudioCommandInput {

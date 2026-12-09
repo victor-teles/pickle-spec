@@ -243,9 +243,36 @@ async function advanceGapStep(input: {
   return { cursor, stop: !recorded }
 }
 
+/**
+ * Waits at the step gate before a step starts and returns the time spent
+ * waiting, so the Scenario deadline excludes it.
+ */
+async function waitAtStepGate(
+  context: SessionExecutionContext,
+  stepIndex: number,
+  step: ScenarioStep,
+): Promise<number> {
+  const { input } = context
+  if (!input.stepGate) return 0
+  const startedAt = Date.now()
+  await input.stepGate.beforeStep(
+    {
+      specificationUri: input.specification.source.uri,
+      scenarioName: input.scenario.name,
+      executionTargetProfileId: input.executionTargetProfile.id,
+      attempt: input.attempt,
+      stepIndex,
+      stepCount: input.scenario.steps.length,
+      stepText: `${step.keyword.trim()} ${step.text}`,
+    },
+    input.signal,
+  )
+  return Date.now() - startedAt
+}
+
 export async function executeStepSession(
   session: StepTargetSession,
-  scenarioStartedAt: number,
+  wallStartedAt: number,
   context: SessionExecutionContext,
 ): Promise<void> {
   const { input, progress } = context
@@ -260,7 +287,13 @@ export async function executeStepSession(
       : undefined
   let cursor = gapCursor(prefix)
   const cachePolicy = input.cachePolicy ?? 'prefer-cache'
+  let scenarioStartedAt = wallStartedAt
   for (const [stepIndex, step] of input.scenario.steps.entries()) {
+    scenarioStartedAt += await waitAtStepGate(
+      context,
+      stepIndex,
+      templateStepAt(input.scenario, stepIndex),
+    )
     const advanced = await advanceGapStep({
       session,
       scenarioStartedAt,

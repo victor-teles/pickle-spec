@@ -374,3 +374,120 @@ test('replays a completed run to a socket that connects after completion', async
 
   expect(replayedTypes).toEqual(['run-started', 'run-finished'])
 })
+
+test('pauses and resumes an active Test run and reports the latest pause state', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pickle-studio-pause-'))
+  directories.push(root)
+  const completion = Promise.withResolvers<void>()
+  const changes: string[] = []
+  let publish: Parameters<StudioRunGateway['start']>[1] | undefined
+  const gateway: StudioRunGateway = {
+    async start(_request, onEvent) {
+      publish = onEvent
+      onEvent({
+        schemaVersion: 2,
+        sequence: 1,
+        occurredAt: '2026-12-08T12:00:00.000Z',
+        type: 'run-started',
+        run: { id: 'run-paused', startedAt: '2026-12-08T12:00:00.000Z' },
+      })
+      return { id: 'run-paused', done: completion.promise }
+    },
+    async snapshot(id) {
+      return { id, events: [] }
+    },
+    async cancel() {},
+    async pause(id) {
+      changes.push(`pause ${id}`)
+      publish?.({
+        type: 'run-pause-changed',
+        pause: { paused: true, waitingSteps: 1 },
+      })
+      return id === 'run-paused'
+    },
+    async resume(id) {
+      changes.push(`resume ${id}`)
+      return id === 'run-paused'
+    },
+  }
+  const server = await startStudio({
+    project: {
+      name: 'Pause test',
+      root,
+      profiles: [],
+      suites: [],
+      specifications: [],
+    },
+    gateway,
+    token: 'pause-token',
+  })
+  servers.push(server)
+  const origin = new URL(server.url).origin
+  const headers = { Authorization: 'Bearer pause-token' }
+  await fetch(`${origin}/api/runs`, {
+    method: 'POST',
+    headers: { ...headers, 'content-type': 'application/json' },
+    body: '{}',
+  })
+
+  const paused = await fetch(`${origin}/api/runs/run-paused/pause`, {
+    method: 'POST',
+    headers,
+  })
+  expect(paused.status).toBe(204)
+  const snapshot = await fetch(`${origin}/api/runs/run-paused`, { headers })
+  expect((await snapshot.json()).pause).toEqual({
+    paused: true,
+    waitingSteps: 1,
+  })
+  const resumed = await fetch(`${origin}/api/runs/run-paused/resume`, {
+    method: 'POST',
+    headers,
+  })
+  expect(resumed.status).toBe(204)
+  const unknown = await fetch(`${origin}/api/runs/run-other/resume`, {
+    method: 'POST',
+    headers,
+  })
+  expect(unknown.status).toBe(404)
+  const unauthorized = await fetch(`${origin}/api/runs/run-paused/pause`, {
+    method: 'POST',
+  })
+  expect(unauthorized.status).toBe(401)
+  expect(changes).toEqual([
+    'pause run-paused',
+    'resume run-paused',
+    'resume run-other',
+  ])
+  completion.resolve()
+})
+
+test('refuses pause when the run gateway cannot pause', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pickle-studio-no-pause-'))
+  directories.push(root)
+  const server = await startStudio({
+    project: {
+      name: 'No pause',
+      root,
+      profiles: [],
+      suites: [],
+      specifications: [],
+    },
+    gateway: {
+      async start() {
+        return { id: 'run', done: Promise.resolve() }
+      },
+      async snapshot(id) {
+        return { id, events: [] }
+      },
+      async cancel() {},
+    },
+    token: 'no-pause-token',
+  })
+  servers.push(server)
+  const response = await fetch(
+    `${new URL(server.url).origin}/api/runs/run/pause`,
+    { method: 'POST', headers: { Authorization: 'Bearer no-pause-token' } },
+  )
+  expect(response.status).toBe(501)
+})

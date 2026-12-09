@@ -136,6 +136,13 @@ export {
 export type { FailureLimit } from './src/execution/failure-limit'
 export { createFailureLimit } from './src/execution/failure-limit'
 export type {
+  PauseGate,
+  PauseGateState,
+  StepGate,
+  StepGateContext,
+} from './src/execution/step-gate'
+export { createPauseGate } from './src/execution/step-gate'
+export type {
   SealedSessionState,
   SessionAdditionalDataInput,
   SessionCipher,

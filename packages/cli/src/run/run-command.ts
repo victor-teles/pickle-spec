@@ -25,6 +25,12 @@ import {
 import { nextStepLines } from './run-report'
 import { createRunReporter, terminalReporterCapabilities } from './run-reporter'
 import {
+  assertStepModeAvailable,
+  createStepPrompter,
+  type StepPrompter,
+  stepModeRunInput,
+} from './step-mode'
+import {
   createRunReportingSession,
   type RunReportingSession,
 } from './run-reporting-session'
@@ -60,6 +66,7 @@ interface RunCommandContext {
   reporting: RunReportingSession
   startedAt: number
   state: RunCommandState
+  stepPrompter?: StepPrompter
 }
 
 async function executeRunCommand(
@@ -74,6 +81,7 @@ async function executeRunCommand(
     onEvent: (...args) => context.reporting.event(...args),
     onSchedule: (...args) => context.reporting.prepare(...args),
     onResult: (...args) => context.reporting.complete(...args),
+    stepGate: context.stepPrompter?.gate,
   })
   runState.startedRunId = started.id
   context.reporting.start()
@@ -224,6 +232,10 @@ async function recoverRunCommand(
  * active run through its abort controller.
  */
 export async function runCycle(input: RunCycleInput): Promise<RunCycleOutcome> {
+  assertStepModeAvailable(input, {
+    interactive: process.stdin.isTTY,
+    env: process.env,
+  })
   const config = await loadConfigWithStoredSecrets(input.configPath)
   if (input.signal?.aborted) return { exitCode: 130, results: [] }
   const root = process.cwd()
@@ -233,19 +245,22 @@ export async function runCycle(input: RunCycleInput): Promise<RunCycleOutcome> {
     return { exitCode: 0, results: [] }
   }
   for (const reason of narrowed.reasons) console.error(reason)
-  const args = narrowed.args
+  const args = stepModeRunInput(narrowed.args)
   const controller = new AbortController()
   const onSigint = () => controller.abort()
   args.signal?.addEventListener('abort', onSigint, { once: true })
+  const terminal = terminalReporterCapabilities(
+    process.stdout.isTTY,
+    process.stdout.columns,
+    process.env.NO_COLOR,
+    process.env.TERM,
+  )
   const reporter = createRunReporter(args.reporter ?? 'default', {
     projectRoot: root,
     version: cliPackage.version,
-    ...terminalReporterCapabilities(
-      process.stdout.isTTY,
-      process.stdout.columns,
-      process.env.NO_COLOR,
-      process.env.TERM,
-    ),
+    ...terminal,
+    // Step prompts would be redrawn over by the live progress region.
+    interactive: terminal.interactive && !args.step,
   })
   const reporting = createRunReportingSession(reporter)
   const onResize = () => reporting.refresh()
@@ -258,6 +273,13 @@ export async function runCycle(input: RunCycleInput): Promise<RunCycleOutcome> {
     reporting,
     startedAt,
     state: { outputsWritten: false },
+    stepPrompter: args.step
+      ? createStepPrompter({
+          input: process.stdin,
+          output: process.stderr,
+          onAbort: onSigint,
+        })
+      : undefined,
   }
   process.on('SIGINT', onSigint)
   if (process.stdout.isTTY) process.on('SIGWINCH', onResize)
@@ -266,6 +288,7 @@ export async function runCycle(input: RunCycleInput): Promise<RunCycleOutcome> {
   } catch (error) {
     return recoverRunCommand(context, commandErrorFrom(error))
   } finally {
+    context.stepPrompter?.close()
     args.signal?.removeEventListener('abort', onSigint)
     process.off('SIGINT', onSigint)
     process.off('SIGWINCH', onResize)

@@ -5,6 +5,7 @@ import type {
 } from '@pickle-spec/runner'
 import type {
   StudioLiveDiagnosticEvent,
+  StudioRunPauseState,
   StudioRunSnapshot,
 } from '../../../server/contracts'
 import {
@@ -35,6 +36,7 @@ export type LiveStreamEvent =
   | StudioLiveViewportEvent
   | StudioLiveDiagnosticEvent
   | { type: 'run-scheduled'; schedule: readonly ScheduledTestResult[] }
+  | { type: 'run-pause-changed'; pause: StudioRunPauseState }
   | { type: 'run-finished'; run: { id: string } }
 
 export type LiveConnectionStatus =
@@ -64,6 +66,8 @@ export type LiveResultInspection = {
   pinned: boolean
   location?: ResultInspectionLocation
   followedEntryId?: string
+  /** "Pause after step" state of the running Test run. */
+  pause?: StudioRunPauseState
 }
 
 type StartLiveInspectionInput = {
@@ -110,7 +114,7 @@ export function liveInspectionFromSnapshot(
   for (const event of snapshot.events) {
     inspection = receiveLiveStreamEvent(inspection, event)
   }
-  return inspection
+  return snapshot.pause ? { ...inspection, pause: snapshot.pause } : inspection
 }
 
 export function pauseLiveFollowing(
@@ -227,7 +231,11 @@ export function receiveLiveStreamEvent(
       ...inspection,
       phase: 'finished',
       liveViewports: new Map(),
+      pause: undefined,
     })
+  }
+  if (event.type === 'run-pause-changed') {
+    return { ...inspection, pause: event.pause }
   }
   if (event.type === 'run-scheduled') {
     return withProjectedSnapshot({ ...inspection, schedule: event.schedule })

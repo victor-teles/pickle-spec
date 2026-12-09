@@ -7,7 +7,11 @@ import type {
   StudioRunGateway,
   StudioRunRequest,
 } from '@pickle-spec/studio'
-import type { RunEvent } from '@pickle-spec/runner'
+import {
+  createPauseGate,
+  type PauseGate,
+  type RunEvent,
+} from '@pickle-spec/runner'
 import { createCredentialStore, startStudio } from '@pickle-spec/studio'
 import { studioAuthoringGateway } from '../authoring/studio-authoring'
 import type { StudioCommandInput } from '../command-inputs'
@@ -260,11 +264,26 @@ export async function studioProjectRunOptions(
   }
 }
 
+/** "Pause after step" for one Studio Test run; each change reaches the browser. */
+function studioPauseGate(
+  onEvent: Parameters<StudioRunGateway['start']>[1],
+): PauseGate {
+  return createPauseGate({
+    onChange: (state) =>
+      onEvent({
+        type: 'run-pause-changed',
+        pause: { paused: state.paused, waitingSteps: state.waiting.length },
+      }),
+  })
+}
+
 function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
   const { activeRuns, context, controller, planValidation } = input
   const { args, credentials, extensions, root } = context
+  const pauseGates = new Map<string, PauseGate>()
   return {
     async start(request, onEvent) {
+      const pauseGate = studioPauseGate(onEvent)
       const runController = new AbortController()
       const onProcessAbort = () => runController.abort()
       controller.signal.addEventListener('abort', onProcessAbort, {
@@ -301,6 +320,7 @@ function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
           )
           started = await startProjectRun({
             ...callbacks,
+            stepGate: pauseGate,
             root,
             config: await resolveConfigSecrets(
               config,
@@ -315,6 +335,7 @@ function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
         throw error
       }
       activeRuns.set(started.id, runController)
+      if (!request?.planValidation) pauseGates.set(started.id, pauseGate)
       void started.done
         .catch((error) => console.error(errorMessage(error)))
         .finally(async () => {
@@ -322,6 +343,7 @@ function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
             console.error(errorMessage(error)),
           )
           activeRuns.delete(started.id)
+          pauseGates.delete(started.id)
           controller.signal.removeEventListener('abort', onProcessAbort)
         })
       return { id: started.id, done: started.done }
@@ -332,6 +354,14 @@ function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
     },
     async cancel(id) {
       activeRuns.get(id)?.abort()
+    },
+    async pause(id) {
+      pauseGates.get(id)?.pause()
+      return pauseGates.has(id)
+    },
+    async resume(id) {
+      pauseGates.get(id)?.resume()
+      return pauseGates.has(id)
     },
   }
 }

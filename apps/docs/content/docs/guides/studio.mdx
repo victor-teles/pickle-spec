@@ -91,6 +91,22 @@ The Run control stays in the action bar. Its main button runs the selected Scena
 
 When a run is blocked, the Run button is disabled and the reason appears below it, with a link to the Settings section that fixes it.
 
+## Pause a running Test run
+
+While a run is active, **Pause after step** appears next to **Cancel test run**
+in the Specification header and on the run page. Studio lets the steps that are
+running finish, then holds every Scenario before its next step, so you can look
+at the application. The status next to the button changes from "Pausing after
+the current step" to "Paused before the next step". Select **Resume test run**
+to continue. Paused time does not count toward timeouts and does not change
+results.
+
+Pause controls the run itself. **Follow** only controls whether the evidence
+view jumps to the newest step; turning it off does not stop the run. Adapters
+that run a whole Scenario at once, such as the mobile adapters, finish the
+Scenario before they pause. In the terminal, use
+[`pickle run --step`](/docs/guides/running-tests#step-through-a-run).
+
 ## Edit a Specification
 
 Select **Edit Specification** to open the Gherkin editor. Studio marks Gherkin syntax errors in the editor while you type. Step completion offers project steps after `Given`, `When`, `Then`, `And`, or `But`. If you leave the editor with unsaved changes, Studio asks whether to save them, discard them, or keep editing.

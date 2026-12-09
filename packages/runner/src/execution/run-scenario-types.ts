@@ -15,6 +15,7 @@ import type { RunEvent } from './contracts/run-event-types'
 import type { ExecutionMode } from './contracts/run-evidence-types'
 import type { PlanUse } from '../execution-plans/execution-plan-revision'
 import type { ScenarioAttempt, TestResult } from './contracts/test-result-types'
+import type { StepGate } from './step-gate'
 
 export * from './contracts/execution-target-types'
 export * from './contracts/exploration-types'
@@ -92,6 +93,8 @@ export interface RunScenarioInput extends ExecutionPolicy {
   session?: ScenarioSessionInput
   secrets?: SecretValues
   api?: ScenarioApiOptions
+  /** Holds each step until it may start; see `StepGate`. */
+  stepGate?: StepGate
   now?: () => Date
   signal?: AbortSignal
   onEvent?: (event: RunEvent) => void | Promise<void>

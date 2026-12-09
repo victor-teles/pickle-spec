@@ -23,6 +23,7 @@ import type {
   TestResult,
 } from './run-scenario-types'
 import type { FailureLimit } from './failure-limit'
+import type { StepGate } from './step-gate'
 import { runRepeatedScheduledScenario } from './sessions/scenario-repetition'
 import {
   type RunSessionScheduledScenarioInput,
@@ -92,6 +93,8 @@ export interface RunScenariosInput extends ExecutionPolicy {
   failureLimit?: FailureLimit
   /** Runs each non-setup Scenario up to this many times; defaults to 1. */
   repeatEach?: number
+  /** Holds each step until it may start (`pickle run --step`, Studio pause). */
+  stepGate?: StepGate
   now?: () => Date
   signal?: AbortSignal
   onEvent?: (
@@ -349,6 +352,7 @@ export async function runScenarios(
                 target.executionTargetProfile.id,
               ),
             },
+            stepGate: input.stepGate,
             now: input.now,
             signal: input.signal,
             retry: input.retry,

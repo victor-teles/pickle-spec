@@ -2,6 +2,7 @@ import type { ReactNode, RefObject } from 'react'
 import type { StudioApi } from '../../lib/studio-api'
 import type {
   StudioProject,
+  StudioRunPauseState,
   StudioRunRequest,
   StudioScenario,
   StudioSpecification,
@@ -33,6 +34,9 @@ type SpecificationSelection = {
 
 type SpecificationRun = {
   onCancel: () => void
+  onPauseRun: () => void
+  onResumeRun: () => void
+  pause?: StudioRunPauseState
   onDismissFinishedRun: () => void
   onInspectLocation: (location: ResultInspectionLocation) => void
   onInspectTimelineEntry: (entryId: string) => void
@@ -190,6 +194,9 @@ function SpecificationDetail(props: SpecificationDetailProps) {
         namespaces={Object.keys(props.project.links ?? {})}
         onAuthoringChange={props.onAuthoringChange}
         onCancelRun={props.run.onCancel}
+        onPauseRun={props.run.onPauseRun}
+        onResumeRun={props.run.onResumeRun}
+        pause={props.run.pause}
         onCatalogChange={() => reloadSpecificationCatalog(props)}
         onError={props.onError}
         onRun={props.run.onRun}
