@@ -77,6 +77,14 @@ export interface WebClientContext {
   onLiveViewport?: (viewport: WebLiveViewport) => void
 }
 
+/** The current page as text, for a coding agent's `observe` (no model call). */
+export interface WebAccessibilitySnapshot {
+  url: string
+  title: string
+  /** Indented accessibility tree: one node per line with its role and name. */
+  tree: string
+}
+
 export interface WebDirectExecutionResult {
   success: boolean
   actualState?: string
@@ -137,6 +145,10 @@ export interface WebAutomation {
     signal?: AbortSignal,
   ): Promise<WebVisualCapture>
   summarizeTarget?(): Promise<ActionTargetState>
+  /** Reads the page's accessibility tree without calling the model. */
+  accessibilitySnapshot?(
+    signal?: AbortSignal,
+  ): Promise<WebAccessibilitySnapshot>
   startRecording?(path: string): Promise<void>
   stopRecording?(): Promise<TestArtifact>
   readIsolationState(): Promise<WebIsolationState>

@@ -349,6 +349,8 @@ export {
   testRunExplorationSchema,
 } from './src/results/schema/exploration-schema'
 export { publicRunEvent, publicTestResult } from './src/results/public-results'
+export type { FailureTrace } from './src/results/failure-trace'
+export { failureTraces, renderFailureTrace } from './src/results/failure-trace'
 export type {
   SuiteHealth,
   SuiteHealthCache,

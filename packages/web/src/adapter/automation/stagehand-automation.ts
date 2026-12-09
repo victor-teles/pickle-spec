@@ -227,6 +227,15 @@ class StagehandAutomation implements WebAutomation {
     }
   }
 
+  async accessibilitySnapshot(signal?: AbortSignal) {
+    const page = await activePage(this.browser.context)
+    const [snapshot, url, title] = await withAbort(
+      Promise.all([page.snapshot(), page.url(), page.title()]),
+      signal,
+    )
+    return { url, title, tree: snapshot.formattedTree }
+  }
+
   async navigate(url: string, signal?: AbortSignal): Promise<void> {
     await this.instrumentPages()
     await this.direct.navigate(url, signal)

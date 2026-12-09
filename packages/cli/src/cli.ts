@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 
+import { runGuideCommand } from './agents/guide'
 import { runReportCommand } from './ci/github-report'
 import type { CliActions } from './command-inputs'
 import { createCliProgram } from './command-program'
@@ -48,6 +49,7 @@ const actions: CliActions = {
   mcp: runMcpCommand,
   explore: (input) => runExploreCommand(input),
   upgrade: (input) => runUpgradeCommand(input),
+  guide: runGuideCommand,
 }
 
 try {

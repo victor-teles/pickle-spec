@@ -2,6 +2,7 @@ import { specificationStates } from '@pickle-spec/spec'
 import { z } from 'zod'
 import { errorMessage } from '../terminal/command-error'
 import { explorationTools } from './mcp-exploration-tools'
+import { liveSessionTools } from './mcp-live-session-tools'
 import type { McpProject } from './mcp-project'
 import {
   type JsonObject,
@@ -287,6 +288,38 @@ function projectTools(
       },
     }),
     defineTool({
+      name: 'get_failure_trace',
+      title: 'Get failure traces',
+      description:
+        'Read the Markdown failure trace of each failed or infrastructure-error result of a run: step states, why Replay stopped and how Adaptive mode took over, the Cache write, the error, screenshot paths, and the last application log lines. `path` is the trace.md file written when the run finished. Filter by scenarioId and profile.',
+      annotations: { ...readOnly, idempotentHint: false },
+      input: z
+        .object({
+          runId: runIdSchema,
+          scenarioId: z
+            .string()
+            .min(1)
+            .optional()
+            .describe(
+              'Only this Scenario id, from get_run or get_test_results.',
+            ),
+          profile: z
+            .string()
+            .min(1)
+            .optional()
+            .describe('Only this execution target profile id.'),
+        })
+        .strict(),
+      async run(input) {
+        return {
+          structured: await project.getFailureTraces(input.runId, {
+            scenarioId: input.scenarioId,
+            profileId: input.profile,
+          }),
+        }
+      },
+    }),
+    defineTool({
       name: 'get_artifact',
       title: 'Get a test artifact',
       description:
@@ -330,6 +363,7 @@ export function createPickleToolRegistry(
     [
       ...projectTools(project, redactor),
       ...explorationTools(project, defineTool),
+      ...liveSessionTools(project.liveSessions, defineTool, redactor),
     ].map((tool) => [tool.descriptor.name, tool]),
   )
   return {

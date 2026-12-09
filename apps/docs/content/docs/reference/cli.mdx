@@ -14,7 +14,7 @@ npx pickle run --help
 
 | Command                                | Purpose                                                                                                                       |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `init`                                 | Create a runnable project; supports `--yes`, `--url`, `--model`, `--adapter`, and `--ci github\|gitlab`.                      |
+| `init`                                 | Create a runnable project; supports `--yes`, `--url`, `--model`, `--adapter`, `--ci github\|gitlab`, and `--agent`.           |
 | `check`                                | Validate project files.                                                                                                       |
 | `doctor`                               | Check project files, browser, application URL, and model key; supports `--verbose` and `--check-updates`.                     |
 | `migrate`                              | Preview and apply Specification metadata migrations.                                                                          |
@@ -30,6 +30,7 @@ npx pickle run --help
 | `report github [run-id]`               | Write the Markdown summary to the GitHub job summary; supports `--comment`, `--comment-key`, `--report-url`, and `--config`.  |
 | `mcp`                                  | Serve a read-and-run MCP server over stdio for [coding agents](/docs/guides/coding-agents).                                   |
 | `upgrade`                              | Print the command that upgrades the CLI to the latest release; `--run` runs it. See [Upgrade](#upgrade).                      |
+| `guide [topic]`                        | Print offline guidance for coding agents; lists topics when none is given.                                                    |
 
 ## Run selection
 
@@ -223,6 +224,41 @@ explore local base URLs only and have no `--allow-remote` equivalent.
 project it only writes the CI file. It never overwrites an existing file and
 reports the file it skipped. See [Run in CI](/docs/guides/ci) for what the
 workflow does.
+
+## Set up a coding agent
+
+`pickle init --agent claude`, `--agent cursor`, or `--agent codex` also installs
+the Pickle Spec skill and the `pickle mcp` server configuration for that agent.
+It works with `--yes`. In an initialized project it writes only these files.
+
+| Agent    | Skill                                 | MCP configuration    |
+| -------- | ------------------------------------- | -------------------- |
+| `claude` | `.claude/skills/pickle-spec/SKILL.md` | `.mcp.json`          |
+| `cursor` | `.cursor/skills/pickle-spec/SKILL.md` | `.cursor/mcp.json`   |
+| `codex`  | `.agents/skills/pickle-spec/SKILL.md` | `.codex/config.toml` |
+
+It never overwrites or merges an existing file. It reports each skipped file,
+and for a skipped MCP configuration it prints the `pickle-spec` entry to add by
+hand. `.codex/config.toml` holds the absolute project path of this machine.
+
+## Guide
+
+`pickle guide [topic]` prints guidance for coding agents from the Pickle Spec
+skill, with no network access. Without a topic it prints an overview and the
+topics: `setup`, `writing`, `running`, `debugging`, `mcp`, and `ci`. An unknown
+topic exits `2` and lists the topics.
+
+## Failure traces
+
+When a Test run finishes, each `failed` or `infrastructure-error` result gets a
+Markdown `trace.md` in the run's local storage, at
+`runs/<run-id>/results/<scenario-id>--<profile>/trace.md`. It lists the step
+states, why Replay stopped and how Adaptive mode took over, the Cache write,
+the error, screenshot paths, and the last 20 application log lines. It is
+written from the recorded, redacted results. When results fail, the terminal
+report prints the folder after `Failure traces`. The MCP tool
+`get_failure_trace` returns the same text. Run archives do not include the
+files.
 
 ## Merge shard archives
 

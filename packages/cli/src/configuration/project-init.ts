@@ -2,12 +2,14 @@ import { resolve } from 'node:path'
 import { defaultModelName, modelApiKeyEnvNames } from '@pickle-spec/web'
 import prompts from 'prompts'
 import { z } from 'zod'
+import { type AgentClient, initializeAgentFiles } from '../agents/agent-setup'
 import { type CiProvider, initializeCiWorkflow } from './ci-workflow'
 import {
   defaultConfigFile,
   defaultExtensionsFile,
   defaultSpecificationGlob,
 } from './config'
+import { writeNewFile } from './new-file'
 
 export const initAdapters = ['web', 'custom'] as const
 export type InitAdapter = (typeof initAdapters)[number]
@@ -20,6 +22,8 @@ export interface InitializeProjectOptions {
   adapter?: InitAdapter
   /** Also writes a CI workflow; on an initialized project only the workflow is written. */
   ci?: CiProvider
+  /** Also writes the agent skill and MCP config; on an initialized project only those are written. */
+  agent?: AgentClient
   report?: (message: string) => void
   /** Reads the application page used to write the first assertion. */
   fetchPage?: (url: string) => Promise<string | undefined>
@@ -308,22 +312,6 @@ async function hasSpecifications(cwd: string): Promise<boolean> {
   return !first.done
 }
 
-async function writeNewFile(
-  cwd: string,
-  path: string,
-  contents: string,
-  report: (message: string) => void,
-): Promise<boolean> {
-  const file = Bun.file(resolve(cwd, path))
-  if (await file.exists()) {
-    report(`Skipped ${path}: file already exists`)
-    return false
-  }
-  await Bun.write(file, contents)
-  report(`Created ${path}`)
-  return true
-}
-
 async function ignoreEnvironmentFile(
   cwd: string,
   report: (message: string) => void,
@@ -400,7 +388,7 @@ export async function initializeProject(
   const cwd = resolve(options.cwd ?? process.cwd())
   const report = options.report ?? console.log
   const initialized =
-    options.ci !== undefined &&
+    (options.ci !== undefined || options.agent !== undefined) &&
     (await Bun.file(resolve(cwd, defaultConfigFile)).exists())
   if (!initialized) {
     const nextSteps =
@@ -414,6 +402,13 @@ export async function initializeProject(
       report,
       'CI:',
       await initializeCiWorkflow(cwd, report, options.ci),
+    )
+  }
+  if (options.agent) {
+    reportSteps(
+      report,
+      'Agent:',
+      await initializeAgentFiles(cwd, report, options.agent),
     )
   }
 }

@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import {
+  failureTraces,
   finalScenarioAttempt,
   openTestRunStore,
   publicRunEvent,
@@ -170,4 +171,55 @@ export async function waitForRunEvents(
     snapshot = await read()
   }
   return snapshot
+}
+
+export interface FailureTraceFilter {
+  scenarioId?: string
+  profileId?: string
+}
+
+/**
+ * The Markdown failure traces of a run's failed and infrastructure-error
+ * results. The text is rendered from the persisted results, the same way the
+ * run store writes `trace.md` when the run finishes; `path` names that file
+ * once it exists.
+ */
+export async function readFailureTraces(
+  root: string,
+  snapshot: RunSnapshot,
+  filter: FailureTraceFilter,
+) {
+  const runDirectory = join(
+    resolveLocalProjectStorage(root).runsDirectory,
+    snapshot.id,
+  )
+  const traces = failureTraces({
+    id: snapshot.id,
+    results: snapshot.manifest?.results ?? [],
+  }).filter(
+    ({ result }) =>
+      (filter.scenarioId === undefined ||
+        result.scenario.id === filter.scenarioId) &&
+      (filter.profileId === undefined ||
+        result.executionTargetProfile.id === filter.profileId),
+  )
+  return {
+    runId: snapshot.id,
+    status: snapshot.finished ? 'finished' : 'running',
+    traces: await Promise.all(
+      traces.map(async (trace) => {
+        const path = join(runDirectory, trace.relativePath)
+        return {
+          specificationUri: trace.result.specification.uri,
+          scenarioId: trace.result.scenario.id,
+          scenarioName: trace.result.scenario.name,
+          examplesRowId: trace.result.scenario.examplesRowId,
+          executionTargetProfileId: trace.result.executionTargetProfile.id,
+          state: trace.result.state,
+          path: (await Bun.file(path).exists()) ? path : undefined,
+          markdown: trace.markdown,
+        }
+      }),
+    ),
+  }
 }

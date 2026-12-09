@@ -881,6 +881,20 @@ test('names the Test run and the commands that continue from it', () => {
     ' Inspect         pickle studio',
     ' Rerun failures  pickle run --rerun run-1 --failures',
   ])
+  expect(
+    nextStepLines(
+      'run-1',
+      { exitCode: 1, interrupted: false },
+      '/home/.pickle/runs/run-1/results',
+    ).at(-1),
+  ).toBe(' Failure traces  /home/.pickle/runs/run-1/results')
+  expect(
+    nextStepLines(
+      'run-2',
+      { exitCode: 0, interrupted: false },
+      '/home/.pickle/runs/run-2/results',
+    ),
+  ).not.toContainEqual(expect.stringContaining('Failure traces'))
   expect(nextStepLines('run-2', { exitCode: 0, interrupted: false })).toEqual([
     '',
     ' Test run        run-2',

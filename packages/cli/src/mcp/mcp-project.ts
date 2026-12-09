@@ -42,12 +42,15 @@ import {
 } from '../studio/studio-history'
 import { errorMessage } from '../terminal/command-error'
 import { type ArtifactRead, readRunArtifact } from './mcp-artifacts'
+import { createLiveSessions } from './mcp-live-sessions'
 import { projectSecretValues } from './mcp-redaction'
 import { loadProjectSuiteHealth } from './mcp-suite-health'
 import {
+  type FailureTraceFilter,
   publicTestResults,
   type RunEventPage,
   type RunSnapshot,
+  readFailureTraces,
   readRunSnapshot,
   runEventPage,
   runOverview,
@@ -176,9 +179,21 @@ export function createMcpProject(options: McpProjectOptions) {
     return readRunSnapshot(root, runId)
   }
 
+  const liveSessions = createLiveSessions({
+    root,
+    extensionsPath,
+    async loadConfig() {
+      const config = await loadConfigWithStoredSecrets(configPath, root)
+      await refreshSecrets(config)
+      return config
+    },
+    secrets: () => secretValues,
+  })
+
   return {
     secrets: () => secretValues,
     refreshSecrets,
+    liveSessions,
 
     async listSpecifications() {
       const config = await loadConfig(configPath, root)
@@ -364,6 +379,10 @@ export function createMcpProject(options: McpProjectOptions) {
       return findings
     },
 
+    async getFailureTraces(runId: string, filter: FailureTraceFilter) {
+      return readFailureTraces(root, await snapshot(runId), filter)
+    },
+
     async readArtifact(
       runId: string,
       path: string,
@@ -372,8 +391,12 @@ export function createMcpProject(options: McpProjectOptions) {
       return readRunArtifact(root, await snapshot(runId), path, maxTextBytes)
     },
 
-    /** Cancels runs this process started and waits for their evidence. */
+    /**
+     * Closes live sessions, then cancels runs this process started and waits
+     * for their evidence.
+     */
     async close(): Promise<void> {
+      await liveSessions.closeAll()
       const pending = [...activeRuns.values()]
       for (const run of pending) run.controller.abort()
       await Promise.all(pending.map((run) => run.settled))

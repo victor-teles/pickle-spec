@@ -10,6 +10,8 @@ const instructions = [
   'Pickle Spec runs Gherkin Specifications against web and mobile applications.',
   'Typical loop: list_specifications, check_readiness, start_run, then poll get_run (or get_run_events with waitMs) until status is "finished", then get_test_results and get_artifact for failures.',
   'Report result states exactly as returned: passed, failed, skipped, cancelled, infrastructure-error, and flaky. executionMode "replay" with inferenceCount 0 means no model inference ran; use cacheOnly to require that.',
+  'For a failed result, read get_failure_trace first: it summarizes steps, the Replay stop reason, the error, screenshots, and application log lines.',
+  'To look at the running application before writing a Specification, open_session, then observe, act, locate, and screenshot, and close_session when done. act and locate make one model call each; observe and screenshot make none. There is no code execution.',
   'This server reads and runs; it never edits Feature files, configuration, or the Execution cache.',
 ].join(' ')
 

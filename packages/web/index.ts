@@ -28,6 +28,7 @@ export {
 export type {
   BrowserOptions,
   ScreenshotOptions,
+  WebAccessibilitySnapshot,
   WebAdapterOptions,
   WebAutomation,
   WebAutomationFactory,

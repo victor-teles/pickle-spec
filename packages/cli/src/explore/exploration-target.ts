@@ -12,9 +12,27 @@ export interface ExplorationTarget {
   remote: boolean
 }
 
-function selectedWebProfile(
+/** How a web-only feature names itself and its profile option in errors. */
+export interface WebProfileWording {
+  /** For example `pickle explore`. */
+  feature: string
+  /** For example `--profile`. */
+  profileOption: string
+}
+
+const exploreWording: WebProfileWording = {
+  feature: 'pickle explore',
+  profileOption: '--profile',
+}
+
+/**
+ * Picks the web profile a web-only feature drives: the named profile, or the
+ * project's only web profile. Other adapters are refused by name.
+ */
+export function selectedWebProfile(
   config: PickleConfig,
   profileId: string | undefined,
+  wording: WebProfileWording,
 ): { id: string; web: WebAdapterOptions } {
   const webProfiles = webProfileOptions(config)
   if (profileId) {
@@ -29,7 +47,7 @@ function selectedWebProfile(
     const web = webProfiles.find((candidate) => candidate.id === profileId)
     if (!web) {
       throw new Error(
-        `pickle explore supports web profiles only; profile "${profileId}" uses the ${profile.adapter ?? 'custom'} adapter.`,
+        `${wording.feature} supports web profiles only; profile "${profileId}" uses the ${profile.adapter ?? 'custom'} adapter.`,
       )
     }
     return web
@@ -37,12 +55,12 @@ function selectedWebProfile(
   const [only, ...others] = webProfiles
   if (!only) {
     throw new Error(
-      'pickle explore needs a web execution target profile with web.baseUrl in pickle.config.jsonc.',
+      `${wording.feature} needs a web execution target profile with web.baseUrl in pickle.config.jsonc.`,
     )
   }
   if (others.length > 0) {
     throw new Error(
-      `This project has several web profiles (${webProfiles.map(({ id }) => id).join(', ')}). Choose one with --profile.`,
+      `This project has several web profiles (${webProfiles.map(({ id }) => id).join(', ')}). Choose one with ${wording.profileOption}.`,
     )
   }
   return only
@@ -57,7 +75,7 @@ export function resolveExplorationTarget(
   config: PickleConfig,
   options: { profileId?: string; allowRemote: boolean; headed?: boolean },
 ): ExplorationTarget {
-  const profile = selectedWebProfile(config, options.profileId)
+  const profile = selectedWebProfile(config, options.profileId, exploreWording)
   const baseUrl = profile.web.baseUrl
   if (!baseUrl) {
     throw new Error(

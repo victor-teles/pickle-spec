@@ -145,15 +145,22 @@ test('lists the tools and runs the apps/example Specifications through pickle mc
       .object({ tools: z.array(z.object({ name: z.string() })) })
       .parse((await client.request('tools/list')).result)
     expect(listed.tools.map((tool) => tool.name).toSorted()).toEqual([
+      'act',
       'cancel_run',
       'check_readiness',
+      'close_session',
       'get_artifact',
       'get_exploration_findings',
+      'get_failure_trace',
       'get_run',
       'get_run_events',
       'get_test_results',
       'list_runs',
       'list_specifications',
+      'locate',
+      'observe',
+      'open_session',
+      'screenshot',
       'start_exploration',
       'start_run',
       'suite_health',
