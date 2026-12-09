@@ -8,6 +8,7 @@ import type {
   ReportCommandInput,
   RunCommandInput,
   StudioCommandInput,
+  UpgradeCommandInput,
 } from '../../src/command-inputs'
 import { createCliProgram } from '../../src/command-program'
 
@@ -55,6 +56,9 @@ const defaultActions: CliActions = {
     return 0
   },
   async explore() {
+    return 0
+  },
+  async upgrade() {
     return 0
   },
 }
@@ -184,6 +188,96 @@ describe('Commander CLI boundary', () => {
     await cli.parse(['run', '--ignore-snapshots'])
 
     expect(received).toEqual([undefined, 'update', 'ignore'])
+  })
+
+  test('maps change-aware selection and flake control flags', async () => {
+    const received: RunCommandInput[] = []
+    const { cli } = program(
+      cliActions({
+        async run(input) {
+          received.push(input)
+          return 0
+        },
+      }),
+    )
+
+    await cli.parse([
+      'run',
+      '--changed-since',
+      'origin/main',
+      '--max-failures',
+      '2',
+      '--repeat-each',
+      '3',
+    ])
+    await cli.parse(['run', '--last-failed'])
+
+    expect(received[0]).toMatchObject({
+      changedSince: 'origin/main',
+      maxFailures: 2,
+      repeatEach: 3,
+    })
+    expect(received[0]?.lastFailed).toBeUndefined()
+    expect(received[1]).toMatchObject({ lastFailed: true })
+  })
+
+  test('rejects change-aware selection flags that contradict another selection', async () => {
+    const { cli } = program()
+    const conflicts: Array<[string[], string]> = [
+      [
+        ['--last-failed', '--rerun', 'run-1'],
+        "option '--last-failed' cannot be used with option '--rerun <id>'",
+      ],
+      [
+        ['--last-failed', '--failures'],
+        "option '--last-failed' cannot be used with option '--failures'",
+      ],
+      [
+        ['--last-failed', '--changed-since', 'main'],
+        "option '--last-failed' cannot be used with option '--changed-since <ref>'",
+      ],
+      [
+        ['--last-failed', '--watch'],
+        "option '--last-failed' cannot be used with option '-w, --watch'",
+      ],
+      [
+        ['--changed-since', 'main', '--rerun', 'run-1'],
+        "option '--changed-since <ref>' cannot be used with option '--rerun <id>'",
+      ],
+      [
+        ['--changed-since', 'main', '--watch'],
+        "option '--changed-since <ref>' cannot be used with option '-w, --watch'",
+      ],
+    ]
+    for (const [flags, message] of conflicts) {
+      await expect(cli.parse(['run', ...flags])).rejects.toThrow(message)
+    }
+    await expect(
+      cli.parse(['run', '--changed-since', '--output=/tmp/x']),
+    ).rejects.toThrow('looks like an option')
+    await expect(cli.parse(['run', '--max-failures', '0'])).rejects.toThrow(
+      '--max-failures requires an integer greater than or equal to 1',
+    )
+    await expect(cli.parse(['run', '--repeat-each', '0'])).rejects.toThrow(
+      '--repeat-each requires an integer greater than or equal to 1',
+    )
+  })
+
+  test('maps the upgrade run flag', async () => {
+    const received: UpgradeCommandInput[] = []
+    const { cli } = program(
+      cliActions({
+        async upgrade(input) {
+          received.push(input)
+          return 0
+        },
+      }),
+    )
+
+    await cli.parse(['upgrade'])
+    await cli.parse(['upgrade', '--run'])
+
+    expect(received).toEqual([{ run: false }, { run: true }])
   })
 
   test('preserves the negated Studio open option', async () => {

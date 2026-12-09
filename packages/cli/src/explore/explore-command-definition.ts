@@ -5,8 +5,7 @@ import {
 } from '@pickle-spec/web'
 import { type Command, InvalidArgumentError } from 'commander'
 import type { CliActions } from '../command-inputs'
-import { integer } from '../command-value-parsers'
-import { validateChangedSinceRef } from './changed-paths'
+import { changedSinceRef, integer } from '../command-value-parsers'
 
 interface ExploreOptions {
   config?: string
@@ -27,16 +26,6 @@ function sessionName(value: string): string {
     )
   }
   return value
-}
-
-function changedSinceRef(value: string): string {
-  try {
-    return validateChangedSinceRef(value)
-  } catch (error) {
-    throw new InvalidArgumentError(
-      error instanceof Error ? error.message : String(error),
-    )
-  }
 }
 
 export function addExploreCommand(

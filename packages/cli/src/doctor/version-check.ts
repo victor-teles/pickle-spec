@@ -147,29 +147,70 @@ export async function checkForUpdate(
   return { kind: 'current', installed, latest: result.latest }
 }
 
-const devInstallCommands = {
-  bun: 'bun add --dev',
-  pnpm: 'pnpm add --save-dev',
-  yarn: 'yarn add --dev',
-  npm: 'npm install --save-dev',
-} as const
-export type PackageManager = keyof typeof devInstallCommands
+/** How the CLI package is declared or installed. */
+export type InstallScope = 'dev' | 'prod' | 'global'
+
+const installCommands = {
+  bun: {
+    dev: ['bun', 'add', '--dev'],
+    prod: ['bun', 'add'],
+    global: ['bun', 'add', '--global'],
+  },
+  pnpm: {
+    dev: ['pnpm', 'add', '--save-dev'],
+    prod: ['pnpm', 'add'],
+    global: ['pnpm', 'add', '--global'],
+  },
+  yarn: {
+    dev: ['yarn', 'add', '--dev'],
+    prod: ['yarn', 'add'],
+    global: ['yarn', 'global', 'add'],
+  },
+  npm: {
+    dev: ['npm', 'install', '--save-dev'],
+    prod: ['npm', 'install'],
+    global: ['npm', 'install', '--global'],
+  },
+} as const satisfies Record<string, Record<InstallScope, readonly string[]>>
+export type PackageManager = keyof typeof installCommands
 
 const lockfiles = [
   ['bun.lock', 'bun'],
   ['bun.lockb', 'bun'],
   ['pnpm-lock.yaml', 'pnpm'],
   ['yarn.lock', 'yarn'],
+  ['package-lock.json', 'npm'],
 ] as const satisfies readonly (readonly [string, PackageManager])[]
+
+/** The package manager whose lockfile is in `directory`, if any. */
+export async function lockfilePackageManager(
+  directory: string,
+): Promise<PackageManager | undefined> {
+  for (const [lockfile, packageManager] of lockfiles) {
+    if (await Bun.file(join(directory, lockfile)).exists()) {
+      return packageManager
+    }
+  }
+  return undefined
+}
 
 /** Picks the package manager from the project's lockfile; npm otherwise. */
 export async function detectPackageManager(
   cwd: string,
 ): Promise<PackageManager> {
-  for (const [lockfile, packageManager] of lockfiles) {
-    if (await Bun.file(join(cwd, lockfile)).exists()) return packageManager
-  }
-  return 'npm'
+  return (await lockfilePackageManager(cwd)) ?? 'npm'
+}
+
+/** The arguments that install `version` of the CLI in `scope`. */
+export function installArguments(
+  packageManager: PackageManager,
+  scope: InstallScope,
+  version: string,
+): string[] {
+  return [
+    ...installCommands[packageManager][scope],
+    `${cliPackageName}@${version}`,
+  ]
 }
 
 /** The command that installs `version` of the CLI as a dev dependency. */
@@ -177,5 +218,5 @@ export function upgradeCommand(
   packageManager: PackageManager,
   version: string,
 ): string {
-  return `${devInstallCommands[packageManager]} ${cliPackageName}@${version}`
+  return installArguments(packageManager, 'dev', version).join(' ')
 }

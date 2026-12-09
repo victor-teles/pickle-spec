@@ -55,6 +55,10 @@ export interface ProjectRunOptions {
   inlineSpecifications?: readonly InlineSpecification[]
   /** Marks a finding confirmation run; see `TestRunExploration`. */
   exploration?: TestRunExploration
+  /** Stop scheduling after this many failed results (`--max-failures`). */
+  maxFailures?: number
+  /** Run each selected Scenario up to this many times (`--repeat-each`). */
+  repeatEach?: number
 }
 
 export type ProjectRunResult = {

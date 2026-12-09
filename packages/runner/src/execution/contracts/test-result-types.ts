@@ -123,6 +123,11 @@ export interface ScenarioAttempt {
   repair?: CacheRepair
   /** Findings record of a `pickle explore` attempt. */
   exploration?: ExplorationRecord
+  /**
+   * The repetition this attempt belongs to, from 1, when the Test run repeats
+   * each Scenario (`pickle run --repeat-each`). Absent otherwise.
+   */
+  repetition?: number
 }
 
 export interface TestResult {
@@ -159,7 +164,10 @@ export function isSessionRefreshAttempt(attempt: ScenarioAttempt): boolean {
   return attempt.session?.trigger === 'expired'
 }
 
-/** A result is flaky when it passed after a non-passing, non-refresh attempt. */
+/**
+ * A result is flaky when it passed after a non-passing, non-refresh attempt,
+ * or, for a repeated Scenario, when it failed after a repetition passed.
+ */
 export function isFlakyResult(
   attempts: readonly ScenarioAttempt[],
   state: TestResultState,
@@ -167,11 +175,19 @@ export function isFlakyResult(
   // Flaky means a passing result that needed a retry after a non-passing
   // attempt. Session refreshes are not retries, and a setup merged from
   // several shards can hold several passing attempts without being flaky.
-  return (
-    state === 'passed' &&
-    attempts.some(
+  if (state === 'passed') {
+    return attempts.some(
       (attempt) =>
         !isSessionRefreshAttempt(attempt) && attempt.state !== 'passed',
+    )
+  }
+  // Repetitions stop at the first one that does not pass, so a passed
+  // repetition before a failed final state means the outcomes differed.
+  return (
+    (state === 'failed' || state === 'infrastructure-error') &&
+    attempts.some(
+      (attempt) =>
+        attempt.repetition !== undefined && attempt.state === 'passed',
     )
   )
 }

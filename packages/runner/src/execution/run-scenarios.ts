@@ -19,9 +19,12 @@ import type {
   SecretValues,
   TestResult,
 } from './run-scenario-types'
+import type { FailureLimit } from './failure-limit'
+import { runRepeatedScheduledScenario } from './sessions/scenario-repetition'
 import {
-  runSessionScheduledScenario,
+  type RunSessionScheduledScenarioInput,
   type ScheduledSessionRun,
+  syntheticScheduledRun,
 } from './sessions/session-scheduling'
 import {
   createSessionRegistry,
@@ -73,6 +76,10 @@ export interface RunScenariosInput extends ExecutionPolicy {
   sessions?: SessionRegistry
   /** Resolved values for `<secret:NAME>` handles in the scheduled Scenarios. */
   secrets?: SecretValues
+  /** Stops scheduling after this many failures; share it across calls. */
+  failureLimit?: FailureLimit
+  /** Runs each non-setup Scenario up to this many times; defaults to 1. */
+  repeatEach?: number
   now?: () => Date
   signal?: AbortSignal
   onEvent?: (
@@ -236,13 +243,38 @@ function resolveTargets(input: RunScenariosInput): readonly RunTarget[] {
   return []
 }
 
+/**
+ * Runs one scheduled Scenario, or records it as skipped once the failure
+ * limit is reached, and counts its result toward the limit.
+ */
+async function runScheduledScenario(
+  input: RunScenariosInput,
+  scheduled: RunSessionScheduledScenarioInput,
+): Promise<ScenarioRun> {
+  const skipReason = input.failureLimit?.skipReason()
+  if (skipReason) {
+    return syntheticScheduledRun(scheduled, 'skipped', skipReason)
+  }
+  const run = await runRepeatedScheduledScenario(
+    scheduled,
+    input.repeatEach ?? 1,
+  )
+  input.failureLimit?.record(run.result.state)
+  return run
+}
+
+function requirePositiveInteger(value: number, name: string): void {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`${name} must be an integer greater than or equal to 1`)
+  }
+}
+
 export async function runScenarios(
   input: RunScenariosInput,
 ): Promise<ScenarioRun[]> {
   const concurrency = input.concurrency ?? 1
-  if (!Number.isInteger(concurrency) || concurrency < 1) {
-    throw new Error('concurrency must be an integer greater than or equal to 1')
-  }
+  requirePositiveInteger(concurrency, 'concurrency')
+  requirePositiveInteger(input.repeatEach ?? 1, 'repeatEach')
 
   const targets = resolveTargets(input)
   validateTargetSelection(input.selections, targets)
@@ -259,7 +291,7 @@ export async function runScenarios(
     while (nextIndex < scheduledTargets.length) {
       const index = nextIndex++
       const { selection, target } = requiredValue(scheduledTargets[index])
-      const run = await runSessionScheduledScenario({
+      const run = await runScheduledScenario(input, {
         scheduled: {
           index,
           selection,

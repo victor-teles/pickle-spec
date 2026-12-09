@@ -23,6 +23,7 @@ import {
 import { setupSelectionsFor } from '@pickle-spec/spec'
 import {
   createExplorationGuard,
+  explorationFocusPathLimit,
   exploreWebApplication,
   openWebExplorationSession,
   type WebExplorationResult,
@@ -48,7 +49,7 @@ import {
   resolveProjectRunConfiguration,
 } from '../run/project-run/targets'
 import type { StartProjectRunInput } from '../run/project-run/types'
-import { type ChangedPaths, resolveChangedPaths } from './changed-paths'
+import { type ChangedPaths, resolveChangedPaths } from '../changed-paths'
 import {
   createExplorationRedactor,
   type ExplorationRedactor,
@@ -469,7 +470,11 @@ export async function runExplorationRun(
   const changed =
     input.changedSince === undefined
       ? undefined
-      : await resolveChangedPaths(input.root, input.changedSince)
+      : await resolveChangedPaths(
+          input.root,
+          input.changedSince,
+          explorationFocusPathLimit,
+        )
   const applicationRevision = resolveApplicationRevision(
     input.config.applicationRevision,
     input.root,

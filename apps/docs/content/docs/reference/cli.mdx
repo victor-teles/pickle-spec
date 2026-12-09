@@ -29,6 +29,7 @@ npx pickle run --help
 | `merge <archives...>`                  | Merge run archives, such as one per shard, into one imported Test run; supports `--output`, `--force`, and `--all-artifacts`. |
 | `report github [run-id]`               | Write the Markdown summary to the GitHub job summary; supports `--comment`, `--comment-key`, `--report-url`, and `--config`.  |
 | `mcp`                                  | Serve a read-and-run MCP server over stdio for [coding agents](/docs/guides/coding-agents).                                   |
+| `upgrade`                              | Print the command that upgrades the CLI to the latest release; `--run` runs it. See [Upgrade](#upgrade).                      |
 
 ## Run selection
 
@@ -45,8 +46,34 @@ npx pickle run --help
 | `--language <language>` | Select the Gherkin language.                                    |
 | `--rerun <id>`          | Create a new run from a previous run.                           |
 | `--failures`            | Restrict a rerun to source failures.                            |
+| `--changed-since <ref>` | Select Specifications changed since a git ref.                  |
+| `--last-failed`         | Rerun the failures of the latest finished Test run.             |
 
 Scenarios that reuse a session bring their setup Scenario into the selection, whatever the filters. `--shard` does not distribute setup Scenarios; every shard that runs a Scenario reusing a session also runs its setup. `--rerun <id> --failures` also selects Scenarios skipped because their setup did not pass. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
+
+### Change-aware selection
+
+`--changed-since <ref>` selects the Specification files that changed since the
+merge base of `<ref>` and `HEAD`, plus staged, unstaged, and untracked files
+that git does not ignore. Other filters still apply. The command prints one
+`CHANGED` line per selected file. When `pickle.config.jsonc` (or `--config`)
+or `pickle.extensions.ts` (or `--extensions`) changed, it selects every
+Specification and says so. Changes to application code are not mapped to
+Scenarios. When no Specification changed, the command prints
+`CHANGED no Specification changed since <ref>; nothing to run.`, creates no
+Test run, and exits `0`. A ref that names no commit, or a project outside a git
+repository, exits `2`.
+
+`--last-failed` is a shortcut for `--rerun <latest> --failures`, where
+`<latest>` is the most recently finished Test run (exploration runs excluded).
+It exits `2` when the project has no finished Test run, and prints
+`LAST FAILED Test run <id> has no failures; nothing to rerun.` and exits `0`
+when that run has no failures.
+
+`--last-failed` cannot be combined with `--rerun`, `--failures`,
+`--changed-since`, or `--watch`. `--changed-since` cannot be combined with
+`--rerun` or `--watch`. Both print their selection lines to stderr, so
+`--reporter ndjson` output stays machine-readable.
 
 ## Execution and output
 
@@ -54,6 +81,8 @@ Scenarios that reuse a session bring their setup Scenario into the selection, wh
 | ------------------------------------------------- | --------------------------------------------------------- |
 | `--concurrency <count>`                           | Set concurrent Scenario execution.                        |
 | `--retries <count>`                               | Override infrastructure retries for this run.             |
+| `--max-failures <count>`                          | Stop starting Scenarios after this many failures.         |
+| `--repeat-each <count>`                           | Run each Scenario up to this many times.                  |
 | `--scenario-timeout <ms>` / `--step-timeout <ms>` | Set positive timeout values in milliseconds.              |
 | `--headed`                                        | Show the local browser.                                   |
 | `--reuse-server`                                  | Reuse the configured application server.                  |
@@ -72,6 +101,19 @@ Scenarios that reuse a session bring their setup Scenario into the selection, wh
 | `--all-artifacts`                                 | Include all available artifacts in HTML output.           |
 | `-w, --watch`                                     | Rerun affected Scenarios when files change.               |
 
+`--max-failures <n>` counts failed and infrastructure-error results. After the
+`n`th, Scenarios that have not started are recorded as `skipped` with the
+message `Not run: the Test run reached its failure limit (n).`; Scenarios
+already running finish. `--rerun <id> --failures` does not select these skipped
+results.
+
+`--repeat-each <n>` runs each selected Scenario up to `n` times and records the
+repetitions as attempts of one Test result; each attempt carries its
+`repetition` number. Retries apply inside each repetition. Repetition stops at
+the first repetition that does not pass, so the result's state is the state of
+its last attempt. A result that passed in an earlier repetition and then failed
+is marked `flaky` and still fails the run. Setup Scenarios run once.
+
 `--refresh-cache` and `--cache-only` cannot be combined, nor can `--update-snapshots` and `--ignore-snapshots`. See [Test runs and exports](/docs/guides/results) for output formats and [Visual comparison](/docs/guides/visual-comparison) for baselines.
 
 ## Watch mode
@@ -88,8 +130,8 @@ Each cycle is a normal persisted Test run and ends with one summary line, such
 as `WATCH cycle 2 failed · 1 failed (1) · Test run <id>`. Ctrl-C cancels the
 active run and exits with code 130; when no run is active it exits with code 0.
 
-`--watch` cannot be combined with `--rerun`, `--failures`, `--output`, or
-`--reporter ndjson`. Export a cycle's Test run with `pickle export <id>`.
+`--watch` cannot be combined with `--rerun`, `--failures`, `--last-failed`,
+`--changed-since`, `--output`, or `--reporter ndjson`. Export a cycle's Test run with `pickle export <id>`.
 Changes to `pickle.extensions.ts` require restarting watch mode.
 
 ## Doctor
@@ -117,6 +159,32 @@ name or password in that URL, and `https://registry.npmjs.org` otherwise.
 
 The update check never changes the exit code. The MCP `check_readiness` tool
 runs the project checks only and never makes this request.
+
+## Upgrade
+
+`pickle upgrade` prints the command that upgrades `@pickle-spec/cli` to the
+`latest` release. It reads local files only and makes no network request.
+
+- **Project install**: the nearest `package.json` in the current directory or
+  above that lists `@pickle-spec/cli` in `devDependencies` or `dependencies`.
+  The package manager comes from the nearest lockfile (`bun.lock`,
+  `bun.lockb`, `pnpm-lock.yaml`, `yarn.lock`, or `package-lock.json`), and npm
+  when there is none.
+- **Global install**: the running CLI is in the global directory of Bun, pnpm,
+  Yarn, or npm.
+
+| Option  | Purpose                                                                                                           |
+| ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `--run` | Run the printed command (in the directory of the declaring `package.json` for a project install). Off by default. |
+
+Without `--run`, nothing is changed. With `--run`, the command exits `0` when
+the package manager succeeds and `1` when it fails. When the installation
+cannot be detected, `pickle upgrade` prints guidance and exits `0`, and
+`pickle upgrade --run` runs nothing and exits `2`. Read the **Upgrading**
+section of each newer release in the
+[CHANGELOG](https://github.com/victor-teles/pickle-spec/blob/main/CHANGELOG.md)
+before you upgrade. To check whether a newer release exists, use
+`pickle doctor --check-updates`.
 
 ## Explore
 

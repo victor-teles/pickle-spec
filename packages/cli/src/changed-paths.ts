@@ -1,9 +1,8 @@
-import { explorationFocusPathLimit } from '@pickle-spec/web'
+import { posix } from 'node:path'
 
 /**
- * Resolves the file paths changed since a git ref, for the `--changed-since`
- * focus hint of `pickle explore`. Kept in one small module so a shared
- * changed-files resolver (plan 004 C5) can absorb it later.
+ * Resolves the file paths changed since a git ref, for `--changed-since` on
+ * `pickle run` (Specification selection) and `pickle explore` (focus hint).
  *
  * Changed paths are:
  * - committed changes between the merge base of `<ref>` and `HEAD`
@@ -17,7 +16,7 @@ import { explorationFocusPathLimit } from '@pickle-spec/web'
  */
 export interface ChangedPaths {
   ref: string
-  /** At most `limit` paths, sorted. */
+  /** At most `limit` paths, sorted; every path when no limit is given. */
   paths: string[]
   /** Every changed path found, before the cap. */
   total: number
@@ -136,7 +135,7 @@ async function names(root: string, args: readonly string[]): Promise<string[]> {
 export async function resolveChangedPaths(
   root: string,
   ref: string,
-  limit: number = explorationFocusPathLimit,
+  limit = Number.POSITIVE_INFINITY,
 ): Promise<ChangedPaths> {
   const validRef = validateChangedSinceRef(ref)
   await requireRepository(root)
@@ -163,4 +162,26 @@ export async function resolveChangedPaths(
     ...new Set([...committed, ...uncommitted, ...untracked]),
   ].toSorted()
   return { ref: validRef, paths: all.slice(0, limit), total: all.length }
+}
+
+/**
+ * Every path changed since `ref`, relative to the project root `root` instead
+ * of the repository root. A changed path outside the project starts with `../`.
+ */
+export async function resolveProjectChangedPaths(
+  root: string,
+  ref: string,
+): Promise<ChangedPaths> {
+  const changed = await resolveChangedPaths(root, ref)
+  const prefix = await git(root, ['rev-parse', '--show-prefix'])
+  if (prefix.exitCode !== 0) {
+    throw new ChangedSinceError(
+      `git rev-parse failed while resolving --changed-since: ${firstLine(prefix.stderr) || `exit ${prefix.exitCode}`}`,
+    )
+  }
+  const projectDirectory = prefix.stdout.trim().replace(/\/$/, '') || '.'
+  return {
+    ...changed,
+    paths: changed.paths.map((path) => posix.relative(projectDirectory, path)),
+  }
 }

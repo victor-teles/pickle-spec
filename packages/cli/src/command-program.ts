@@ -353,6 +353,24 @@ function addDoctorCommand(
   })
 }
 
+function addUpgradeCommand(
+  program: Command,
+  actions: CliActions,
+  setExit: SetExit,
+): void {
+  const upgrade = program
+    .command('upgrade')
+    .description(
+      'print the command that upgrades the CLI to the latest release; --run runs it',
+    )
+    .option('--run', 'run the upgrade command instead of printing it')
+    .allowExcessArguments(false)
+  upgrade.action(async () => {
+    const options = upgrade.opts<{ run?: boolean }>()
+    setExit(await actions.upgrade({ run: options.run ?? false }))
+  })
+}
+
 function addMcpCommand(
   program: Command,
   actions: CliActions,
@@ -385,6 +403,7 @@ function addCommands(
   addDoctorCommand(program, actions, setExit)
   addMcpCommand(program, actions, setExit)
   addExploreCommand(program, actions, setExit, addProjectOptions)
+  addUpgradeCommand(program, actions, setExit)
 }
 
 function commandError(

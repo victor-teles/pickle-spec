@@ -7,6 +7,7 @@ import {
   commandErrorFrom,
   withRecoveryFailure,
 } from '../terminal/command-error'
+import { narrowRunInput } from './change-aware-selection'
 import { startProjectRun } from './execute-run'
 import type { ProjectRunOptions } from './project-run/types'
 import {
@@ -210,10 +211,17 @@ async function recoverRunCommand(
  * Runs one persisted Test run with terminal reporting. Ctrl-C cancels the
  * active run through its abort controller.
  */
-export async function runCycle(args: RunCycleInput): Promise<RunCycleOutcome> {
-  const config = await loadConfigWithStoredSecrets(args.configPath)
-  if (args.signal?.aborted) return { exitCode: 130, results: [] }
+export async function runCycle(input: RunCycleInput): Promise<RunCycleOutcome> {
+  const config = await loadConfigWithStoredSecrets(input.configPath)
+  if (input.signal?.aborted) return { exitCode: 130, results: [] }
   const root = process.cwd()
+  const narrowed = await narrowRunInput(input, config, root)
+  if (narrowed.kind === 'nothing') {
+    console.error(narrowed.message)
+    return { exitCode: 0, results: [] }
+  }
+  for (const reason of narrowed.reasons) console.error(reason)
+  const args = narrowed.args
   const controller = new AbortController()
   const onSigint = () => controller.abort()
   args.signal?.addEventListener('abort', onSigint, { once: true })

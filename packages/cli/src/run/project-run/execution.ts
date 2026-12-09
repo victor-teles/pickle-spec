@@ -8,6 +8,7 @@ import type {
   TestResult,
 } from '@pickle-spec/runner'
 import {
+  createFailureLimit,
   localProjectKey,
   openLocalExecutionCache,
   runScenarios,
@@ -115,6 +116,12 @@ export async function executePreparedRun(
     cachePolicy,
     sessions: context.sessions,
     secrets: context.secrets,
+    // One limit for the whole Test run, shared by the per-profile rerun calls.
+    failureLimit:
+      args.maxFailures === undefined
+        ? undefined
+        : createFailureLimit(args.maxFailures),
+    repeatEach: args.repeatEach,
     signal: input.signal,
     onEvent,
     onResult: onResult

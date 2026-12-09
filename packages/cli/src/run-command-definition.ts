@@ -6,7 +6,12 @@ import { type SelectionOptions, specificationStates } from '@pickle-spec/spec'
 import { screenshotModes } from '@pickle-spec/web'
 import { type Command, InvalidArgumentError, Option } from 'commander'
 import type { CliActions, RunCommandInput } from './command-inputs'
-import { collect, integer, oneOf } from './command-value-parsers'
+import {
+  changedSinceRef,
+  collect,
+  integer,
+  oneOf,
+} from './command-value-parsers'
 import type { ApplicationOutputOptions } from './run/application-output'
 import { parseTestRunOutput } from './run/output-arguments'
 import { artifactCapturePolicies } from './run/evidence-persistence'
@@ -44,6 +49,10 @@ interface RunOptions {
   watch?: boolean
   updateSnapshots?: boolean
   ignoreSnapshots?: boolean
+  changedSince?: string
+  lastFailed?: boolean
+  maxFailures?: number
+  repeatEach?: number
 }
 
 function collectString(value: string, previous: string[]): string[] {
@@ -133,6 +142,10 @@ function runInput(
     evidencePersistence: options.evidence,
     watch: options.watch,
     snapshots: snapshotMode(options),
+    changedSince: options.changedSince,
+    lastFailed: options.lastFailed,
+    maxFailures: options.maxFailures,
+    repeatEach: options.repeatEach,
   }
 }
 
@@ -144,11 +157,35 @@ function addRunSelectionOptions(command: Command): Command {
     .option('-t, --tag <expression>', 'tag expression')
     .option('--state <state>', 'Specification state', collectSpecificationState)
     .option('--shard <index/total>', 'balanced shard', shard)
+    .addOption(
+      new Option(
+        '--changed-since <ref>',
+        'select Specifications changed since this git ref; all of them when the configuration changed',
+      )
+        .argParser(changedSinceRef)
+        .conflicts(['rerun', 'watch']),
+    )
+    .addOption(
+      new Option(
+        '--last-failed',
+        'rerun the failures of the latest Test run (--rerun <latest> --failures)',
+      ).conflicts(['rerun', 'failures', 'changedSince', 'watch']),
+    )
 }
 
 function addRunExecutionOptions(command: Command): Command {
   return command
     .option('--retries <count>', 'retry count', integer('--retries', 0))
+    .option(
+      '--max-failures <count>',
+      'stop scheduling Scenarios after this many failures; the rest are skipped',
+      integer('--max-failures', 1),
+    )
+    .option(
+      '--repeat-each <count>',
+      'run each Scenario up to this many times; stops at the first failing repetition',
+      integer('--repeat-each', 1),
+    )
     .option(
       '-j, --concurrency <count>',
       'concurrent Scenarios',

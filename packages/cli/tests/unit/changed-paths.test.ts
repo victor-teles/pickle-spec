@@ -5,8 +5,9 @@ import { afterEach, describe, expect, test } from 'vitest'
 import {
   ChangedSinceError,
   resolveChangedPaths,
+  resolveProjectChangedPaths,
   validateChangedSinceRef,
-} from '../../../src/explore/changed-paths'
+} from '../../src/changed-paths'
 
 const directories: string[] = []
 
@@ -121,12 +122,13 @@ describe('resolveChangedPaths', () => {
     expect(changed.paths).toContain('src/cart.ts')
   })
 
-  test('caps the hint at 50 paths and reports the full count', async () => {
+  test('caps paths at the given limit and reports the full count', async () => {
     const root = await repository()
     for (let index = 0; index < 60; index += 1) {
       await write(root, `pages/page-${String(index).padStart(2, '0')}.tsx`)
     }
-    const changed = await resolveChangedPaths(root, 'HEAD')
+    expect((await resolveChangedPaths(root, 'HEAD')).paths).toHaveLength(60)
+    const changed = await resolveChangedPaths(root, 'HEAD', 50)
     expect(changed.total).toBe(60)
     expect(changed.paths).toHaveLength(50)
     expect(changed.paths[0]).toBe('pages/page-00.tsx')
@@ -160,5 +162,21 @@ describe('resolveChangedPaths', () => {
     ]) {
       expect(() => validateChangedSinceRef(ref)).toThrow(ChangedSinceError)
     }
+  })
+})
+
+describe('resolveProjectChangedPaths', () => {
+  test('names paths relative to the project directory', async () => {
+    const root = await repository()
+    await write(root, 'app/pickle.config.jsonc', '{}')
+    await write(root, 'app/features/new.feature')
+    const changed = await resolveProjectChangedPaths(join(root, 'app'), 'base')
+    expect(changed.paths).toEqual([
+      'features/new.feature',
+      'pickle.config.jsonc',
+      '../src/cart.ts',
+      '../src/checkout/pay.ts',
+    ])
+    expect(changed.total).toBe(4)
   })
 })

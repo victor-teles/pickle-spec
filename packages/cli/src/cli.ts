@@ -6,6 +6,7 @@ import { createCliProgram } from './command-program'
 import { checkProject, migrateProject } from './configuration/project'
 import { initializeProject } from './configuration/project-init'
 import { runDoctorCommand } from './doctor/doctor'
+import { runUpgradeCommand } from './doctor/upgrade'
 import { runExploreCommand } from './explore/explore-command'
 import { runCacheCommand } from './execution-cache/cache'
 import { runMcpCommand } from './mcp/mcp-command'
@@ -46,6 +47,7 @@ const actions: CliActions = {
   doctor: runDoctorCommand,
   mcp: runMcpCommand,
   explore: (input) => runExploreCommand(input),
+  upgrade: (input) => runUpgradeCommand(input),
 }
 
 try {
