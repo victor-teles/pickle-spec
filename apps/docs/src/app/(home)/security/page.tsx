@@ -5,7 +5,8 @@ import { repoUrl } from '@/lib/site-links'
 
 // Public claim surface. Every statement here was checked against the source on
 // 2026-12-05 (GitHub REST API entry: 2026-12-06,
-// packages/cli/src/ci/github-report.ts and github-api.ts); cite the code when
+// packages/cli/src/ci/github-report.ts and github-api.ts; npm registry entry:
+// 2026-12-08, packages/cli/src/doctor/version-check.ts); cite the code when
 // you change one. Do not claim that secrets are
 // kept out of model input, that exports are scrubbed of keys, or that
 // dependencies send no telemetry: none of that is true today.
@@ -168,6 +169,7 @@ const outboundRequests: string[] = [
   'Your base URL, when pickle init suggests a first assertion and when pickle doctor checks that it is reachable.',
   'GitHub, through the GitHub CLI, when you open a pull request from Studio.',
   "GitHub's REST API, only when you run pickle report github --comment in GitHub Actions on a pull request, using the GITHUB_TOKEN from the job environment. The token is never stored.",
+  'The npm registry, only when you run pickle doctor --check-updates: one request for the latest @pickle-spec/cli version, to npm_config_registry if set or registry.npmjs.org otherwise, with no credentials and no retries. Plain pickle doctor and the MCP readiness check never make it.',
 ]
 
 export const metadata: Metadata = {

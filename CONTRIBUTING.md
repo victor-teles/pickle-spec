@@ -134,7 +134,58 @@ credentials, cookies, session tokens, and passwords.
    users do not see. Add `!` after the type (`feat!: ...`) for a breaking
    change. Pull requests are squash-merged, and the title becomes the
    CHANGELOG entry.
-6. Fill in the pull request template.
+6. If users must do something, or should know something, when they upgrade,
+   add upgrade notes to the description. See
+   [Write upgrade notes](#write-upgrade-notes).
+7. Fill in the pull request template.
+
+## Write upgrade notes
+
+Each release has an **Upgrading** section in its CHANGELOG entry and GitHub
+release. It lists what users must do, or should know, when they upgrade.
+release-please builds it from `upgrade:` lines in pull request descriptions.
+
+Add upgrade notes when your pull request does one of these things:
+
+- removes or renames a configuration field, CLI command, flag, MCP tool, or
+  public export;
+- changes a default, an exit code, an output format, or which Scenarios a
+  selection, suite, or shard includes;
+- changes stored data, such as the run index, run archives, or the Execution
+  cache, even when Pickle Spec migrates or rebuilds it automatically;
+- raises a requirement, such as the Bun version.
+
+To add them, put a commit override block in the pull request description:
+
+```text
+BEGIN_COMMIT_OVERRIDE
+feat(runner): record exploration runs in the run index
+
+upgrade: The run index schema changes from 5 to 6. Pickle Spec rebuilds the index from the stored runs the next time it lists them. No action is needed.
+END_COMMIT_OVERRIDE
+```
+
+After the squash merge, release-please reads this block instead of the commit
+message.
+
+- Make the first line the pull request title. The block replaces the whole
+  message, so without the title the change has no Added, Changed, or Fixed
+  entry.
+- Put each note on one line that starts with `upgrade:`, and put an empty line
+  before it. Use one line for each step.
+- Say what changed and what the user does. When no action is needed, say so.
+- Do not start a word with `@`, even in backticks. release-please turns `@name`
+  into a link to a GitHub user. Write "Scenarios tagged `ignore`", not
+  `@ignore`.
+- For a breaking change, add `!` after the type in the title and on the first
+  line, such as `feat(cli)!: remove --legacy`. Also add a line
+  `BREAKING CHANGE: <what breaks>`. release-please lists it under
+  **⚠ BREAKING CHANGES** and proposes a major version.
+- The markers work anywhere in the description, also inside an HTML comment.
+  Do not leave an example block in a description.
+
+If a merged pull request needs a note, edit its description and add the block.
+release-please uses it the next time it runs, until the release is created.
 
 By contributing, you agree that your contribution is licensed under the
 [MIT License](LICENSE).

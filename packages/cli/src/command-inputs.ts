@@ -119,6 +119,8 @@ export interface CacheCommandInput {
 
 export interface DoctorCommandInput extends ProjectCommandInput {
   verbose: boolean
+  /** Opt-in npm registry lookup for a newer CLI release. */
+  checkUpdates: boolean
 }
 
 export type McpCommandInput = ProjectCommandInput

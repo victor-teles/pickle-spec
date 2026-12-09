@@ -39,9 +39,10 @@ version lives in [`.release-please-manifest.json`](../.release-please-manifest.j
 `package.json` versions are not changed.
 
 1. Run the required gates below on the release pull request's branch.
-2. Merge the release pull request. release-please creates the `v<x.y.z>` tag and
+2. Check the release notes. See [Check the release notes](#check-the-release-notes).
+3. Merge the release pull request. release-please creates the `v<x.y.z>` tag and
    the GitHub release with that version's CHANGELOG entries.
-3. release-please dispatches the publish workflow on the new tag. The publish
+4. release-please dispatches the publish workflow on the new tag. The publish
    workflow is unchanged: it derives the lockstep version from the tag, repeats
    the gates, and publishes.
 
@@ -49,6 +50,101 @@ A GitHub release created by hand still starts the publish workflow. After one,
 set `.release-please-manifest.json` to the published version so the next
 release pull request starts from it. To force a version, add a
 `Release-As: x.y.z` line to a commit body on `main`.
+
+## Release notes
+
+[`release-please-config.json`](../release-please-config.json) maps commit
+types to CHANGELOG sections in this order:
+
+| Source                                                     | Section            |
+| ---------------------------------------------------------- | ------------------ |
+| `!` after the type, or a `BREAKING CHANGE:` line           | ⚠ BREAKING CHANGES |
+| `upgrade:` lines in a pull request's commit override block | Upgrading          |
+| `feat` title                                               | Added              |
+| `perf` title                                               | Changed            |
+| `fix` title                                                | Fixed              |
+| `revert` title                                             | Reverted           |
+| `docs`, `refactor`, `test`, `build`, `ci`, `chore` titles  | Not listed         |
+
+`upgrade` is not a pull request title type. Contributors add `upgrade:` lines
+in a `BEGIN_COMMIT_OVERRIDE` block in the pull request description, as
+[CONTRIBUTING.md](../CONTRIBUTING.md#write-upgrade-notes) describes.
+release-please reads that block from the merged pull request in place of the
+squash commit message
+([release-please: How can I fix release notes?](https://github.com/googleapis/release-please#how-can-i-fix-release-notes)).
+Each `upgrade:` line becomes one entry under **Upgrading**, because a message
+can hold more than one Conventional Commit
+([release-please: What if my PR contains multiple fixes or features?](https://github.com/googleapis/release-please#what-if-my-pr-contains-multiple-fixes-or-features)).
+Sections follow the order of `changelog-sections`, and breaking changes come
+first. Within a section, entries are sorted alphabetically. This mapping was
+checked by rendering notes with release-please 17.12.0; the workflow's
+`release-please-action@v4` bundles a 17.x release.
+
+### Check the release notes
+
+Before you merge the release pull request, read its CHANGELOG entry:
+
+1. Every user-visible change is listed under **Added**, **Changed**, or
+   **Fixed**. If a pull request is missing or in the wrong section, add a
+   commit override block with the corrected title to that merged pull request's
+   description. release-please updates the release pull request the next time
+   a commit lands on `main`.
+2. Every merged pull request that checked "commit override block" under
+   **Upgrading notes** in its template has its `upgrade:` lines under
+   **Upgrading**. Fix a missing one the same way.
+3. If the release has no upgrade steps, say so. As the last step before you
+   merge, add this text to the new entry in `CHANGELOG.md` on the release
+   branch, and to the release notes between the `---` lines of the release
+   pull request description:
+
+   ```markdown
+   ### Upgrading
+
+   No upgrade steps.
+   ```
+
+   release-please creates the GitHub release from the notes in the release
+   pull request description
+   ([release-please design: Creating GitHub releases](https://github.com/googleapis/release-please/blob/main/docs/design.md#creating-github-releases)).
+   It rewrites the release pull request when another commit lands on `main`,
+   so make this edit last and check it again if `main` moved. If the release
+   is already created, edit the GitHub release instead. Editing a release does
+   not start the publish workflow, which runs only when a release is published
+   or when release-please dispatches it.
+
+### Upgrading notes for the next release (draft)
+
+The changes on this branch since v1.5.3 did not land through pull requests with
+commit override blocks. When they land on `main`, put these lines in the
+commit override block of the pull request that lands them, after its title
+line. If they land another way, add them to the release pull request as step 3
+describes. Remove a line if the change it describes does not ship.
+
+```text
+upgrade: The run index schema changes from 5 to 6. Pickle Spec rebuilds the index from the stored runs the next time it lists them. No action is needed.
+
+upgrade: With `--shard`, Scenarios tagged `ignore` are now assigned to shard 1. Per-shard Scenario counts in CI can change.
+
+upgrade: Under `--cache-only`, a Replay that runs every cached step and then fails an assertion is now a cache hit with an assertion failure. It no longer reports `failure-kind=cache-miss` or a `replay-diverged` event. Update scripts that count cache misses.
+
+upgrade: When a cached web step no longer matches, Replay now hands that step to Adaptive execution, so a Scenario that used to fail on a stale locator can pass and is reported as Adaptive with a reason. A passing repair no longer replaces the cached path: it is recorded as unconfirmed. Accept it with `pickle run --refresh-cache` or in the Studio Plan view.
+
+upgrade: `pickle check` now rejects Examples headers that start with `secret:` and `<secret:NAME>` handles inside Examples cells. Rename such headers or move the value out of the Examples table.
+
+upgrade: A configuration with the top-level `web` block still loads, as a profile named `web`. Run `pickle migrate` to rewrite it to `executionTargetProfiles.<id>.web`; Studio Settings refuses to save the file until you do.
+
+upgrade: `pickle doctor` now starts its output with the CLI version, Bun version, and platform. Update scripts that parse the first line of its output.
+```
+
+Confirm before the release, then add or drop:
+
+- Plan 001 accepted a one-time Execution cache invalidation when the two web
+  configuration shapes were merged. Confirm which projects lose their cached
+  entries before you add an `upgrade:` line about the first run after
+  upgrading using Adaptive execution and a model key.
+- Plan 009 recognizes `Then the page matches the "x" screenshot` and similar
+  steps as visual steps without the model. Confirm whether an existing
+  Specification with that wording changes behavior.
 
 ## Required gates
 

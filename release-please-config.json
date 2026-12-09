@@ -7,9 +7,10 @@
       "include-component-in-tag": false,
       "changelog-path": "CHANGELOG.md",
       "changelog-sections": [
+        { "type": "upgrade", "section": "Upgrading" },
         { "type": "feat", "section": "Added" },
-        { "type": "fix", "section": "Fixed" },
         { "type": "perf", "section": "Changed" },
+        { "type": "fix", "section": "Fixed" },
         { "type": "revert", "section": "Reverted" },
         { "type": "docs", "section": "Documentation", "hidden": true },
         { "type": "refactor", "section": "Refactoring", "hidden": true },

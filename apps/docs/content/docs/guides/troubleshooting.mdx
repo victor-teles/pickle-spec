@@ -23,6 +23,8 @@ npx pickle doctor --verbose
 
 For web execution, the doctor launches local Chrome, checks that each application URL responds, and confirms that each model has an API key. For native execution, it checks Node.js and the configured Emulator or Simulator. Invalid project files are reported alongside these checks, so one run lists every setup problem.
 
+Doctor output starts with the installed CLI version, the Bun version, and the platform. Include that line when you report a problem. To also check for a newer release, add `--check-updates`. This is the only option that makes doctor contact the npm registry, and it never changes the exit code. See the [CLI reference](/docs/reference/cli#doctor).
+
 ## Explain a cache-only failure
 
 A cache-only run requires a complete applicable entry. It fails on a cache miss, partial prefix, or Replay divergence.

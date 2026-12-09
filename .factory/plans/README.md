@@ -6,24 +6,24 @@ honor its STOP conditions, and update your row when done.
 
 ## Execution order & status
 
-| Plan         | Title                                                                                 | Priority | Effort | Depends on            | Status                                                                                                                    |
-| ------------ | ------------------------------------------------------------------------------------- | -------- | ------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| 001 · Step 1 | Rewrite `ROADMAP.md` around UX-first milestones                                       | P1       | S      | —                     | DONE                                                                                                                      |
-| 001 · UX1    | First green in five minutes (init, config shape, secrets, doctor, errors)             | P0       | M      | Step 1                | DONE                                                                                                                      |
-| 001 · UX2    | Studio as the QA home → detailed in 002                                               | P1       | L      | UX1                   | See 002                                                                                                                   |
-| 002          | Make Studio the QA home (UX2): routes, overview, Run control, New Specification       | P1       | L      | 001 UX1               | DONE                                                                                                                      |
-| 001 · UX3    | Failure to fix on one screen                                                          | P1       | M      | — (parallel with UX2) | DONE (gaps in ROADMAP)                                                                                                    |
-| 001 · UX4    | Configure without editing files                                                       | P1       | M      | UX1, UX2              | DONE (gaps in ROADMAP)                                                                                                    |
-| 001 · UX5    | Platform interaction: watch, CI, built-in authoring, MCP                              | P2       | L      | UX1                   | DONE (gaps in ROADMAP)                                                                                                    |
-| 003          | Professional product: landing page, trust, docs depth, feature gaps vs e2e            | P1       | L      | 001 UX3–UX5 (P0)      | P0, P1 (006), P2 (007), P3, P4 (008), P5 (009), P6 (010), P7 (011), A1, T1, T2 DONE; M1, M2 built (copy draft); rest TODO |
-| 004          | Core gaps vs e2e: portable cache, hand-off reasons, sessions, agent loop, CI, explore | P1       | L      | 003 P0 landed         | TODO                                                                                                                      |
-| 005          | Studio UI on Uai registry (Radix new-york, lucide, Pickle tokens)                     | P1       | L      | 003 P0 landed         | TODO                                                                                                                      |
-| 006          | 004 C3: Setup Scenarios, session reuse, secret handles (replaces 003 P1)              | P0       | L      | 003 P0 landed         | DONE (cross-run reuse cut)                                                                                                |
-| 007          | 004 C6: CI reporting, markdown summary, shard merge, GitLab init (replaces 003 P2)    | P1       | M–L    | 003 P0 landed         | DONE (exit code 3 deferred to C14)                                                                                        |
-| 008          | 004 C2: Step-level hand-off with named reasons (replaces 003 P4)                      | P0       | M–L    | 007 landed            | DONE (D3, D4 deferred)                                                                                                    |
-| 009          | 004 C9: Visual comparison (replaces 003 P5)                                           | P1       | M      | 006 landed            | DONE (web only)                                                                                                           |
-| 010          | 003 P6: Suite health in Studio (roadmap F6)                                           | P2       | M      | 007, 008 landed       | DONE (time window not built)                                                                                              |
-| 011          | 004 C7: `pickle explore` with reviewed proposals (replaces 003 P7)                    | P1       | L      | 006 landed            | DONE (bug-bash D6 not built)                                                                                              |
+| Plan         | Title                                                                                 | Priority | Effort | Depends on            | Status                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------- | -------- | ------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 001 · Step 1 | Rewrite `ROADMAP.md` around UX-first milestones                                       | P1       | S      | —                     | DONE                                                                                                                          |
+| 001 · UX1    | First green in five minutes (init, config shape, secrets, doctor, errors)             | P0       | M      | Step 1                | DONE                                                                                                                          |
+| 001 · UX2    | Studio as the QA home → detailed in 002                                               | P1       | L      | UX1                   | See 002                                                                                                                       |
+| 002          | Make Studio the QA home (UX2): routes, overview, Run control, New Specification       | P1       | L      | 001 UX1               | DONE                                                                                                                          |
+| 001 · UX3    | Failure to fix on one screen                                                          | P1       | M      | — (parallel with UX2) | DONE (gaps in ROADMAP)                                                                                                        |
+| 001 · UX4    | Configure without editing files                                                       | P1       | M      | UX1, UX2              | DONE (gaps in ROADMAP)                                                                                                        |
+| 001 · UX5    | Platform interaction: watch, CI, built-in authoring, MCP                              | P2       | L      | UX1                   | DONE (gaps in ROADMAP)                                                                                                        |
+| 003          | Professional product: landing page, trust, docs depth, feature gaps vs e2e            | P1       | L      | 001 UX3–UX5 (P0)      | P0, P1 (006), P2 (007), P3, P4 (008), P5 (009), P6 (010), P7 (011), R1, A1, T1, T2 DONE; M1, M2 built (copy draft); rest TODO |
+| 004          | Core gaps vs e2e: portable cache, hand-off reasons, sessions, agent loop, CI, explore | P1       | L      | 003 P0 landed         | TODO                                                                                                                          |
+| 005          | Studio UI on Uai registry (Radix new-york, lucide, Pickle tokens)                     | P1       | L      | 003 P0 landed         | TODO                                                                                                                          |
+| 006          | 004 C3: Setup Scenarios, session reuse, secret handles (replaces 003 P1)              | P0       | L      | 003 P0 landed         | DONE (cross-run reuse cut)                                                                                                    |
+| 007          | 004 C6: CI reporting, markdown summary, shard merge, GitLab init (replaces 003 P2)    | P1       | M–L    | 003 P0 landed         | DONE (exit code 3 deferred to C14)                                                                                            |
+| 008          | 004 C2: Step-level hand-off with named reasons (replaces 003 P4)                      | P0       | M–L    | 007 landed            | DONE (D3, D4 deferred)                                                                                                        |
+| 009          | 004 C9: Visual comparison (replaces 003 P5)                                           | P1       | M      | 006 landed            | DONE (web only)                                                                                                               |
+| 010          | 003 P6: Suite health in Studio (roadmap F6)                                           | P2       | M      | 007, 008 landed       | DONE (time window not built)                                                                                                  |
+| 011          | 004 C7: `pickle explore` with reviewed proposals (replaces 003 P7)                    | P1       | L      | 006 landed            | DONE (bug-bash D6 not built)                                                                                                  |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
@@ -520,3 +520,49 @@ Not done:
   - `POST /api/runs` still has no server-side guard against concurrent runs.
   - The Findings view does not show `changedSince`.
   - The Studio UI is covered by static-render and route tests only.
+
+## 003 R1 results (2026-12-08)
+
+R1 is built. Owner decision applied by the coordinator: no network call unless the user opts in.
+
+What changed:
+
+- **`pickle doctor`** now always prints the CLI version, the Bun version and the platform offline, as its first line.
+- **`pickle doctor --check-updates`** sends one GET to the npm registry for the `@pickle-spec/cli` `latest` tag.
+  - It honors `npm_config_registry`, has a 3 s timeout and never retries.
+  - It never changes the exit code. An outdated version is a warning with the install command and a link to the CHANGELOG; any failure shows as "skipped" with a reason.
+  - MCP `check_readiness` cannot opt in.
+  - The request is listed on `/security`.
+- **Release notes.** `release-please-config.json` gains an `upgrade` type, so an "Upgrading" section comes after ⚠ BREAKING CHANGES and before Added/Changed/Fixed.
+  - Authors write `upgrade:` lines in a `BEGIN_COMMIT_OVERRIDE` block in the PR body. CONTRIBUTING, the PR template and `docs/releasing.md` explain how.
+  - The release manager adds "No upgrade steps." when a release has none.
+  - The PR template must not contain the literal marker, because release-please reads it anywhere in the PR body.
+- **CHANGELOG.** Every past release now has an Upgrading section, derived from tag diffs:
+  - 0.0.2: rename to the `pickle` binary, new default model.
+  - 1.0.0: `stagehand` became `browser`, concurrency 3.
+  - 1.1.0: the `@pickle-spec/cli` package, `pickle.config.jsonc`, and Feature state tags (`pickle migrate`).
+  - 1.5.0: Bun 1.4.2 or newer.
+  - Every other release says "No upgrade steps."
+- **Draft upgrade notes for the next release** (plans 006–011) are in `docs/releasing.md`. Two items there are marked "confirm before release".
+
+Evidence (local):
+
+- Doctor unit tests: 41 pass.
+- `doctor-update-check.test.ts`: 3 pass, against a local registry stub. Without the flag it makes zero requests.
+- The release notes were rendered with release-please 17.12.0 in a scratch directory, and the config validates against its schema.
+- Nothing ran against GitHub or npm.
+
+Limits:
+
+- The baseline commits are not Conventional Commits, so the next release entry needs a Conventional PR that carries the draft `upgrade:` lines.
+- `packages/cli/package.json` says 1.0.2, so a dev checkout reports itself as outdated.
+
+### Blocker found while verifying R1 (commit `513ede6`)
+
+`513ede6` bumped `next` 16.3.3 → 16.4.5 and `@tanstack/react-start` 1.168.49 → 1.168.60. Re-resolving the lockfile broke HEAD in two ways. This was reproduced on a clean checkout of `513ede6` without R1.
+
+1. **zod `^4` resolved to 4.6.6**, while Stagehand 4.0.1 pins zod 4.4.3. This causes 9 type errors in `packages/web`, at `stagehand-automation.ts` and `web-authoring-model.ts`. Pinning the catalog zod to `4.4.3` fixes all 9 (checked in a scratch worktree).
+2. **The Studio build fails.** `@tanstack/router-core` gets a nested `seroval-plugins@1.9.0`, which imports `seroval/validator` and `seroval/shared`. The hoisted `seroval` is 1.6.11, which has neither.
+   - It fails 3 `built-in-author` unit tests, and 11 integration tests (explore and secret-handle confidentiality) that start Studio.
+
+Not fixed: this is a dependency decision for the owner.

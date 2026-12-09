@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type {
   CliActions,
+  DoctorCommandInput,
   ExploreCommandInput,
   InitCommandInput,
   MergeCommandInput,
@@ -440,6 +441,26 @@ describe('Commander CLI boundary', () => {
     await expect(
       cli.parse(['explore', '--session', 'not a name']),
     ).rejects.toThrow('--session requires a session name')
+  })
+
+  test('maps doctor options and leaves the update check off by default', async () => {
+    const received: DoctorCommandInput[] = []
+    const { cli } = program(
+      cliActions({
+        async doctor(input) {
+          received.push(input)
+          return 0
+        },
+      }),
+    )
+
+    await cli.parse(['doctor'])
+    await cli.parse(['doctor', '--verbose', '--check-updates'])
+
+    expect(received).toEqual([
+      { verbose: false, checkUpdates: false },
+      { verbose: true, checkUpdates: true },
+    ])
   })
 
   test('returns the selected action exit code', async () => {

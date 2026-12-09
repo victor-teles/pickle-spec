@@ -1,5 +1,11 @@
 import { createColors } from 'picocolors'
 import type { ProjectEnvironmentReport } from './project-environment'
+import {
+  type PackageManager,
+  type UpdateCheck,
+  upgradeCommand,
+  upgradeNotesUrl,
+} from './version-check'
 
 type Colors = ReturnType<typeof createColors>
 
@@ -8,9 +14,26 @@ export interface DoctorReport extends ProjectEnvironmentReport {
   projectFilesError?: string
 }
 
+/** Facts about the running CLI, read without any network request. */
+export interface DoctorRuntime {
+  cliVersion: string
+  bunVersion: string
+  platform: string
+  arch: string
+}
+
+/** What `pickle doctor` prints above the project checks. */
+export interface DoctorAbout {
+  runtime: DoctorRuntime
+  /** Present only when the user passed `--check-updates`. */
+  update?: UpdateCheck
+  packageManager: PackageManager
+}
+
 export interface DoctorReportOptions {
   color: boolean
   verbose: boolean
+  about?: DoctorAbout
 }
 
 export type DoctorCheck =
@@ -165,6 +188,43 @@ function checkLines(
   return lines
 }
 
+function updateLines(
+  update: UpdateCheck,
+  packageManager: PackageManager,
+  colors: Colors,
+): string[] {
+  if (update.kind === 'unavailable') {
+    return [
+      `${colors.yellow('○')} Update check skipped`,
+      `  Could not check for a newer release: ${update.reason}.`,
+    ]
+  }
+  if (update.kind === 'outdated') {
+    return [
+      `${colors.yellow('!')} Pickle Spec CLI ${update.latest} is available (installed ${update.installed}).`,
+      colors.yellow('Advice:'),
+      `  Upgrade: ${upgradeCommand(packageManager, update.latest)}`,
+      `  Read the Upgrading notes of each newer release first: ${upgradeNotesUrl}`,
+    ]
+  }
+  const status =
+    update.kind === 'ahead'
+      ? `${update.installed} is newer than the latest release (${update.latest})`
+      : `is up to date (latest release ${update.latest})`
+  return [`${colors.green('✔')} Pickle Spec CLI ${status}.`]
+}
+
+function aboutLines(about: DoctorAbout, colors: Colors): string[] {
+  const { runtime } = about
+  const lines = [
+    `Pickle Spec CLI ${runtime.cliVersion} · Bun ${runtime.bunVersion} · ${runtime.platform} ${runtime.arch}`,
+  ]
+  if (about.update) {
+    lines.push(...updateLines(about.update, about.packageManager, colors))
+  }
+  return [...lines, '']
+}
+
 export function formatDoctorReport(
   report: DoctorReport,
   options: DoctorReportOptions = { color: false, verbose: false },
@@ -173,6 +233,7 @@ export function formatDoctorReport(
   const colors = createColors(options.color)
   const details = checks.flatMap((check) => checkLines(check, options, colors))
   return [
+    ...(options.about ? aboutLines(options.about, colors) : []),
     ...summaryLines(checks, options),
     ...(details.length ? ['', ...details] : []),
   ]

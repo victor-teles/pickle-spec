@@ -1,3 +1,4 @@
+import cliPackage from '../../package.json' with { type: 'json' }
 import type { DoctorCommandInput } from '../command-inputs'
 import { loadConfig, type PickleConfig } from '../configuration/config'
 import { checkProject } from '../configuration/project'
@@ -7,13 +8,24 @@ import {
   createTerminalProgress,
   type TerminalProgress,
 } from '../terminal/progress'
-import { type DoctorReport, formatDoctorReport } from './doctor-output'
+import {
+  type DoctorReport,
+  type DoctorRuntime,
+  formatDoctorReport,
+} from './doctor-output'
 import {
   diagnoseProjectEnvironment,
   type ProfileEnvironmentDiagnostic,
   type ProjectEnvironmentReport,
 } from './project-environment'
 import { diagnoseProjectSetup } from './setup-checks'
+import {
+  checkForUpdate,
+  configuredRegistry,
+  detectPackageManager,
+  type PackageManager,
+  type UpdateCheck,
+} from './version-check'
 
 interface DoctorDependencies {
   cwd: string
@@ -28,6 +40,10 @@ interface DoctorDependencies {
   color: boolean
   progress: TerminalProgress
   report(message: string): void
+  runtime: DoctorRuntime
+  /** The npm registry lookup; runs only with `--check-updates`. */
+  checkForUpdate(installed: string): Promise<UpdateCheck>
+  packageManager(cwd: string): Promise<PackageManager>
 }
 
 const terminalCapabilities = terminalReporterCapabilities(
@@ -57,6 +73,19 @@ const defaultDependencies: DoctorDependencies = {
       (process.stderr.columns ?? 0) > 0,
   }),
   report: console.log,
+  runtime: {
+    cliVersion: cliPackage.version,
+    bunVersion: Bun.version,
+    platform: process.platform,
+    arch: process.arch,
+  },
+  checkForUpdate: (installed) =>
+    checkForUpdate({
+      installed,
+      fetch,
+      registry: configuredRegistry(Bun.env),
+    }),
+  packageManager: detectPackageManager,
 }
 
 async function diagnoseConfig(
@@ -86,7 +115,7 @@ export type DoctorCollectionDependencies = Pick<
  * the environment, model key, and application checks from running.
  */
 export async function collectDoctorReport(
-  input: Omit<DoctorCommandInput, 'verbose'>,
+  input: Omit<DoctorCommandInput, 'verbose' | 'checkUpdates'>,
   dependencies: DoctorCollectionDependencies = defaultDependencies,
 ): Promise<DoctorReport> {
   let report: DoctorReport = {
@@ -124,14 +153,28 @@ export async function collectDoctorReport(
   return report
 }
 
+/**
+ * Runs the project checks and, with `--check-updates`, the registry lookup in
+ * parallel. The update result never changes the exit code.
+ */
 export async function runDoctorCommand(
   input: DoctorCommandInput,
   dependencies: DoctorDependencies = defaultDependencies,
 ): Promise<number> {
+  const { runtime } = dependencies
+  const pendingUpdate = input.checkUpdates
+    ? dependencies.checkForUpdate(runtime.cliVersion)
+    : undefined
   const report = await collectDoctorReport(input, dependencies)
+  const update = await pendingUpdate
+  const packageManager =
+    update?.kind === 'outdated'
+      ? await dependencies.packageManager(dependencies.cwd)
+      : 'npm'
   for (const line of formatDoctorReport(report, {
     color: dependencies.color,
     verbose: input.verbose,
+    about: { runtime, update, packageManager },
   })) {
     dependencies.report(line)
   }

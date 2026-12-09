@@ -16,7 +16,7 @@ npx pickle run --help
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `init`                                 | Create a runnable project; supports `--yes`, `--url`, `--model`, `--adapter`, and `--ci github\|gitlab`.                      |
 | `check`                                | Validate project files.                                                                                                       |
-| `doctor`                               | Check project files, browser, application URL, and model key; add `--verbose` to show passed checks.                          |
+| `doctor`                               | Check project files, browser, application URL, and model key; supports `--verbose` and `--check-updates`.                     |
 | `migrate`                              | Preview and apply Specification metadata migrations.                                                                          |
 | `studio`                               | Open Studio; supports `--port`, `--no-open`, and `--remote`.                                                                  |
 | `run [specifications]`                 | Execute selected Specifications.                                                                                              |
@@ -91,6 +91,32 @@ active run and exits with code 130; when no run is active it exits with code 0.
 `--watch` cannot be combined with `--rerun`, `--failures`, `--output`, or
 `--reporter ndjson`. Export a cycle's Test run with `pickle export <id>`.
 Changes to `pickle.extensions.ts` require restarting watch mode.
+
+## Doctor
+
+`pickle doctor` first prints the installed CLI version, the Bun version, and the
+platform. It reads them locally. The project checks follow. The command exits
+`2` when a check fails and `0` otherwise.
+
+| Option            | Purpose                                                                                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `--verbose`       | Show passed checks as well as failed and skipped ones.                                                                            |
+| `--check-updates` | Ask the npm registry for the latest `@pickle-spec/cli` release and compare it with the installed version. Off unless you pass it. |
+
+Without `--check-updates`, doctor makes no request to the npm registry. With
+it, doctor sends one request with a 3-second timeout and no retries. It uses
+`npm_config_registry` (or `NPM_CONFIG_REGISTRY`) when set, without any user
+name or password in that URL, and `https://registry.npmjs.org` otherwise.
+
+- When a newer release exists, doctor prints a warning with the install command
+  for your package manager and a link to the
+  [CHANGELOG](https://github.com/victor-teles/pickle-spec/blob/main/CHANGELOG.md).
+  Read the **Upgrading** section of each newer release before you upgrade.
+- When the registry cannot be reached, answers with an error, or times out,
+  doctor prints `Update check skipped` with the reason.
+
+The update check never changes the exit code. The MCP `check_readiness` tool
+runs the project checks only and never makes this request.
 
 ## Explore
 
