@@ -2,6 +2,7 @@ import type { LLMsOptions } from 'fumadocs-core/mdx-plugins/remark-llms'
 import { loader } from 'fumadocs-core/source'
 import { applyMdxPreset } from 'fumadocs-mdx/config'
 import { defineDocs } from 'fumadocs-mdx/macro'
+import { codeHighlightOptions } from './code-theme'
 
 /**
  * The Markdown variant keeps one command per package-manager tab group: the
@@ -36,6 +37,7 @@ const docs = defineDocs({
     // Exports each page's processed Markdown for /llms-full.txt and the .md routes.
     postprocess: { includeProcessedMarkdown: llmsMarkdownOptions },
     mdxOptions: applyMdxPreset({
+      rehypeCodeOptions: codeHighlightOptions,
       remarkNpmOptions: {
         persist: { id: 'package-manager' },
         packageManagers: [

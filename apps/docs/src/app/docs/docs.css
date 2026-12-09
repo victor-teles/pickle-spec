@@ -480,10 +480,6 @@
   font-family: var(--font-mono);
 }
 
-.pd .prose figure.shiki pre span {
-  color: var(--ink-primary);
-}
-
 .pd .prose figure.shiki button {
   color: var(--ink-muted);
   border-radius: 5px;
