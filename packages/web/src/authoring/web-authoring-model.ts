@@ -1,11 +1,10 @@
 import { Stagehand } from '@browserbasehq/stagehand'
 import { z } from 'zod'
 import { abortError, withAbort } from '../adapter/automation/abort'
-import {
-  launchStagehandBrowser,
-  stagehandModelConfig,
-} from '../adapter/automation/stagehand-factory'
+import { stagehandModelConfig } from '../adapter/automation/stagehand-factory'
 import type { BrowserOptions } from '../adapter/configuration/web-options'
+import type { BrowserProviderRegistry } from '../adapter/providers/browser-provider'
+import { launchStagehandBrowser } from '../adapter/providers/browser-providers'
 
 const defaultAuthoringTimeoutMs = 120_000
 
@@ -30,6 +29,8 @@ export interface WebAuthoringModel {
 
 export interface WebAuthoringModelOptions {
   browser: BrowserOptions
+  /** Custom browser providers the profile may select. */
+  browserProviders?: BrowserProviderRegistry
   timeoutMs?: number
 }
 
@@ -50,15 +51,15 @@ export function createWebAuthoringModel(
   return {
     async generate(request) {
       if (request.signal?.aborted) throw abortError()
-      const browser = await launchStagehandBrowser({
-        ...options.browser,
-        headless: true,
-      })
+      const launched = await launchStagehandBrowser(
+        { ...options.browser, headless: true },
+        options.browserProviders,
+      )
       let stagehand: Stagehand | undefined
       try {
         stagehand = await withAbort(
           Stagehand.create({
-            browser,
+            browser: launched.browser,
             logging: { level: 'off', format: 'json' },
             model: stagehandModelConfig(
               options.browser.modelName,
@@ -81,7 +82,7 @@ export function createWebAuthoringModel(
         const active = stagehand
         await Promise.all([
           active ? closeQuietly(() => active.close()) : Promise.resolve(),
-          closeQuietly(() => browser.close()),
+          closeQuietly(() => launched.close()),
         ])
       }
     },

@@ -6,6 +6,7 @@ import {
 } from '@pickle-spec/spec'
 import { StudioAuthoringSetupError } from '@pickle-spec/studio'
 import {
+  browserProviderId,
   defaultModelName,
   modelApiKeyEnvNames,
   type BrowserOptions,
@@ -81,7 +82,7 @@ function authoringBrowser(config: PickleConfig): AuthoringTarget {
   const modelApiKey =
     browser.modelApiKey?.trim() ||
     environmentKey(modelApiKeyEnvNames(modelName))
-  if (!modelApiKey && browser.environment !== 'browserbase') {
+  if (!modelApiKey && browserProviderId(browser) !== 'browserbase') {
     throw new StudioAuthoringSetupError(
       missingKeyMessage(profile.id, modelName),
     )

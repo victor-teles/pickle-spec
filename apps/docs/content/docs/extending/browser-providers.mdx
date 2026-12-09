@@ -1,0 +1,148 @@
+---
+title: Browser providers
+description: Run web Scenarios in a cloud or self-hosted browser by adding a browser provider in pickle.extensions.ts.
+---
+
+A browser provider decides where a web Scenario's browser runs. Pickle Spec has three built-in providers:
+
+| Provider id   | Browser                                                  | Selected by                                                  |
+| ------------- | -------------------------------------------------------- | ------------------------------------------------------------ |
+| `local`       | A local Chrome or Chromium that Pickle starts and stops. | The default, `environment: "local"`, or `provider: "local"`. |
+| `cdp`         | A browser that you started, attached through `cdpUrl`.   | `cdpUrl`, or `provider: "cdp"` with `cdpUrl`.                |
+| `browserbase` | A Browserbase session.                                   | `environment: "browserbase"` or `provider: "browserbase"`.   |
+
+To use another browser service, add a custom provider. The provider opens a remote browser and returns its Chrome DevTools Protocol (CDP) URL. Pickle connects to that URL, runs the Scenario, disconnects, and then asks the provider to release the browser.
+
+## Add a provider
+
+Register the provider in `pickle.extensions.ts` under `browserProviders`. The key is the provider id:
+
+```ts
+import { defineBrowserProvider } from "@pickle-spec/cli";
+
+const myCloud = defineBrowserProvider({
+  // Environment variables that hold the provider's credentials.
+  credentials: ["MY_CLOUD_API_KEY"],
+
+  // Optional: check web.browser.providerOptions. Throw an Error to reject them.
+  parseOptions(options) {
+    const region = options.region ?? "us";
+    if (region !== "us" && region !== "eu") {
+      throw new Error('region must be "us" or "eu"');
+    }
+    return { region };
+  },
+
+  // Opens one remote browser and returns its CDP URL.
+  async connect({ options, credentials, headless, signal }) {
+    const response = await fetch(
+      `https://api.my-cloud.example/${options.region}/sessions`,
+      {
+        method: "POST",
+        headers: { authorization: `Bearer ${credentials.MY_CLOUD_API_KEY}` },
+        body: JSON.stringify({ headless }),
+        signal,
+      },
+    );
+    if (!response.ok)
+      throw new Error(`session request failed with ${response.status}`);
+    const session = await response.json();
+    return {
+      cdpUrl: session.connectUrl,
+      async close() {
+        await fetch(`https://api.my-cloud.example/sessions/${session.id}`, {
+          method: "DELETE",
+          headers: { authorization: `Bearer ${credentials.MY_CLOUD_API_KEY}` },
+        });
+      },
+    };
+  },
+
+  // Optional: a readiness check for pickle doctor.
+  async check({ credentials }) {
+    const response = await fetch("https://api.my-cloud.example/account", {
+      headers: { authorization: `Bearer ${credentials.MY_CLOUD_API_KEY}` },
+    });
+    if (!response.ok)
+      throw new Error(`account request failed with ${response.status}`);
+    return "account is active";
+  },
+});
+
+export default {
+  browserProviders: {
+    "my-cloud": myCloud,
+  },
+};
+```
+
+Then select it in a web profile of `pickle.config.jsonc`:
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "executionTargetProfiles": {
+    "cloud": {
+      "adapter": "web",
+      "web": {
+        "baseUrl": "https://staging.example.com",
+        "browser": {
+          "provider": "my-cloud",
+          "providerOptions": { "region": "eu" },
+        },
+      },
+    },
+  },
+}
+```
+
+Run it like any other profile:
+
+```npm
+npx pickle run --profile cloud
+```
+
+A provider id is lowercase letters, digits, and hyphens, and starts with a letter. You cannot replace a built-in provider id. If a profile selects an id that is not built in or registered, `pickle run` stops with exit code 2 and lists the available providers.
+
+## The provider contract
+
+| Member         | Required | What Pickle does with it                                                                                                                                                                     |
+| -------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connect`      | Yes      | Called once for each browser Pickle opens. Receives the options, the credentials, `headless`, and an abort `signal`. Returns `cdpUrl`, an optional `extensionId`, and an optional `close()`. |
+| `credentials`  | No       | Each name is resolved before `connect` runs. A missing value stops the run with a message that names the variable.                                                                           |
+| `parseOptions` | No       | Called with `web.browser.providerOptions` (`{}` when absent). The return value is the `options` that `connect` and `check` receive.                                                          |
+| `check`        | No       | Called by `pickle doctor`. Return a short status, or throw an Error that says what to fix.                                                                                                   |
+
+`cdpUrl` must be an absolute HTTP, HTTPS, WS, or WSS URL. Pickle uses Stagehand to drive the browser, so the browser must let Stagehand load its extension over CDP, or already have it loaded: then return its `extensionId`. Pickle calls `close()` once after it disconnects, also when the run is cancelled or the connection fails. Release the remote browser there so you do not pay for idle sessions.
+
+The Execution cache treats each provider id as one browser target, like Browserbase. Changing `providerOptions` does not invalidate cached entries.
+
+## Credentials
+
+Never put a credential in `pickle.config.jsonc` or `providerOptions`. List the credential names in `credentials`. For each name, Pickle reads the environment variable first (Bun loads `.env`). If the name is also declared under `secrets`, Pickle then reads the credential stored in Studio under **Settings → Credentials**:
+
+```jsonc
+{
+  "secrets": {
+    "MY_CLOUD_API_KEY": { "keychain": "my-cloud-api-key" },
+  },
+}
+```
+
+Declaring the credential under `secrets` also lets the MCP server remove its value from every message.
+
+## What Pickle records
+
+Cloud CDP URLs often contain a session token. Pickle never writes the `cdpUrl` that `connect` returns to run events, results, exports, the Execution cache, or MCP output. When Pickle cannot connect, the error names only the URL's origin. When `connect` or `check` throws, Pickle reduces every URL in the message to its origin and replaces each credential value with `<redacted>` before it records the message.
+
+In Studio, a provider browser shows the same live screencast as an attached CDP browser.
+
+## Check a provider with pickle doctor
+
+`pickle doctor` lists a **Browser provider** check for each profile that uses a custom provider. The check confirms that the credentials are set and `parseOptions` accepts the options, then runs `check` when the provider has one. Built-in providers keep their own checks: **Local browser**, **CDP configuration**, and **Browserbase configuration**. Doctor loads `pickle.extensions.ts` only when a profile selects a custom provider.
+
+## Limits
+
+- A `webAutomationFactory` extension replaces the whole browser stack, so `browserProviders` has no effect when you export one.
+- Providers are for web profiles. There is no device provider for mobile profiles; see the [support matrix](/docs/reference/support-matrix#browser-providers-and-devices).
+- Pickle drives Chromium over CDP. A provider that offers only Firefox or WebKit does not work.

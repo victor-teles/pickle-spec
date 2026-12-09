@@ -1,5 +1,9 @@
 import type { CredentialStore } from '@pickle-spec/studio'
-import { defaultModelName, modelApiKeyEnvNames } from '@pickle-spec/web'
+import {
+  browserProviderId,
+  defaultModelName,
+  modelApiKeyEnvNames,
+} from '@pickle-spec/web'
 import { loadProjectSpecifications } from '../run/project-run/inputs'
 import {
   defaultSpecificationGlob,
@@ -132,7 +136,7 @@ export async function missingModelCredentials(
   const missing: MissingModelCredential[] = []
   for (const { id, web } of webProfileOptions(config)) {
     if (web.browser?.modelApiKey?.trim()) continue
-    if (web.browser?.environment === 'browserbase') continue
+    if (browserProviderId(web.browser) === 'browserbase') continue
     const envNames = modelApiKeyEnvNames(web.browser?.modelName)
     if (environmentModelApiKey(envNames)) continue
     if (await hasStoredCredential(config, credentials)) continue
@@ -182,7 +186,8 @@ function environmentSecret(name: string): string | undefined {
   return value?.trim() ? value : undefined
 }
 
-async function declaredSecretValue(
+/** A declared secret: the environment variable first, then its stored credential. */
+export async function declaredSecretValue(
   config: Pick<PickleConfig, 'secrets'>,
   name: string,
   credentials: CredentialReader,

@@ -6,13 +6,14 @@ import {
   type WebAuthoringModel,
 } from '@pickle-spec/web'
 import { type PickleConfig, webProfileOptions } from '../configuration/config'
+import { browserProviderRegistry } from '../extensions/browser-providers'
 import type { Extensions } from '../extensions/extensions'
 import { createBuiltInSpecificationAuthor } from './built-in-author'
 
 export interface StudioAuthoringOptions {
   root: string
   config: PickleConfig
-  extensions: Pick<Extensions, 'authorSpecification'>
+  extensions: Pick<Extensions, 'authorSpecification' | 'browserProviders'>
   /** Loads configuration with stored Studio credentials already resolved. */
   loadConfig: () => Promise<PickleConfig>
   createModel?: (browser: BrowserOptions) => WebAuthoringModel
@@ -46,7 +47,14 @@ export function studioAuthoringGateway(
         loadConfig: options.loadConfig,
         createModel:
           options.createModel ??
-          ((browser) => createWebAuthoringModel({ browser })),
+          ((browser) =>
+            createWebAuthoringModel({
+              browser,
+              browserProviders: browserProviderRegistry(
+                options.extensions,
+                options.config,
+              ),
+            })),
       }),
   }
 }

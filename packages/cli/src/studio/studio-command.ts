@@ -24,6 +24,7 @@ import {
   projectSecretHandleNames,
   resolveConfigSecrets,
 } from '../configuration/secrets'
+import { browserProviderRegistry } from '../extensions/browser-providers'
 import { diagnoseProjectEnvironment } from '../doctor/project-environment'
 import {
   readExplorationFindings,
@@ -134,6 +135,7 @@ function studioManagementGateway(
         profileIds: request?.profiles,
         mobileAdapterFactory: (profileId) =>
           studioMobileEnvironmentAdapterFactory(extensions.adapters, profileId),
+        browserProviders: browserProviderRegistry(extensions, config),
       })
       return studioRunReadinessWithEnvironment(readiness, environment)
     },

@@ -1,11 +1,12 @@
 import type { SessionStateValue } from '@pickle-spec/runner'
-import { stagehandFactory } from '../adapter/automation/stagehand-factory'
+import { createStagehandFactory } from '../adapter/automation/stagehand-factory'
 import type {
   WebAutomation,
   WebAutomationFactory,
 } from '../adapter/automation/web-automation'
 import { resolveFidelityPolicy } from '../adapter/configuration/fidelity'
 import type { WebAdapterOptions } from '../adapter/configuration/web-options'
+import type { BrowserProviderRegistry } from '../adapter/providers/browser-provider'
 import { resolveBrowserOptions } from '../adapter/session/web-browser-options'
 import { parseWebSessionState } from '../adapter/session/web-session-state'
 
@@ -28,10 +29,13 @@ async function closeQuietly(close: () => Promise<void>): Promise<void> {
 export async function openWebExplorationSession(input: {
   options: WebAdapterOptions
   factory?: WebAutomationFactory
+  /** Custom browser providers for the built-in factory. */
+  browserProviders?: BrowserProviderRegistry
   restore?: SessionStateValue
   signal?: AbortSignal
 }): Promise<WebExplorationSession> {
-  const factory = input.factory ?? stagehandFactory
+  const factory =
+    input.factory ?? createStagehandFactory(input.browserProviders)
   const browser = resolveBrowserOptions({
     browser: input.options.browser,
     requireProviderApiKey: input.factory === undefined,

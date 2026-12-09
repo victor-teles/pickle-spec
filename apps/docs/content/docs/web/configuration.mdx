@@ -88,15 +88,18 @@ Entries of the `secrets` block can also be referenced in steps as `<secret:NAME>
 
 ## Browser environments
 
-The browser environment selects where automation runs. It is separate from the named execution target profile.
+The browser provider selects where automation runs. It is separate from the named execution target profile.
 
-| Setting                                  | Behavior                                   |
-| ---------------------------------------- | ------------------------------------------ |
-| `web.browser.environment: "local"`       | Start a local browser.                     |
-| `web.browser.cdpUrl`                     | Attach to an existing browser through CDP. |
-| `web.browser.environment: "browserbase"` | Use a Browserbase browser session.         |
+| Setting                                  | Behavior                                                                            |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| `web.browser.environment: "local"`       | Start a local browser.                                                              |
+| `web.browser.cdpUrl`                     | Attach to an existing browser through CDP.                                          |
+| `web.browser.environment: "browserbase"` | Use a Browserbase browser session.                                                  |
+| `web.browser.provider: "<id>"`           | Use the provider with this id: `local`, `cdp`, `browserbase`, or a custom provider. |
 
 Browserbase configuration supports `browserbaseApiKey` and `browserbaseProjectId`. Do not combine the Browserbase environment with `cdpUrl`; configuration validation rejects that combination.
+
+`web.browser.provider` is optional. Without it, `cdpUrl` selects `cdp`, and `environment` selects `local` (the default) or `browserbase`. Set `provider` or `environment`, not both. `provider: "cdp"` requires `cdpUrl`, and `cdpUrl` works only with the `cdp` provider. `web.browser.providerOptions` is a JSON object passed to a custom provider; built-in providers reject it. Put no credentials in `providerOptions`. A custom provider reads its credentials from environment variables or stored credentials. An id that is neither built in nor registered in `pickle.extensions.ts` stops `pickle run` with exit code 2 and lists the available providers. See [Browser providers](/docs/extending/browser-providers).
 
 ## Fast execution and fidelity
 

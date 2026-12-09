@@ -70,6 +70,7 @@ const diagnosticTitles = new Map(
     'web.local-browser': 'Local browser',
     'web.browserbase': 'Browserbase configuration',
     'web.cdp': 'CDP configuration',
+    'web.browser-provider': 'Browser provider',
     'mobile.android-emulator': 'Android Emulator',
     'mobile.ios-simulator': 'iOS Simulator',
   }),

@@ -16,6 +16,7 @@ import { abortError, isAbortError, withAbort } from '../automation/abort'
 import type { WebAutomation } from '../automation/web-automation'
 import type { ResolvedFidelity } from '../configuration/fidelity'
 import type { WebAdapterOptions } from '../configuration/web-options'
+import type { BrowserProviderRegistry } from '../providers/browser-provider'
 import type {
   WebLiveViewport,
   WebLiveViewportTarget,
@@ -31,6 +32,8 @@ export interface WebAdapterBehavior {
   onLiveViewport?: (update: WebLiveViewportUpdate) => void
   /** Visual comparison mode and project root for baselines. */
   visual?: WebVisualBehavior
+  /** Custom browser providers for the built-in Stagehand factory. */
+  browserProviders?: BrowserProviderRegistry
 }
 
 type LogicalWebSession = Awaited<

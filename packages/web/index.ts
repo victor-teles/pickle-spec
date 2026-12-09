@@ -13,6 +13,7 @@ export {
   webEnvironmentProbeKey,
 } from './src/adapter/configuration/web-environment'
 export {
+  browserProviderIdPattern,
   defaultModelName,
   webProfiles,
 } from './src/adapter/configuration/web-options'
@@ -27,6 +28,13 @@ export {
 } from './src/adapter/session/web-pool'
 export type {
   BrowserOptions,
+  BrowserProvider,
+  BrowserProviderCheckContext,
+  BrowserProviderContext,
+  BrowserProviderOptions,
+  BrowserProviderOptionValue,
+  BrowserProviderRegistry,
+  BrowserProviderSession,
   ScreenshotOptions,
   WebAccessibilitySnapshot,
   WebAdapterOptions,
@@ -53,7 +61,10 @@ export {
   parseWebSessionState,
 } from './src/adapter/session/web-session-state'
 export {
+  browserProviderId,
+  builtInBrowserProviderIds,
   createWebAdapter,
+  defineBrowserProvider,
   screenshotModes,
   visualSnapshotModes,
   validateWebAdapterOptions,

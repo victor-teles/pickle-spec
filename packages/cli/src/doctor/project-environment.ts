@@ -5,6 +5,7 @@ import {
 } from '@pickle-spec/mobile'
 import type { EnvironmentDiagnostic } from '@pickle-spec/runner'
 import {
+  type BrowserProviderRegistry,
   diagnoseWebEnvironment,
   type WebAdapterOptions,
   webEnvironmentProbeKey,
@@ -62,6 +63,8 @@ export interface DiagnoseProjectEnvironmentOptions {
   mobileAdapterFactory?: (
     profileId: string,
   ) => MobileEnvironmentAdapterFactory | undefined
+  /** Custom browser providers that web profiles may select. */
+  browserProviders?: BrowserProviderRegistry
 }
 
 const defaultProbeFunctions: ProjectEnvironmentProbeFunctions = {
@@ -177,7 +180,7 @@ async function runProbe(
 ): Promise<ProfileEnvironmentDiagnostic> {
   const diagnostic =
     probe.kind === 'web'
-      ? await functions.web(probe.options)
+      ? await functions.web(probe.options, undefined, options.browserProviders)
       : await functions.mobile(
           probe.input,
           options.mobileAdapterFactory?.(probe.profileIds[0]),

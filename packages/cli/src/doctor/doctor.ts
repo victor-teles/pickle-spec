@@ -1,7 +1,18 @@
 import cliPackage from '../../package.json' with { type: 'json' }
 import type { DoctorCommandInput } from '../command-inputs'
-import { loadConfig, type PickleConfig } from '../configuration/config'
+import {
+  browserProviderId,
+  type BrowserProviderRegistry,
+  builtInBrowserProviderIds,
+} from '@pickle-spec/web'
+import {
+  loadConfig,
+  type PickleConfig,
+  webProfileOptions,
+} from '../configuration/config'
 import { checkProject } from '../configuration/project'
+import { browserProviderRegistry } from '../extensions/browser-providers'
+import { loadExtensions } from '../run/project-run/inputs'
 import { terminalReporterCapabilities } from '../run/run-reporter'
 import { errorMessage } from '../terminal/command-error'
 import {
@@ -36,7 +47,10 @@ interface DoctorDependencies {
     extensionsPath?: string
   }): Promise<void>
   load(configPath: string | undefined, cwd: string): Promise<PickleConfig>
-  diagnose(config: PickleConfig): Promise<ProjectEnvironmentReport>
+  diagnose(
+    config: PickleConfig,
+    options?: { browserProviders?: BrowserProviderRegistry },
+  ): Promise<ProjectEnvironmentReport>
   setup(config: PickleConfig): Promise<ProfileEnvironmentDiagnostic[]>
   color: boolean
   progress: TerminalProgress
@@ -89,13 +103,39 @@ const defaultDependencies: DoctorDependencies = {
   packageManager: detectPackageManager,
 }
 
+function usesCustomBrowserProvider(config: PickleConfig): boolean {
+  return webProfileOptions(config).some(({ web }) => {
+    const id = browserProviderId(web.browser)
+    return !builtInBrowserProviderIds.some((builtIn) => builtIn === id)
+  })
+}
+
+/**
+ * Loads `pickle.extensions.ts` only when a web profile selects a custom
+ * browser provider, so other projects run no extension code in doctor.
+ */
+async function doctorBrowserProviders(
+  config: PickleConfig,
+  extensionsPath: string | undefined,
+  cwd: string,
+): Promise<BrowserProviderRegistry | undefined> {
+  if (!usesCustomBrowserProvider(config)) return undefined
+  return browserProviderRegistry(
+    await loadExtensions(extensionsPath, cwd),
+    config,
+  )
+}
+
 async function diagnoseConfig(
   config: PickleConfig,
   dependencies: Pick<DoctorDependencies, 'diagnose' | 'setup'>,
+  browserProviders: BrowserProviderRegistry | undefined,
 ): Promise<ProjectEnvironmentReport> {
   const [setup, environment] = await Promise.all([
     dependencies.setup(config),
-    dependencies.diagnose(config),
+    browserProviders
+      ? dependencies.diagnose(config, { browserProviders })
+      : dependencies.diagnose(config),
   ])
   return {
     ...environment,
@@ -153,9 +193,19 @@ export async function collectDoctorReport(
       report.projectFilesError ??= errorMessage(error)
     }
     if (config) {
+      let browserProviders: BrowserProviderRegistry | undefined
+      try {
+        browserProviders = await doctorBrowserProviders(
+          config,
+          input.extensionsPath,
+          dependencies.cwd,
+        )
+      } catch (error) {
+        report.projectFilesError ??= errorMessage(error)
+      }
       dependencies.progress.update('Checking configured environments')
       report = {
-        ...(await diagnoseConfig(config, dependencies)),
+        ...(await diagnoseConfig(config, dependencies, browserProviders)),
         projectFilesError: report.projectFilesError,
         suggestions: configurationSuggestions(config),
       }

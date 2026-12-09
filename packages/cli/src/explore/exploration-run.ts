@@ -35,6 +35,7 @@ import {
   type PickleConfig,
 } from '../configuration/config'
 import { validateProjectSessions } from '../configuration/project-sessions'
+import { browserProviderRegistry } from '../extensions/browser-providers'
 import { projectSecretValues } from '../mcp/mcp-redaction'
 import { startApplicationDiagnostics } from '../run/project-run/diagnostics'
 import { executePreparedRun } from '../run/project-run/execution'
@@ -293,6 +294,7 @@ async function explore(
     const session = await openWebExplorationSession({
       options: target.web,
       factory: extensions.webAutomationFactory,
+      browserProviders: browserProviderRegistry(extensions, input.config),
       restore,
       signal: input.signal,
     })

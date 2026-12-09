@@ -1,7 +1,9 @@
 import { localBrowser } from '@browserbasehq/stagehand'
 import type { EnvironmentDiagnostic } from '@pickle-spec/runner'
+import type { BrowserProviderRegistry } from '../providers/browser-provider'
+import { diagnoseBrowserProvider } from '../providers/browser-providers'
 import type { WebAdapterOptions } from './web-options'
-import { resolveBrowserConnection } from './web-options'
+import { browserProviderId } from './web-options'
 
 interface LocalBrowserProcess {
   close(): Promise<void>
@@ -17,69 +19,20 @@ const defaultRuntime: WebEnvironmentRuntime = {
   launchLocalBrowser: (options) => localBrowser.launch(options),
 }
 
+/** Profiles with the same key share one doctor check. */
 export function webEnvironmentProbeKey(options: WebAdapterOptions): string {
-  const connection = resolveBrowserConnection(options.browser)
-  if (connection.kind === 'local') {
+  const providerId = browserProviderId(options.browser)
+  if (providerId === 'local') {
     return `local:${options.browser?.headless ?? true}`
   }
-  return connection.kind
-}
-
-function blockedLocalBrowser(cause: unknown): EnvironmentDiagnostic {
-  const detail = cause instanceof Error ? cause.message : String(cause)
-  return {
-    id: 'web.local-browser',
-    kind: 'blocked',
-    message: `Local Chrome or Chromium could not launch: ${detail}`,
-    remediation: [
-      {
-        summary:
-          'Install a Stagehand-compatible Chrome or Chromium browser, or configure Browserbase or CDP, then run pickle doctor again.',
-      },
-    ],
-  }
-}
-
-async function diagnoseLocalBrowser(
-  options: WebAdapterOptions,
-  runtime: WebEnvironmentRuntime,
-): Promise<EnvironmentDiagnostic> {
-  let browser: LocalBrowserProcess | undefined
-  try {
-    browser = await runtime.launchLocalBrowser({
-      headless: options.browser?.headless ?? true,
-    })
-    await browser.close()
-    return {
-      id: 'web.local-browser',
-      kind: 'ready',
-      message: 'Local Chrome or Chromium launched and closed successfully',
-    }
-  } catch (reason) {
-    if (browser) await browser.close().catch(() => {})
-    return blockedLocalBrowser(reason)
-  }
+  if (providerId === 'cdp' || providerId === 'browserbase') return providerId
+  return `${providerId}:${JSON.stringify(options.browser?.providerOptions ?? {})}`
 }
 
 export async function diagnoseWebEnvironment(
   options: WebAdapterOptions,
   runtime: WebEnvironmentRuntime = defaultRuntime,
+  registry?: BrowserProviderRegistry,
 ): Promise<EnvironmentDiagnostic> {
-  const connection = resolveBrowserConnection(options.browser)
-  if (connection.kind === 'local') {
-    return diagnoseLocalBrowser(options, runtime)
-  }
-  if (connection.kind === 'browserbase') {
-    return {
-      id: 'web.browserbase',
-      kind: 'ready',
-      message:
-        'Browserbase configuration is valid; connectivity was not tested',
-    }
-  }
-  return {
-    id: 'web.cdp',
-    kind: 'ready',
-    message: 'CDP configuration is valid; connectivity was not tested',
-  }
+  return diagnoseBrowserProvider(options, runtime, registry)
 }
