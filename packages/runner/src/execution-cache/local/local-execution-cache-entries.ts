@@ -2,6 +2,8 @@ import type {
   ExecutionCacheEntryMetadata,
   ExecutionCacheKey,
   ExecutionCacheStore,
+  ExecutionCacheWriteMetadata,
+  SerializedExecutionCacheEnvelope,
 } from '../execution-cache'
 import type { LocalExecutionCacheDatabase } from './local-execution-cache-database'
 import {
@@ -116,9 +118,17 @@ async function clearLocalEntries(
   )
 }
 
+export interface LocalExecutionCacheEntries extends ExecutionCacheStore {
+  /** Stores an entry only when none exists for its key; returns whether it did. */
+  insertIfAbsent(
+    serialized: SerializedExecutionCacheEnvelope,
+    metadata: ExecutionCacheWriteMetadata,
+  ): Promise<boolean>
+}
+
 export function createLocalExecutionCacheEntries(
   options: LocalExecutionCacheEntriesOptions,
-): ExecutionCacheStore {
+): LocalExecutionCacheEntries {
   const { database, maxBytes, now, projectKey } = options
   return {
     async read(key) {
@@ -156,6 +166,24 @@ export function createLocalExecutionCacheEntries(
               stored: executionCacheEntryIsRetained(db, serialized.key),
               evictedEntries,
             }
+          })
+          .immediate(),
+      )
+    },
+    async insertIfAbsent(serialized, metadata) {
+      assertExecutionCacheProjectKey(projectKey, serialized.key)
+      return database.use((db) =>
+        db
+          .transaction(() => {
+            const inserted = writeExecutionCacheEntry(
+              db,
+              serialized,
+              metadata,
+              now().toISOString(),
+              { kind: 'compare-and-swap' },
+            )
+            evictLeastRecentlyUsed(db, projectKey, maxBytes)
+            return inserted
           })
           .immediate(),
       )

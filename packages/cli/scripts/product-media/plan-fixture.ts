@@ -134,7 +134,7 @@ export async function seedWebPlan(project: MediaProject): Promise<void> {
   await cache.write(
     serializeExecutionCacheEnvelope(
       {
-        schemaVersion: 1,
+        schemaVersion: 2,
         key,
         requiredVariables: [],
         adapterPayload: planPayload,

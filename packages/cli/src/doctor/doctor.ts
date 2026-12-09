@@ -11,6 +11,7 @@ import {
 import {
   type DoctorReport,
   type DoctorRuntime,
+  type DoctorSuggestion,
   formatDoctorReport,
 } from './doctor-output'
 import {
@@ -105,6 +106,17 @@ async function diagnoseConfig(
   }
 }
 
+function configurationSuggestions(config: PickleConfig): DoctorSuggestion[] {
+  if (config.projectId) return []
+  return [
+    {
+      title: 'Execution cache is kept per checkout',
+      detail:
+        'Add a unique "projectId" to the configuration so other checkouts and CI replay the same entries from .pickle/cache. Never copy a projectId between applications.',
+    },
+  ]
+}
+
 export type DoctorCollectionDependencies = Pick<
   DoctorDependencies,
   'cwd' | 'check' | 'load' | 'diagnose' | 'setup' | 'progress'
@@ -145,6 +157,7 @@ export async function collectDoctorReport(
       report = {
         ...(await diagnoseConfig(config, dependencies)),
         projectFilesError: report.projectFilesError,
+        suggestions: configurationSuggestions(config),
       }
     }
   } finally {

@@ -319,11 +319,12 @@ function addCacheCommand(
 ): void {
   const cache = program
     .command('cache <operation>')
-    .description('manage the Execution cache')
+    .description('manage the Execution cache: ls, stats, inspect, or clear')
+    .option('--config <path>', 'configuration file')
     .allowExcessArguments(false)
-  cache.action(async (value: string) => {
+  cache.action(async (value: string, options: { config?: string }) => {
     const operation = oneOf('cache operation', cacheOperations)(value)
-    setExit(await actions.cache({ operation }))
+    setExit(await actions.cache({ operation, configPath: options.config }))
   })
 }
 

@@ -848,7 +848,7 @@ export default {
       },
     }
     const envelope: ExecutionCacheEnvelope<CachePayload> = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       key: {
         projectKey: cache.projectKey,
         scenarioId: 'scenario-checkout',

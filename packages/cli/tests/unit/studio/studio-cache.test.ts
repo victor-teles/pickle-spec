@@ -32,7 +32,7 @@ test('Studio inspects metadata and clears only its checkout Execution cache', as
   const cacheRoot = await tempRoot('pickle-cache')
   const cache = await openLocalExecutionCache({ projectRoot, cacheRoot })
   const envelope: ExecutionCacheEnvelope<FillCachePayload> = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     key: {
       projectKey: cache.projectKey,
       scenarioId: 'scenario-checkout',
@@ -55,7 +55,7 @@ test('Studio inspects metadata and clears only its checkout Execution cache', as
   })
   const gateway = createStudioExecutionCacheGateway(
     projectRoot,
-    async () => ({ maxBytes: 4_096 }),
+    async () => ({ cache: { maxBytes: 4_096 } }),
     cacheRoot,
   )
 
@@ -77,6 +77,23 @@ test('Studio inspects metadata and clears only its checkout Execution cache', as
   expect(JSON.stringify(inspection)).not.toContain('password')
   expect(JSON.stringify(inspection)).not.toContain('adapterPayload')
 
+  expect(inspection).not.toHaveProperty('sharedDirectory')
+
   expect(await gateway.clear()).toEqual({ clearedEntries: 1 })
   expect((await gateway.inspect()).entries).toEqual([])
+})
+
+test('Studio names the project id and shared directory of a shared cache', async () => {
+  const projectRoot = await tempRoot('pickle-project')
+  const gateway = createStudioExecutionCacheGateway(
+    projectRoot,
+    async () => ({ projectId: 'checkout-app' }),
+    await tempRoot('pickle-cache'),
+  )
+
+  expect(await gateway.inspect()).toMatchObject({
+    projectId: 'checkout-app',
+    sharedDirectory: join(projectRoot, '.pickle', 'cache'),
+    entries: [],
+  })
 })

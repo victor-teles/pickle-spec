@@ -164,7 +164,7 @@ export async function createExecutionPlanBrowserProject(
     await cache.write(
       serializeExecutionCacheEnvelope(
         {
-          schemaVersion: 1,
+          schemaVersion: 2,
           key,
           requiredVariables: [],
           adapterPayload: payload,

@@ -386,10 +386,9 @@ export async function runStudioCommand(
       loadConfig: loadResolvedConfig,
     }),
     management: studioManagementGateway(context),
-    executionCache: createStudioExecutionCacheGateway(root, async () => {
-      const current = await loadConfig(args.configPath, root)
-      return current.cache ?? {}
-    }),
+    executionCache: createStudioExecutionCacheGateway(root, () =>
+      loadConfig(args.configPath, root),
+    ),
     executionPlans: executionPlanGateway(
       root,
       args,

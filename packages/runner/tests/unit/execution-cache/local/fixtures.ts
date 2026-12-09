@@ -65,7 +65,7 @@ export function serialized(
 ) {
   const cacheKey = key(projectKey, scenarioRevision)
   const envelope: ExecutionCacheEnvelope<TestPayload> = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     key: cacheKey,
     requiredVariables: [],
     adapterPayload: { operation: 'click', target },

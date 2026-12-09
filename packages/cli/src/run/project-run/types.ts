@@ -18,6 +18,7 @@ import type {
 import type { PickleConfig } from '../../configuration/config'
 import type { LiveApplicationDiagnostic } from '../application-diagnostics'
 import type { ApplicationOutputOptions } from '../application-output'
+import type { CacheMode } from '../../execution-cache/project-cache'
 import type { InlineSpecification } from './inputs'
 
 export type ProjectLiveViewportUpdate =
@@ -47,6 +48,8 @@ export interface ProjectRunOptions {
   fast?: boolean
   refreshCache?: boolean
   cacheOnly?: boolean
+  /** `--cache-mode`; without it, see `defaultCacheMode`. */
+  cacheMode?: CacheMode
   applicationOutput?: ApplicationOutputOptions
   evidencePersistence?: EvidencePersistencePolicy
   /** Visual comparison mode; defaults to `compare`. */

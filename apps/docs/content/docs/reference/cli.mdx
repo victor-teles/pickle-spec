@@ -22,7 +22,7 @@ npx pickle run --help
 | `run [specifications]`                 | Execute selected Specifications.                                                                                              |
 | `explore [goal]`                       | Explore the running web application with the model and record findings as a Test run; writes nothing to the project.          |
 | `apps --platform android`              | List applications; supports `ios` and `--all`.                                                                                |
-| `cache inspect` / `cache clear`        | Inspect or clear the Execution cache.                                                                                         |
+| `cache ls\|stats\|inspect\|clear`      | List, summarize, inspect (JSON), or clear the Execution cache; supports `--config`. See [Execution cache](#execution-cache).  |
 | `compare <baseline-id> <candidate-id>` | Compare persisted Test runs.                                                                                                  |
 | `import <archive>`                     | Import a Test run archive.                                                                                                    |
 | `export <id> --output <format=path>`   | Export a persisted Test run.                                                                                                  |
@@ -50,29 +50,30 @@ Scenarios that reuse a session bring their setup Scenario into the selection, wh
 
 ## Execution and output
 
-| Option                                            | Purpose                                                   |
-| ------------------------------------------------- | --------------------------------------------------------- |
-| `--concurrency <count>`                           | Set concurrent Scenario execution.                        |
-| `--retries <count>`                               | Override infrastructure retries for this run.             |
-| `--scenario-timeout <ms>` / `--step-timeout <ms>` | Set positive timeout values in milliseconds.              |
-| `--headed`                                        | Show the local browser.                                   |
-| `--reuse-server`                                  | Reuse the configured application server.                  |
-| `--fast`                                          | Use fast web fidelity settings for this run.              |
-| `--application-revision <revision>`               | Set the application revision for cache selection.         |
-| `--refresh-cache`                                 | Refresh reusable instructions through Adaptive execution. |
-| `--cache-only`                                    | Require reusable instructions without model inference.    |
-| `--update-snapshots`                              | Record missing or changed visual baselines.               |
-| `--ignore-snapshots`                              | Pass visual comparison steps without comparing.           |
-| `--screenshot <mode>`                             | Set screenshot capture mode.                              |
-| `--evidence <policy>`                             | Choose `off`, `on-failure`, or `always`.                  |
-| `--application-output <stream>`                   | Capture `stdout` or `stderr`; repeat for both.            |
-| `--reporter <name>`                               | Choose `default` or `ndjson`.                             |
-| `--output <format=path>`                          | Export a run; repeat for multiple destinations.           |
-| `--force`                                         | Allow overwriting output destinations.                    |
-| `--all-artifacts`                                 | Include all available artifacts in HTML output.           |
-| `-w, --watch`                                     | Rerun affected Scenarios when files change.               |
+| Option                                            | Purpose                                                    |
+| ------------------------------------------------- | ---------------------------------------------------------- |
+| `--concurrency <count>`                           | Set concurrent Scenario execution.                         |
+| `--retries <count>`                               | Override infrastructure retries for this run.              |
+| `--scenario-timeout <ms>` / `--step-timeout <ms>` | Set positive timeout values in milliseconds.               |
+| `--headed`                                        | Show the local browser.                                    |
+| `--reuse-server`                                  | Reuse the configured application server.                   |
+| `--fast`                                          | Use fast web fidelity settings for this run.               |
+| `--application-revision <revision>`               | Set the application revision for cache selection.          |
+| `--refresh-cache`                                 | Refresh reusable instructions through Adaptive execution.  |
+| `--cache-only`                                    | Require reusable instructions without model inference.     |
+| `--cache-mode <mode>`                             | Choose `read-write`, `read-only`, or `strict` (see below). |
+| `--update-snapshots`                              | Record missing or changed visual baselines.                |
+| `--ignore-snapshots`                              | Pass visual comparison steps without comparing.            |
+| `--screenshot <mode>`                             | Set screenshot capture mode.                               |
+| `--evidence <policy>`                             | Choose `off`, `on-failure`, or `always`.                   |
+| `--application-output <stream>`                   | Capture `stdout` or `stderr`; repeat for both.             |
+| `--reporter <name>`                               | Choose `default` or `ndjson`.                              |
+| `--output <format=path>`                          | Export a run; repeat for multiple destinations.            |
+| `--force`                                         | Allow overwriting output destinations.                     |
+| `--all-artifacts`                                 | Include all available artifacts in HTML output.            |
+| `-w, --watch`                                     | Rerun affected Scenarios when files change.                |
 
-`--refresh-cache` and `--cache-only` cannot be combined, nor can `--update-snapshots` and `--ignore-snapshots`. See [Test runs and exports](/docs/guides/results) for output formats and [Visual comparison](/docs/guides/visual-comparison) for baselines.
+`--refresh-cache` and `--cache-only` cannot be combined, nor can `--cache-mode` and `--cache-only`, `--refresh-cache` and `--cache-mode strict`, or `--update-snapshots` and `--ignore-snapshots`. See [Test runs and exports](/docs/guides/results) for output formats and [Visual comparison](/docs/guides/visual-comparison) for baselines.
 
 ## Watch mode
 
@@ -147,13 +148,37 @@ Studio (**Runs → Explore…**) and the MCP tool `start_exploration` start the
 same exploration after an explicit confirmation of the model-call budget. They
 explore local base URLs only and have no `--allow-remote` equivalent.
 
+## Execution cache
+
+`--cache-mode` controls whether a run writes Execution cache entries:
+
+| Mode         | Behavior                                                                                                                                                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read-write` | Replay entries, evaluate misses with the model, and store new entries. The default, except in CI with a `projectId`.                                                                                                  |
+| `read-only`  | Replay entries and evaluate misses, but store and delete nothing. A cacheable result reports the Cache write `would-update`. The default when the `CI` environment variable is set and the project has a `projectId`. |
+| `strict`     | `--cache-only` that also stores nothing: no model inference, and a missing or stale entry fails the Scenario with the failure kind `cache-miss` and a named reason.                                                   |
+
+`pickle cache ls` prints one line per entry (profile, Scenario id, Scenario
+revision, application revision, size, recording time). `pickle cache stats`
+prints the project identity, the shared directory, the default mode, entry
+counts and size by profile, and the model calls the entries were recorded with.
+`pickle cache inspect` prints the entry metadata as JSON. `pickle cache clear`
+removes this project's entries, including its files in the shared directory.
+
+With a `projectId` in the configuration, entries are also written to
+`.pickle/cache/` in the project, or to the directory in `PICKLE_CACHE_DIR`.
+`PICKLE_CACHE_ROOT` moves the local cache database. See
+[Adaptive execution and Replay](/docs/guides/replay#storage-and-inspection).
+
 ## Initialize CI
 
 `pickle init --ci github` writes `.github/workflows/pickle.yml`, and
 `pickle init --ci gitlab` writes `.gitlab-ci.yml`. In a project without
 `pickle.config.jsonc` it first runs the normal `init` flow; in an initialized
 project it only writes the CI file. It never overwrites an existing file and
-reports the file it skipped. See [Run in CI](/docs/guides/ci) for what the
+reports the file it skipped. The workflow replays the committed `.pickle/cache`
+with `--cache-mode strict`; a manual adaptive run uses `--cache-mode read-write`
+and uploads the recorded entries. See [Run in CI](/docs/guides/ci) for what the
 workflow does.
 
 ## Merge shard archives

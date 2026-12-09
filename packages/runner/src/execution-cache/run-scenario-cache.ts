@@ -40,13 +40,7 @@ export async function runScenarioWithExecutionCache(
   const unsafeOutline = !hasSeparatedOutlineBindings(input.scenario)
 
   if (!cacheKey || unsafeOutline) {
-    return runUncacheableScenario({
-      input,
-      events,
-      cachePolicy,
-      unsafeOutline,
-      unsafeCacheKey,
-    })
+    return runUncacheableScenario({ input, events, cachePolicy })
   }
 
   if (cachePolicy === 'refresh') {
@@ -96,7 +90,8 @@ async function runCachedScenario(
       })
     : undefined
   if (!cacheEntry) {
-    if (source) await requiredValue(input.executionCache).store.delete(cacheKey)
+    const store = requiredValue(input.executionCache).store
+    if (source && !store.readOnly) await store.delete(cacheKey)
     const replayStop: ReplayStop = {
       reason: source ? 'invalid-entry' : 'missing-entry',
     }

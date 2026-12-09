@@ -59,29 +59,26 @@ interface RunUncacheableScenarioInput {
   input: RunScenarioInput
   events: RunEvent[]
   cachePolicy: ExecutionCachePolicy
-  unsafeOutline: boolean
-  unsafeCacheKey: boolean
 }
 
+/** Runs a Scenario whose parameters cannot be separated safely from its key. */
 export async function runUncacheableScenario(
   options: RunUncacheableScenarioInput,
 ): Promise<ScenarioRun> {
-  const { cachePolicy, events, input, unsafeCacheKey, unsafeOutline } = options
-  const hasUnsafeBindings = unsafeOutline || unsafeCacheKey
+  const { cachePolicy, events, input } = options
   if (cachePolicy === 'cache-only') {
-    const message = hasUnsafeBindings
-      ? 'Scenario parameters cannot be separated safely for Replay'
-      : 'Execution cache requires applicationRevision'
-    return runCacheOnlyMiss(input, events, message)
+    return runCacheOnlyMiss(
+      input,
+      events,
+      'Scenario parameters cannot be separated safely for Replay',
+    )
   }
 
   const run = await runCachedAttempts(input, 'adaptive', events)
   return finalizeAdaptiveRun(input, events, {
     run,
     startedFrom: 'miss',
-    forcedUncacheableReason: hasUnsafeBindings
-      ? 'bound-parameter-value'
-      : 'application-revision-missing',
+    forcedUncacheableReason: 'bound-parameter-value',
   })
 }
 
@@ -101,7 +98,8 @@ async function denyUnusablePrefix(
   const { cacheKey, cachePolicy, events, input, observedRevision } = options
   const policy = prefixPolicyOf(requiredValue(input.adapter.executionCache))
   if (!prefix) {
-    await requiredValue(input.executionCache).store.delete(cacheKey)
+    const store = requiredValue(input.executionCache).store
+    if (!store.readOnly) await store.delete(cacheKey)
     const replayStop: ReplayStop = { reason: 'invalid-entry' }
     if (cachePolicy === 'cache-only') {
       return runCacheOnlyMiss(

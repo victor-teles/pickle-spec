@@ -223,7 +223,7 @@ describe('Execution cache lifecycle', () => {
     expect(writes).toEqual([])
   })
 
-  test('does not read or write cache without an application revision', async () => {
+  test('caches on any application revision when none is configured', async () => {
     const { store, writes } = memoryStore()
     const read = vi.fn(store.read.bind(store))
     store.read = read
@@ -255,11 +255,13 @@ describe('Execution cache lifecycle', () => {
     expect(finalScenarioAttempt(run.result)).toMatchObject({
       state: 'passed',
       executionMode: 'adaptive',
-      cacheOutcome: 'uncacheable',
-      cacheUncacheableReason: 'application-revision-missing',
+      cacheOutcome: 'miss',
+      cacheWrite: 'saved',
     })
-    expect(read).not.toHaveBeenCalled()
-    expect(writes).toEqual([])
+    expect(read).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationRevision: 'any' }),
+    )
+    expect(writes).toHaveLength(1)
   })
 
   test('never writes a completed representation when session close fails', async () => {

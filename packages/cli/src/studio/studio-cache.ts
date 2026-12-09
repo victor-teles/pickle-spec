@@ -1,11 +1,10 @@
-import {
-  defaultExecutionCacheMaxBytes,
-  openLocalExecutionCache,
-} from '@pickle-spec/runner'
+import { defaultExecutionCacheMaxBytes } from '@pickle-spec/runner'
 import type { StudioExecutionCacheGateway } from '@pickle-spec/studio'
+import { openProjectCache } from '../execution-cache/project-cache'
 
 interface StudioExecutionCacheConfig {
-  maxBytes?: number
+  projectId?: string
+  cache?: { maxBytes?: number }
 }
 
 export function createStudioExecutionCacheGateway(
@@ -15,23 +14,33 @@ export function createStudioExecutionCacheGateway(
 ): StudioExecutionCacheGateway {
   async function openCache() {
     const config = await loadConfig()
-    const maxBytes = config.maxBytes ?? defaultExecutionCacheMaxBytes
-    const cache = await openLocalExecutionCache({
-      projectRoot,
+    const cache = await openProjectCache({
+      root: projectRoot,
+      config,
       cacheRoot,
-      maxBytes,
     })
-    return { cache, maxBytes }
+    return {
+      cache,
+      projectId: config.projectId,
+      maxBytes: config.cache?.maxBytes ?? defaultExecutionCacheMaxBytes,
+    }
   }
 
   return {
     async inspect() {
-      const { cache, maxBytes } = await openCache()
-      return {
+      const { cache, maxBytes, projectId } = await openCache()
+      const inspection = {
         projectKey: cache.projectKey,
         maxBytes,
         entries: await cache.inspect(),
       }
+      return cache.sharedDirectory
+        ? {
+            ...inspection,
+            projectId,
+            sharedDirectory: cache.sharedDirectory,
+          }
+        : inspection
     },
     async clear() {
       const { cache } = await openCache()

@@ -7,6 +7,7 @@ import { screenshotModes } from '@pickle-spec/web'
 import { type Command, InvalidArgumentError, Option } from 'commander'
 import type { CliActions, RunCommandInput } from './command-inputs'
 import { collect, integer, oneOf } from './command-value-parsers'
+import { type CacheMode, cacheModes } from './execution-cache/project-cache'
 import type { ApplicationOutputOptions } from './run/application-output'
 import { parseTestRunOutput } from './run/output-arguments'
 import { artifactCapturePolicies } from './run/evidence-persistence'
@@ -38,6 +39,7 @@ interface RunOptions {
   fast?: boolean
   refreshCache?: boolean
   cacheOnly?: boolean
+  cacheMode?: CacheMode
   reporter?: RunReporterName
   applicationOutput?: ApplicationOutputOptions
   evidence?: EvidencePersistencePolicy
@@ -128,6 +130,7 @@ function runInput(
     fast: options.fast,
     refreshCache: options.refreshCache,
     cacheOnly: options.cacheOnly,
+    cacheMode: options.cacheMode,
     reporter: options.reporter,
     applicationOutput: options.applicationOutput,
     evidencePersistence: options.evidence,
@@ -193,6 +196,14 @@ function addRunOutputOptions(command: Command): Command {
       ).conflicts('cacheOnly'),
     )
     .option('--cache-only', 'require reusable execution work')
+    .addOption(
+      new Option(
+        '--cache-mode <mode>',
+        'Execution cache mode: read-write, read-only, or strict',
+      )
+        .argParser(oneOf('--cache-mode', cacheModes))
+        .conflicts('cacheOnly'),
+    )
     .option(
       '--reporter <name>',
       'terminal reporter',

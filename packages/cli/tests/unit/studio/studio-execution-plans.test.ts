@@ -97,7 +97,7 @@ async function fixture(
   }
   const serialized = serializeExecutionCacheEnvelope(
     {
-      schemaVersion: 1,
+      schemaVersion: 2,
       key,
       requiredVariables,
       adapterPayload,

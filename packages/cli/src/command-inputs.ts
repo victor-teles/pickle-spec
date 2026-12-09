@@ -5,6 +5,7 @@ import type {
 import type { SelectionOptions } from '@pickle-spec/spec'
 import type { VisualSnapshotMode, WebAdapterOptions } from '@pickle-spec/web'
 import type { CiProvider } from './configuration/ci-workflow'
+import type { CacheMode } from './execution-cache/project-cache'
 import type { ApplicationOutputOptions } from './run/application-output'
 import type { InitAdapter } from './configuration/project-init'
 import type { RunReporterName } from './run/run-reporter'
@@ -33,6 +34,7 @@ export interface RunCommandInput {
   fast?: boolean
   refreshCache?: boolean
   cacheOnly?: boolean
+  cacheMode?: CacheMode
   reporter?: RunReporterName
   applicationOutput?: ApplicationOutputOptions
   evidencePersistence?: EvidencePersistencePolicy
@@ -110,11 +112,12 @@ export interface AppsCommandInput {
   all: boolean
 }
 
-export const cacheOperations = ['inspect', 'clear'] as const
+export const cacheOperations = ['inspect', 'clear', 'ls', 'stats'] as const
 export type CacheOperation = (typeof cacheOperations)[number]
 
 export interface CacheCommandInput {
   operation: CacheOperation
+  configPath?: string
 }
 
 export interface DoctorCommandInput extends ProjectCommandInput {

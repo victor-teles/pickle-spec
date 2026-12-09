@@ -1,6 +1,6 @@
 ---
 title: Run in CI
-description: Generate a GitHub Actions workflow or GitLab pipeline that runs Specifications, keeps a CI Execution cache, uploads results, and reports them on the pull request.
+description: Generate a GitHub Actions workflow or GitLab pipeline that replays the committed Execution cache, uploads results, and reports them on the pull request.
 ---
 
 ## Generate the workflow
@@ -25,17 +25,19 @@ The `Pickle Spec` workflow runs on pull requests, on pushes to `main`, and on
 manual runs. Its job runs on `ubuntu-latest`, which includes Google Chrome, and
 does these steps:
 
-1. Check out the repository and set up Bun 1.4.2.
+1. Check out the repository, including the committed `.pickle/cache`, and set
+   up Bun 1.4.2.
 2. Run `bun install --frozen-lockfile`. Commit `bun.lock`, or change this step
    to your package manager.
-3. Restore the CI Execution cache from the GitHub Actions cache.
-4. Run `bunx pickle run --cache-only` and write
+3. Run `bunx pickle run --cache-mode strict` and write
    `pickle-results/junit.xml`, `pickle-results/report.html`,
-   `pickle-results/run.archive.json`, and `pickle-results/summary.md`.
-5. After an Adaptive run, save the Execution cache, even when the run failed.
-6. Upload `pickle-results/` as the `pickle-results` artifact, also when the
+   `pickle-results/run.archive.json`, and `pickle-results/summary.md`. Strict
+   mode makes no model call and writes no cache entry.
+4. After an Adaptive run, upload `.pickle/cache/` as the `pickle-cache`
+   artifact, even when the run failed.
+5. Upload `pickle-results/` as the `pickle-results` artifact, also when the
    run failed.
-7. Run `bunx pickle report github`, also when the run failed. It writes the
+6. Run `bunx pickle report github`, also when the run failed. It writes the
    run summary to the job summary page, with a link to the uploaded artifact.
 
 The job fails when the run exits with a non-zero code: a failed Test result or
@@ -78,40 +80,88 @@ env:
 ```
 
 The name comes from the models in `pickle.config.jsonc`. Add the secret under
-**Settings → Secrets and variables → Actions**. Cache-only runs do not use the
+**Settings → Secrets and variables → Actions**. Strict runs do not use the
 key.
 
 Steps that use [secret handles](/docs/guides/sessions-and-secrets) such as
 `<secret:ADMIN_PASSWORD>` read the value from the environment variable of the
 same name. The generated workflow does not add these variables yet; add each one
-to the `env` block yourself. Cache-only runs still need them.
+to the `env` block yourself. Strict runs still need them.
 
-## Fill the CI Execution cache
+## Share the Execution cache with CI
 
-The Execution cache is local-computer data in `~/.pickle/execution-cache.sqlite`
-and is not in the repository. Entries from your computer do not transfer to CI,
-because each entry is keyed to the project location, the application revision,
-and the execution target profile. The workflow keeps a separate CI copy in the
-GitHub Actions cache.
+CI replays the entries that you record on your computer. This works when the
+project has a `projectId` in `pickle.config.jsonc`. `pickle init` writes a
+generated one:
 
-`--cache-only` never calls a model, so it fails with a cache miss until an
-Adaptive run in CI stores an entry for the same application revision. To fill
-the cache, open **Actions → Pickle Spec → Run workflow** and select
-**adaptive**. The run uses the model key and saves the cache. Caches saved on
-`main` are available to pull requests.
+```jsonc
+{
+  "schemaVersion": 1,
+  "projectId": "shop-3f9a1c2b",
+}
+```
 
-The application revision determines whether a later run can use the entry:
+With a `projectId`, every run also keeps its entries in `.pickle/cache/`, one
+JSON file per Scenario and execution target profile. Commit that directory:
 
-- **Without `applicationRevision`**, runs do not read or write the cache, and
-  `--cache-only` cannot pass. Set `applicationRevision` in `pickle.config.jsonc`.
-- **With `"applicationRevision": "git:HEAD"`**, every new commit is a new
-  application revision. A cache filled for one commit does not apply to the
-  next one. To run Adaptive on new commits, set the repository variable
-  `PICKLE_ADAPTIVE` to `true`. Reruns of the same commit then Replay without
-  inference.
-- **With a deployment identifier**, such as a release tag passed with
-  `--application-revision`, every run against that deployment can Replay with
-  `--cache-only`.
+```bash
+npx pickle run
+git add .pickle/cache
+git commit -m "Record the Execution cache"
+```
+
+CI then replays the entries with no model inference. A checkout at another
+path, a teammate's computer, and CI all use the same entries when they have the
+same `projectId`. Without a `projectId`, entries belong to one checkout, so CI
+has nothing to replay and strict runs fail with a cache miss; `pickle doctor`
+suggests adding one. Give each application its own `projectId`, and never copy
+it to another application.
+
+The files contain the cached actions and the key that applies them. They never
+contain a secret value or text typed from a
+[secret handle](/docs/guides/sessions-and-secrets); a step that types a secret
+stores the handle name, for example `ADMIN_PASSWORD`.
+
+An entry replays only for the same Scenario text, execution target profile, and
+target configuration. For web profiles the target configuration includes
+`baseUrl`, the headless setting, and the browser timeouts, so use the same
+values locally and in CI, for example `http://localhost:3000` with a configured
+`server`.
+
+### Cache modes in CI
+
+When the `CI` environment variable is set and the project has a `projectId`, a
+run is **read-only** by default: it replays entries and may call the model on a
+miss, but it never writes or deletes an entry. A Scenario that would have
+recorded an entry reports the Cache write outcome `would-update`. The generated
+workflow uses **strict** mode, which also fails on a missing or stale entry
+instead of calling the model:
+
+| `--cache-mode` | Model inference on a miss | Writes entries | Default                                  |
+| -------------- | ------------------------- | -------------- | ---------------------------------------- |
+| `read-write`   | yes                       | yes            | locally, and in CI without a `projectId` |
+| `read-only`    | yes                       | no             | in CI with a `projectId`                 |
+| `strict`       | no; the Scenario fails    | no             | never; pass it explicitly                |
+
+`strict` is `--cache-only` that also writes nothing. A strict failure has the
+failure kind `cache-miss` and a named reason, such as `missing-entry` when the
+Scenario changed since the entry was recorded.
+
+### Record entries in CI
+
+To record entries without your computer, open **Actions → Pickle Spec → Run
+workflow** and select **adaptive**. That run uses `--cache-mode read-write` and
+the model key, and uploads `.pickle/cache/` as the `pickle-cache` artifact.
+Download it and commit its files to `.pickle/cache/`. Setting the repository
+variable `PICKLE_ADAPTIVE` to `true` makes every run adaptive.
+
+### Application revision
+
+Entries replay on every application revision by default. Set
+`applicationRevision` only when entries must be recorded again for each
+revision, for example a deployment identifier passed with
+`--application-revision`. With `"applicationRevision": "git:HEAD"`, every new
+commit misses the cache.
 
 See [Adaptive execution and Replay](/docs/guides/replay) for cache identity.
 

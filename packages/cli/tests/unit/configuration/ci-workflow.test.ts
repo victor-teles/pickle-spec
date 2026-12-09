@@ -90,7 +90,7 @@ function step(workflow: Workflow, name: string): WorkflowStep {
   return found
 }
 
-test('initializes a project and writes a cache-only GitHub workflow', async () => {
+test('initializes a project and writes a strict, shared-cache GitHub workflow', async () => {
   const cwd = await projectDirectory()
   await Bun.write(join(cwd, 'bun.lock'), '')
 
@@ -107,25 +107,22 @@ test('initializes a project and writes a cache-only GitHub workflow', async () =
       'actions/checkout@v4',
       'oven-sh/setup-bun@v2',
       'bun install --frozen-lockfile',
-      'actions/cache/restore@v4',
-      expect.stringContaining('bunx pickle run $mode'),
-      'actions/cache/save@v4',
+      expect.stringContaining('bunx pickle run --cache-mode "$mode"'),
+      'actions/upload-artifact@v4',
       'actions/upload-artifact@v4',
       expect.stringContaining('bunx pickle report github'),
     ],
   )
   expect(job.steps[1]?.with).toEqual({ 'bun-version': '1.4.2' })
   const run = step(workflow, 'Run Specifications').run ?? ''
-  expect(run).toContain('mode=--cache-only')
+  expect(run).toContain('mode=strict')
+  expect(run).toContain('mode=read-write')
   expect(run).toContain('--output junit=pickle-results/junit.xml')
   expect(run).toContain('--output html=pickle-results/report.html')
   expect(run).toContain('--output archive=pickle-results/run.archive.json')
-  expect(step(workflow, 'Restore Execution cache').with?.path).toBe(
-    '~/.pickle/execution-cache.sqlite*',
-  )
-  expect(step(workflow, 'Save Execution cache').if).toBe(
-    "always() && env.PICKLE_ADAPTIVE == 'true'",
-  )
+  const recorded = step(workflow, 'Upload recorded Execution cache')
+  expect(recorded.if).toBe("always() && env.PICKLE_ADAPTIVE == 'true'")
+  expect(recorded.with?.path).toBe('.pickle/cache/')
   expect(run).toContain('--output markdown=pickle-results/summary.md')
   const upload = step(workflow, 'Upload Pickle Spec results')
   expect(upload.if).toBe('always()')
@@ -144,6 +141,11 @@ test('initializes a project and writes a cache-only GitHub workflow', async () =
   expect(messages).toContain(
     '  1. Add the repository secret ANTHROPIC_API_KEY: Settings → Secrets and variables → Actions.',
   )
+  expect(messages).toContainEqual(
+    expect.stringContaining(
+      '2. Record the Execution cache: run pickle run locally and commit .pickle/cache',
+    ),
+  )
   expect(messages.at(-1)).toBe(
     '  3. Open a CI failure locally: download the pickle-results artifact, then run pickle import pickle-results/run.archive.json and pickle studio.',
   )
@@ -154,6 +156,7 @@ test('only writes the workflow in an initialized project', async () => {
   await mkdir(join(cwd, 'features'))
   const config = `{
   "schemaVersion": 1,
+  "projectId": "shop-app-1234",
   "applicationRevision": "git:HEAD",
   "executionTargetProfiles": {
     "web": {
@@ -180,7 +183,7 @@ test('only writes the workflow in an initialized project', async () => {
   ])
   expect(messages.join('\n')).toContain('Commit bun.lock')
   expect(messages.join('\n')).toContain(
-    'applicationRevision is "git:HEAD", so every new commit is a new application revision',
+    'applicationRevision is "git:HEAD", so every new commit misses the cache',
   )
 })
 
@@ -193,24 +196,16 @@ test('never overwrites an existing workflow', async () => {
 
   expect(messages).toContain(`Skipped ${workflowPath}: file already exists`)
   expect(await Bun.file(join(cwd, workflowPath)).text()).toBe('name: Mine\n')
-  expect(messages.join('\n')).toContain('Set "applicationRevision"')
+  expect(messages.join('\n')).toContain('Add a unique "projectId"')
 })
 
 const gitlabPath = '.gitlab-ci.yml'
 
-const cacheSchema = z.object({
-  key: z.string(),
-  paths: z.array(z.string()),
-  policy: z.enum(['pull', 'pull-push']),
-  when: z.string().optional(),
-})
-
 const gitlabJobSchema = z.object({
   extends: z.literal('.pickle'),
   rules: z.array(z.object({ if: z.string() })),
-  cache: cacheSchema,
   script: z.array(z.string()),
-  after_script: z.array(z.string()).optional(),
+  artifacts: z.object({ paths: z.array(z.string()) }).optional(),
 })
 
 const gitlabPipelineSchema = z.object({
@@ -229,7 +224,7 @@ const gitlabPipelineSchema = z.object({
   'pickle-adaptive': gitlabJobSchema,
 })
 
-test('writes a GitLab pipeline that parses and runs cache-only by default', async () => {
+test('writes a GitLab pipeline that parses and runs strict by default', async () => {
   const cwd = await projectDirectory()
   await Bun.write(join(cwd, 'bun.lock'), '')
 
@@ -251,16 +246,13 @@ test('writes a GitLab pipeline that parses and runs cache-only by default', asyn
   expect(pipeline['pickle-adaptive'].rules).toEqual([
     { if: '$PICKLE_ADAPTIVE == "true"' },
   ])
-  expect(pipeline.pickle.cache.policy).toBe('pull')
-  expect(pipeline['pickle-adaptive'].cache).toMatchObject({
-    policy: 'pull-push',
-    when: 'always',
-  })
+  expect(pipeline['pickle-adaptive'].artifacts?.paths).toContain(
+    '.pickle/cache/',
+  )
   const script = pipeline.pickle.script.join('\n')
   const adaptiveScript = pipeline['pickle-adaptive'].script.join('\n')
-  expect(script).toContain('bunx pickle run --cache-only')
-  expect(adaptiveScript).toContain('bunx pickle run')
-  expect(adaptiveScript).not.toContain('--cache-only')
+  expect(script).toContain('bunx pickle run --cache-mode strict')
+  expect(adaptiveScript).toContain('bunx pickle run --cache-mode read-write')
   for (const output of [
     '--output junit=pickle-results/junit.xml',
     '--output markdown=pickle-results/summary.md',
@@ -268,16 +260,16 @@ test('writes a GitLab pipeline that parses and runs cache-only by default', asyn
     expect(script).toContain(output)
     expect(adaptiveScript).toContain(output)
   }
-  expect(pipeline['pickle-adaptive'].after_script).toEqual([
-    'cp ~/.pickle/execution-cache.sqlite* .pickle-cache/',
-  ])
+  expect(source).not.toContain('~/.pickle')
   expect(source).not.toContain('ANTHROPIC_API_KEY')
   expect(source).not.toMatch(/sk-|api[_-]?key\s*:\s*[^$\s]/i)
   const steps = messages.join('\n')
   expect(steps).toContain(
     'Add the masked CI/CD variable ANTHROPIC_API_KEY: Settings → CI/CD → Variables.',
   )
-  expect(steps).toContain('Add .pickle-cache/ to .gitignore.')
+  expect(steps).toContain(
+    'PICKLE_ADAPTIVE set to true and commit .pickle/cache',
+  )
   expect(steps).not.toContain('Actions →')
 })
 

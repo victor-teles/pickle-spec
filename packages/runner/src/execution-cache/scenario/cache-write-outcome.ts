@@ -15,11 +15,17 @@ import type { CacheWriteOutcome } from '../execution-cache'
 export function derivedCacheWrite(
   events: readonly RunEvent[],
   attempt: ScenarioAttempt,
+  readOnly = false,
 ): CacheWriteOutcome {
   if (events.some((event) => event.type === 'cache-written')) return 'saved'
   const stop = attempt.replayStop
-  // An entry-level `invalid-entry` (no step) means the runner deleted it.
-  if (stop?.reason === 'invalid-entry' && stop.stepIndex === undefined) {
+  // An entry-level `invalid-entry` (no step) means the runner deleted it,
+  // unless the store is read-only.
+  if (
+    !readOnly &&
+    stop?.reason === 'invalid-entry' &&
+    stop.stepIndex === undefined
+  ) {
     return 'evicted'
   }
   if (!events.some((event) => event.type === 'cache-hit')) return 'not-written'
@@ -43,6 +49,10 @@ export function withCacheWrite(
     return result
   }
   return withFinalAttempt(result, {
-    cacheWrite: derivedCacheWrite(events, attempt),
+    cacheWrite: derivedCacheWrite(
+      events,
+      attempt,
+      input.executionCache.store.readOnly,
+    ),
   })
 }
