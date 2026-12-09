@@ -17,9 +17,20 @@ export {
   webProfiles,
 } from './src/adapter/configuration/web-options'
 export {
+  browserModelApiKeyEnvNames,
+  browserModelLabel,
+  browserModelNeedsApiKey,
   modelApiKeyEnvNames,
   modelApiKeyProviders,
 } from './src/adapter/session/web-browser-options'
+export type {
+  ModelCheckResult,
+  ModelCheckStatus,
+} from './src/adapter/models/model-check'
+export {
+  checkModelAccess,
+  modelCheckCost,
+} from './src/adapter/models/model-check'
 export type { WebLogicalSession } from './src/adapter/session/web-pool'
 export {
   IsolationVerificationError,

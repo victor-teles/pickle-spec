@@ -49,6 +49,8 @@ export type DoctorCheck =
       title: string
       detail: string
       profileIds?: readonly string[]
+      /** Shown without `--verbose`: the user asked for this check. */
+      requested?: boolean
     }
   | {
       kind: 'failed'
@@ -66,6 +68,7 @@ export type DoctorCheck =
 const diagnosticTitles = new Map(
   Object.entries({
     'web.model-credential': 'Model API key',
+    'web.model-check': 'Model check',
     'web.application': 'Application URL',
     'web.local-browser': 'Local browser',
     'web.browserbase': 'Browserbase configuration',
@@ -74,6 +77,9 @@ const diagnosticTitles = new Map(
     'mobile.ios-simulator': 'iOS Simulator',
   }),
 )
+
+/** Checks that run only on request; their results always print. */
+const requestedChecks = new Set(['web.model-check'])
 
 function checkWord(count: number): string {
   return count === 1 ? 'check' : 'checks'
@@ -119,6 +125,7 @@ export function doctorChecks(report: DoctorReport): DoctorCheck[] {
         title,
         detail: item.diagnostic.message,
         profileIds: item.profileIds,
+        requested: requestedChecks.has(item.diagnostic.id),
       })
     } else {
       checks.push({
@@ -171,7 +178,7 @@ function checkLines(
   colors: Colors,
 ): string[] {
   if (check.kind === 'passed') {
-    if (!options.verbose) return []
+    if (!options.verbose && !check.requested) return []
     const profiles = check.profileIds
       ? ` ${profileLabel(check.profileIds)}`
       : ''

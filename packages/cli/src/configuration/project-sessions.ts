@@ -1,4 +1,5 @@
 import {
+  modelBudgetTagErrors,
   type Specification,
   sessionWarnings,
   setupSessionNames,
@@ -7,16 +8,20 @@ import {
 import type { PickleConfig } from './config'
 
 /**
- * Lists session and secret handle errors for the project: the Specification
- * rules plus `sessions` configuration entries that name no setup Scenario.
+ * Lists session, secret handle, and budget tag errors for the project: the
+ * Specification rules plus `sessions` configuration entries that name no
+ * setup Scenario.
  */
 export function projectSessionErrors(
   specifications: readonly Specification[],
   config: Pick<PickleConfig, 'secrets' | 'sessions'>,
 ): string[] {
-  const errors = validateSessionsAndSecrets(specifications, {
-    declaredSecrets: Object.keys(config.secrets ?? {}),
-  })
+  const errors = [
+    ...validateSessionsAndSecrets(specifications, {
+      declaredSecrets: Object.keys(config.secrets ?? {}),
+    }),
+    ...modelBudgetTagErrors(specifications),
+  ]
   const setups = new Set(setupSessionNames(specifications))
   for (const name of Object.keys(config.sessions ?? {})) {
     if (setups.has(name)) continue

@@ -131,6 +131,7 @@ async function finishAttempt(
       ? undefined
       : executionMode,
     inferenceCount: context.completion?.inferenceCount ?? 0,
+    failureKind: context.progress.failureKind,
     fidelityPolicy: context.input.adapter.fidelityPolicy,
     message: context.message,
     diagnostics:

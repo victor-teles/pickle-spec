@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { abortError, withAbort } from '../adapter/automation/abort'
 import {
   launchStagehandBrowser,
-  stagehandModelConfig,
+  stagehandModelFor,
 } from '../adapter/automation/stagehand-factory'
 import type { BrowserOptions } from '../adapter/configuration/web-options'
 
@@ -60,10 +60,7 @@ export function createWebAuthoringModel(
           Stagehand.create({
             browser,
             logging: { level: 'off', format: 'json' },
-            model: stagehandModelConfig(
-              options.browser.modelName,
-              options.browser.modelApiKey,
-            ),
+            model: stagehandModelFor(options.browser),
             systemPrompt: request.systemPrompt,
             selfHeal: false,
             cache: false,

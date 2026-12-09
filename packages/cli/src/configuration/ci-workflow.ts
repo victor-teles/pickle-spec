@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { modelApiKeyEnvNames } from '@pickle-spec/web'
+import { browserModelApiKeyEnvNames } from '@pickle-spec/web'
 import { loadConfig, type PickleConfig, webProfileOptions } from './config'
 
 export const ciProviders = ['github', 'gitlab'] as const
@@ -173,7 +173,7 @@ ${outputs('      ')}
 
 function modelKeyNames(config: PickleConfig): string[] {
   const names = webProfileOptions(config).flatMap(({ web }) =>
-    modelApiKeyEnvNames(web.browser?.modelName).slice(0, 1),
+    browserModelApiKeyEnvNames(web.browser).slice(0, 1),
   )
   return [...new Set(names)]
 }

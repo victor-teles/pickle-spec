@@ -30,6 +30,12 @@ export interface WebActResult {
   message?: string
 }
 
+/** Model use that an automation context reported so far. */
+export interface WebModelUsage {
+  /** Input plus output tokens, as the model reported them. */
+  totalTokens: number
+}
+
 export interface WebVerificationResult {
   meetsExpectation: boolean
   actualState: string
@@ -152,6 +158,8 @@ export interface WebAutomation {
   startRecording?(path: string): Promise<void>
   stopRecording?(): Promise<TestArtifact>
   readIsolationState(): Promise<WebIsolationState>
+  /** Tokens the model reported for this context, when the model reports usage. */
+  modelUsage?(): WebModelUsage
   consumeEvidence?(): CollectedWebEvidence | Promise<CollectedWebEvidence>
   close(): Promise<void>
 }

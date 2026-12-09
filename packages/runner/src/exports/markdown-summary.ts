@@ -176,6 +176,9 @@ function failureKindLabel(result: TestResult): string {
   if (finalScenarioAttempt(result).failureKind === 'cache-miss') {
     return 'cache miss (fill the Execution cache in Adaptive mode)'
   }
+  if (finalScenarioAttempt(result).failureKind === 'budget-exceeded') {
+    return 'model budget exceeded (raise the budget or simplify the Scenario)'
+  }
   return 'application failure'
 }
 

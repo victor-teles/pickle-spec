@@ -5,6 +5,7 @@ import {
   type CredentialStore,
   StudioConfigConflictError,
 } from '@pickle-spec/studio'
+import { checkModelAccess } from '@pickle-spec/web'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { configRevision, loadConfig } from '../../../src/configuration/config'
 import {
@@ -261,17 +262,47 @@ describe('patchStudioConfig', () => {
   })
 })
 
+/**
+ * The real model check with a stand-in for the provider: it accepts only
+ * `sk-unit-secret` and records each request it receives.
+ */
+function anthropicStub() {
+  const requests: { url: string; key: string | null }[] = []
+  const fakeFetch = async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    const key = new Headers(init?.headers).get('x-api-key')
+    requests.push({ url: String(input), key })
+    return key === 'sk-unit-secret'
+      ? Response.json({ content: [{ type: 'text', text: 'OK' }] })
+      : Response.json(
+          { error: { message: `invalid x-api-key ${key}` } },
+          { status: 401 },
+        )
+  }
+  return {
+    requests,
+    check: (browser: Parameters<typeof checkModelAccess>[0]) =>
+      checkModelAccess(browser, fakeFetch as typeof fetch),
+  }
+}
+
 describe('Studio credentials', () => {
-  test('stores the key under the provider variable and reports only presence', async () => {
+  test('stores the key under the provider variable and Test key makes one real check', async () => {
     await writeConfig(commentedConfig)
     const credentials = memoryCredentials()
     const context = { root, credentials }
+    const provider = anthropicStub()
 
-    const blocked = await testStudioCredentials(context)
+    const blocked = await testStudioCredentials(context, provider.check)
+    expect(provider.requests).toEqual([])
     expect(blocked.ready).toBe(false)
     expect(blocked.results[0]).toMatchObject({
       profileIds: ['web'],
       status: 'blocked',
+      message:
+        'No API key for model "anthropic/claude-sonnet-4-6", so no request was sent.',
     })
     expect(blocked.results[0]?.remediation).toContain('ANTHROPIC_API_KEY')
 
@@ -287,18 +318,47 @@ describe('Studio credentials', () => {
     expect(written).not.toContain('sk-unit-secret')
     expect(written).toContain('// default provider')
 
-    const ready = await testStudioCredentials(context)
+    const ready = await testStudioCredentials(context, provider.check)
+    expect(provider.requests).toEqual([
+      {
+        url: 'https://api.anthropic.com/v1/messages',
+        key: 'sk-unit-secret',
+      },
+    ])
     expect(ready).toEqual({
       ready: true,
       results: [
         {
           profileIds: ['web'],
           status: 'ready',
-          message: 'A model API key is available.',
+          message:
+            'Model "anthropic/claude-sonnet-4-6" answered and accepted the API key.',
         },
       ],
     })
     expect(JSON.stringify(ready)).not.toContain('sk-unit-secret')
+  })
+
+  test('reports a rejected key without echoing it', async () => {
+    await writeConfig(commentedConfig)
+    const credentials = memoryCredentials()
+    const context = { root, credentials }
+    await saveStudioCredential(context, {
+      name: 'ANTHROPIC_API_KEY',
+      secret: 'sk-revoked-secret',
+    })
+
+    const result = await testStudioCredentials(context, anthropicStub().check)
+
+    expect(result.ready).toBe(false)
+    expect(result.results[0]).toMatchObject({
+      profileIds: ['web'],
+      status: 'blocked',
+      message:
+        'The provider rejected the API key for model "anthropic/claude-sonnet-4-6" (HTTP 401): invalid x-api-key <redacted>',
+    })
+    expect(result.results[0]?.remediation).toContain('Replace the key')
+    expect(JSON.stringify(result)).not.toContain('sk-revoked-secret')
   })
 
   test('reports a blocked check when no web profile uses a model', async () => {

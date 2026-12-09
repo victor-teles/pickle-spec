@@ -54,6 +54,7 @@ export type {
   ScenarioAttemptSession,
   ScenarioApiOptions,
   ScenarioSessionInput,
+  ScenarioFailureKind,
   ScenarioSessionOutcome,
   ScenarioSessionRole,
   SecretValues,
@@ -111,6 +112,7 @@ export {
   isFlakyResult,
   isSessionRefreshAttempt,
   isSetupAttempt,
+  scenarioFailureKinds,
   scenarioSessionOutcomes,
   scenarioSessionRoles,
   runScenario,
@@ -134,6 +136,19 @@ export {
   validateTargetSelection,
 } from './src/execution/run-scenarios'
 export type { FailureLimit } from './src/execution/failure-limit'
+export type {
+  ModelBudget,
+  ModelBudgetLimit,
+  ModelBudgetMeter,
+  ResolvedModelBudget,
+  ResolvedModelBudgetLimit,
+} from './src/execution/model-budget'
+export {
+  createModelBudgetMeter,
+  findModelBudgetExceeded,
+  ModelBudgetExceededError,
+  resolveModelBudget,
+} from './src/execution/model-budget'
 export { createFailureLimit } from './src/execution/failure-limit'
 export type {
   PauseGate,

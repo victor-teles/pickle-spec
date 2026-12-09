@@ -82,6 +82,7 @@ interface AppsOptions {
 interface DoctorOptions extends ProjectOptions {
   verbose?: boolean
   checkUpdates?: boolean
+  checkModel?: boolean
 }
 
 function exportOutput(
@@ -349,6 +350,10 @@ function addDoctorCommand(
       '--check-updates',
       'compare the CLI with the latest release on the npm registry',
     )
+    .option(
+      '--check-model',
+      'send one short request to each configured model to check its key (billed by your provider)',
+    )
     .allowExcessArguments(false)
   doctor.action(async () => {
     const options = doctor.opts<DoctorOptions>()
@@ -357,6 +362,7 @@ function addDoctorCommand(
         ...projectInput(options),
         verbose: options.verbose ?? false,
         checkUpdates: options.checkUpdates ?? false,
+        checkModel: options.checkModel ?? false,
       }),
     )
   })

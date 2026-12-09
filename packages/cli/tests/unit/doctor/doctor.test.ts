@@ -36,13 +36,16 @@ const offlineAbout = {
   async packageManager(): Promise<never> {
     throw new Error('doctor must not detect the package manager')
   },
+  async checkModels(): Promise<never> {
+    throw new Error('doctor must not call a model without --check-model')
+  },
 }
 
 test('validates statically before diagnosing and reports unchecked custom adapters', async () => {
   const calls: string[] = []
   const output: string[] = []
   const exitCode = await runDoctorCommand(
-    { verbose: false, checkUpdates: false },
+    { verbose: false, checkUpdates: false, checkModel: false },
     {
       cwd: '/project',
       async check() {
@@ -123,7 +126,7 @@ test('renders remediation and returns 2 for blocked environments', async () => {
   }
   const output: string[] = []
   const exitCode = await runDoctorCommand(
-    { verbose: false, checkUpdates: false },
+    { verbose: false, checkUpdates: false, checkModel: false },
     {
       cwd: '/project',
       async check() {},
@@ -188,7 +191,7 @@ test('reports invalid project files together with setup and environment checks',
   const output: string[] = []
 
   const exitCode = await runDoctorCommand(
-    { verbose: false, checkUpdates: false },
+    { verbose: false, checkUpdates: false, checkModel: false },
     {
       cwd: '/project',
       async check() {
@@ -252,7 +255,7 @@ test('skips environment checks when the configuration cannot load', async () => 
   const output: string[] = []
 
   const exitCode = await runDoctorCommand(
-    { verbose: false, checkUpdates: false },
+    { verbose: false, checkUpdates: false, checkModel: false },
     {
       cwd: '/project',
       async check() {

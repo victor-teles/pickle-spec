@@ -24,6 +24,7 @@ import type {
 import { browserOptionsForSession } from './web-browser-options'
 import { parseWebSessionState } from './web-session-state'
 import { createWebLiveSession } from './web-live-session'
+import { budgetedAutomation, webModelBudget } from './web-model-budget'
 import type { WebProcessPool } from './web-pool'
 
 export interface WebAdapterBehavior {
@@ -223,6 +224,7 @@ export async function openWebSession(
     context.options,
     context.requireProviderApiKey,
   )
+  const budget = webModelBudget(context.options, input)
   const logicalSession = await context.pool.openLogicalSession(
     browserOptions,
     input.signal,
@@ -230,7 +232,7 @@ export async function openWebSession(
     executionMode,
     liveViewportSink(context.behavior, input),
   )
-  const automation = logicalSession.automation
+  const automation = budgetedAutomation(logicalSession.automation, budget)
   const { close, markInterrupted } = sessionCloser(
     input,
     automation,

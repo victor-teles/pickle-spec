@@ -1,5 +1,9 @@
 import type { ScenarioStep } from '@pickle-spec/spec'
 import { z } from 'zod'
+import {
+  type ScenarioFailureKind,
+  scenarioFailureKinds,
+} from '../execution/contracts/test-result-types'
 import type { ExecutionPlanStepDisplay } from '../execution-plans/execution-plan-display'
 
 type JsonCachePayload = z.core.util.JSONType
@@ -140,7 +144,7 @@ export type ExecutionCacheTerminalOutcome = {
   state: 'passed' | 'failed' | 'skipped' | 'infrastructure-error'
   cacheOutcome: TerminalCacheOutcome
   cacheUncacheableReason?: ExecutionCacheUncacheableReason
-  failureKind?: 'cache-miss'
+  failureKind?: ScenarioFailureKind
 }
 
 export type SerializedExecutionCacheTerminalOutcome = {
@@ -305,7 +309,7 @@ const executionCacheTerminalOutcomeSchema = z.strictObject({
   cacheUncacheableReason: z
     .enum(executionCacheUncacheableReasonValues)
     .optional(),
-  failureKind: z.literal('cache-miss').optional(),
+  failureKind: z.enum(scenarioFailureKinds).optional(),
 })
 
 export function serializeExecutionCacheTerminalOutcome(

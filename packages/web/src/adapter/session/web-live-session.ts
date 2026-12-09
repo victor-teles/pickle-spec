@@ -22,6 +22,7 @@ import {
 import { abortError, isAbortError } from '../automation/abort'
 import type { WebAutomation } from '../automation/web-automation'
 import type { WebAdapterOptions } from '../configuration/web-options'
+import { rethrowModelBudgetExceeded } from './web-model-budget'
 
 type FinishStep = (
   execution: StepExecution,
@@ -241,6 +242,7 @@ async function executeLiveStep(
     return state.finish(execution, step)
   } catch (error) {
     if (isAbortError(error, operationSignal)) throw abortError()
+    rethrowModelBudgetExceeded(error)
     const capturedAction = capturedActionFromError(error)
     return state.finish(
       {

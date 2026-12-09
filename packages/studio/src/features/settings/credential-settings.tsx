@@ -51,8 +51,23 @@ function providerOptions(
   ]
 }
 
+/**
+ * The key variable of a model outside the provider list, such as an
+ * OpenAI-compatible endpoint with its own `apiKeyEnv`.
+ */
+function customModelVariable(project: ConfigurableProject): string | undefined {
+  const profile = project.webProfiles?.[0]
+  const provider = providerOf(profile?.effectiveModelName)
+  const providers = project.modelProviders ?? []
+  if (!profile || providers.some((item) => item.id === provider)) {
+    return undefined
+  }
+  return profile.credentialVariables[0]
+}
+
 function initialProvider(project: ConfigurableProject): string {
   const providers = project.modelProviders ?? []
+  if (customModelVariable(project)) return otherProvider
   const configured =
     providerOf(project.webProfiles?.[0]?.effectiveModelName) ??
     project.model?.provider
@@ -148,7 +163,9 @@ function useCredentialEditor(project: ConfigurableProject) {
       providers.find((item) => item.id === initialProvider(project))
         ?.variables[0] ?? '',
   )
-  const [customName, setCustomName] = useState('')
+  const [customName, setCustomName] = useState(
+    () => customModelVariable(project) ?? '',
+  )
   const [secret, setSecret] = useState('')
   const variables =
     providers.find((item) => item.id === provider)?.variables ?? []
@@ -311,7 +328,8 @@ export function CredentialSettings<T extends ConfigurableProject>(
           Test key
         </Button>
         <p className="text-xs text-muted-foreground">
-          Test key runs the model key check from pickle doctor.
+          Test key sends one short request to each configured model (about 15
+          input tokens and a one-word reply), billed by your provider.
         </p>
       </div>
       <CredentialCheckResults check={check} testing={testing} />
