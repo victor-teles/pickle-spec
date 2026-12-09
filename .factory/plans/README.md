@@ -577,8 +577,24 @@ Not fixed: this is a dependency decision for the owner.
   - web integration: 15 pass, 2 skipped, including real Stagehand on bundled Chromium with zod 4.6.6;
   - Studio build and docs `verify:content` pass.
 - **`bun audit`:** nothing flagged for zod, seroval, TanStack or Next. 47 advisories remain, all already present at `9f4d54c`:
-  - `vitest` 5.0.0 → `tinypool` 2.1.0 (2 critical) and `@vitest/mocker`;
+  - `oxfmt` 0.60.0 → `tinypool` 2.1.0 (2 critical; first listed under vitest by mistake) and `vitest` 5.0.0 → `@vitest/mocker`;
   - `monaco-editor` → `dompurify` 3.4.8;
   - `agent-device` → `@limrun/api` → `undici` 7.24/7.29;
   - `@cucumber/messages` → `uuid` 9/10;
   - `minimatch` 10.2.6.
+
+**Vitest and tinypool fixed (2026-12-08, owner: "fix vitest").**
+
+- **Vitest.** The catalog `vitest` goes from 5.0.0 to 5.0.5, the latest patch on 5.0. This fixes GHSA-qxg6-89mg-rqv8 and GHSA-xp26-3454-mjgp in `@vitest/mocker`. It stays on 5.0 because the test scripts use experimental vitest flags. The guard in `scripts/verify-vitest-migration.ts` now expects 5.0.5. The runner peer range `^5.0.0` is unchanged.
+- **tinypool.** The 2 critical advisories (GHSA-5gmw-xhrv-c9v3 and GHSA-85c8-ppgw-ccpr) come from `oxfmt` 0.60.0, which pins `tinypool` 2.1.0. A root override, `"tinypool": "^2.2.0"`, replaces it. Upgrading `oxfmt` to 0.70 or later instead would risk reformatting the repo. The formatter still passes `--check` on all files.
+- **Checks:**
+  - root lint, typecheck and test pass;
+  - CLI integration: 361 tests plus confidentiality 1;
+  - web integration: 15 passed, 2 skipped;
+  - mobile integration: 10;
+  - docs `verify:content` passes.
+- **`bun audit`:** 43 advisories remain (11 high, 21 moderate, 11 low), none critical:
+  - `undici`, through `agent-device` → `@limrun/api`;
+  - `dompurify`, through `monaco-editor`;
+  - `uuid`, through `@cucumber/messages`;
+  - `minimatch`.
