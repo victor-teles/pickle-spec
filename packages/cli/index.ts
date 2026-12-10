@@ -1,4 +1,5 @@
 export type { PickleConfig, ServerConfig } from './src/configuration/config'
+export { defineConfig } from './src/configuration/config'
 export type {
   BrowserProvider,
   BrowserProviderCheckContext,

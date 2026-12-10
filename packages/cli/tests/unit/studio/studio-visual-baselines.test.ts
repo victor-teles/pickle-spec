@@ -195,13 +195,13 @@ test('refuses baselines that resolve outside the project', async () => {
 test('refuses a recorded baseline path that does not match its Specification', async () => {
   await persistedRun(
     differentStep(await sourceScreenshot(), {
-      baseline: 'pickle.config.jsonc',
+      baseline: 'pickle.config.ts',
     }),
   )
   const gateway = createStudioVisualBaselineGateway(root)
 
   await expect(gateway.accept(request())).rejects.toThrow(
-    'The recorded baseline pickle.config.jsonc does not match its Specification and profile',
+    'The recorded baseline pickle.config.ts does not match its Specification and profile',
   )
 })
 

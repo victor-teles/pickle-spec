@@ -7,7 +7,7 @@ import {
 import { resolveProjectChangedPaths } from '../changed-paths'
 import type { RunCommandInput } from '../command-inputs'
 import {
-  defaultConfigFile,
+  resolveConfigFile,
   defaultExtensionsFile,
   defaultSpecificationGlob,
   type PickleConfig,
@@ -71,7 +71,7 @@ async function changedSpecifications<Input extends NarrowedRunInput>(
   const changed = await resolveProjectChangedPaths(root, ref)
   const changedPaths = new Set(changed.paths)
   const configurationFiles = [
-    projectPath(root, args.configPath ?? defaultConfigFile),
+    projectPath(root, await resolveConfigFile(root, args.configPath)),
     projectPath(root, args.extensionsPath ?? defaultExtensionsFile),
   ]
   const changedConfiguration = configurationFiles.filter((path) =>

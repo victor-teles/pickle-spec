@@ -71,36 +71,38 @@ Feature: Shopping cart
 
 ## Move the configuration
 
-Map `playwright.config.ts` settings to `pickle.config.jsonc`:
+Map `playwright.config.ts` settings to `pickle.config.ts`:
 
-```jsonc
-{
-  "schemaVersion": 1,
-  "specifications": "features/**/*.feature",
-  "executionTargetProfiles": {
-    "web": {
-      "adapter": "web",
-      "web": {
-        "baseUrl": "http://localhost:3000",
-        "browser": {
-          "environment": "local",
-          "modelName": "anthropic/claude-sonnet-4-6",
-          "headless": true,
+```ts
+import type { PickleConfig } from "@pickle-spec/cli";
+
+export default {
+  schemaVersion: 1,
+  specifications: "features/**/*.feature",
+  executionTargetProfiles: {
+    web: {
+      adapter: "web",
+      web: {
+        baseUrl: "http://localhost:3000",
+        browser: {
+          environment: "local",
+          modelName: "anthropic/claude-sonnet-4-6",
+          headless: true,
         },
       },
     },
   },
-  "server": {
-    "command": "npm run start",
-    "url": "http://localhost:3000",
+  server: {
+    command: "npm run start",
+    url: "http://localhost:3000",
   },
-  "projectId": "shop-3f9a1c2b",
-  "execution": {
-    "infrastructureRetries": 1,
-    "functionalRetries": 1,
+  projectId: "shop-3f9a1c2b",
+  execution: {
+    infrastructureRetries: 1,
+    functionalRetries: 1,
   },
-  "concurrency": 2,
-}
+  concurrency: 2,
+} satisfies PickleConfig;
 ```
 
 The first run of each Scenario is Adaptive and needs the key for the configured

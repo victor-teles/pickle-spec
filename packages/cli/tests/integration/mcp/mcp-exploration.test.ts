@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { requiredValue } from '../../../src/required-value'
 import { fakeFactory, shop } from '../explore/shop-fixture'
 import { type McpToolCallResult, startMcpClient } from './mcp-client'
+import { writeConfigFile } from '../../support/config-file'
 
 /**
  * `start_exploration` over stdio JSON-RPC against the planted-bug shop, with
@@ -19,22 +20,19 @@ const modelKeyCanary = `mcp-explore-key-${crypto.randomUUID()}`
 async function createProject(name: string, baseUrl: string): Promise<string> {
   const root = join(workspace, name)
   await mkdir(join(root, 'features'), { recursive: true })
-  await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfiles: {
+  await writeConfigFile(root, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfiles: {
+      web: {
+        adapter: 'web',
         web: {
-          adapter: 'web',
-          web: {
-            baseUrl,
-            browser: { modelName: 'anthropic/claude-sonnet-4-6' },
-          },
+          baseUrl,
+          browser: { modelName: 'anthropic/claude-sonnet-4-6' },
         },
       },
-    }),
-  )
+    },
+  })
   await Bun.write(join(root, 'pickle.extensions.ts'), fakeFactory)
   return root
 }

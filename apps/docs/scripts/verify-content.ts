@@ -82,7 +82,7 @@ const quickStart = await Bun.file(
 ).text()
 for (const requiredText of [
   'pickle init',
-  'examples/web-quick-start/pickle.config.jsonc',
+  'examples/web-quick-start/pickle.config.ts',
   'examples/web-quick-start/features/example.feature',
   'npx pickle doctor',
   'npx pickle run',
@@ -94,9 +94,9 @@ for (const requiredText of [
 }
 
 const exampleConfig = await Bun.file(
-  resolve(docsRoot, 'examples/web-quick-start/pickle.config.jsonc'),
+  resolve(docsRoot, 'examples/web-quick-start/pickle.config.ts'),
 ).text()
-if (!exampleConfig.includes('"executionTargetProfiles"')) {
+if (!exampleConfig.includes('executionTargetProfiles:')) {
   throw new Error(
     'Web quick-start config must use named execution target profiles',
   )

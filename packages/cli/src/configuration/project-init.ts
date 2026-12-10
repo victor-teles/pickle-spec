@@ -6,7 +6,8 @@ import { z } from 'zod'
 import { type AgentClient, initializeAgentFiles } from '../agents/agent-setup'
 import { type CiProvider, initializeCiWorkflow } from './ci-workflow'
 import {
-  defaultConfigFile,
+  assertNoUnsupportedConfigFile,
+  resolveConfigFile,
   defaultExtensionsFile,
   defaultSpecificationGlob,
 } from './config'
@@ -205,14 +206,30 @@ async function projectAnswers(
   return promptForAnswers(defaults, detectedServer)
 }
 
+/** A single-quoted TypeScript string literal. */
+function quoted(value: string): string {
+  return `'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
+}
+
+function configurationModule(body: string): string {
+  return `import type { PickleConfig } from '@pickle-spec/cli'
+
+// Pickle Spec project configuration.
+export default {
+  schemaVersion: 1,
+  specifications: ${quoted(defaultSpecificationGlob)},${body}
+} satisfies PickleConfig
+`
+}
+
 function serverConfiguration(answers: ProjectAnswers): string {
   if (!answers.server) return ''
   return `
   // Starts the application when it is not already running at the URL.
-  "server": {
-    "command": ${JSON.stringify(answers.server.command)},
-    "url": ${JSON.stringify(answers.url)},
-    "reuseExisting": true
+  server: {
+    command: ${quoted(answers.server.command)},
+    url: ${quoted(answers.url)},
+    reuseExisting: true,
   },`
 }
 
@@ -220,39 +237,29 @@ function projectIdConfiguration(projectId: string): string {
   return `
   // Identifies this application's Execution cache. Checkouts and CI runs with
   // the same id replay entries from .pickle/cache; keep it unique per app.
-  "projectId": ${JSON.stringify(projectId)},`
+  projectId: ${quoted(projectId)},`
 }
 
 function webConfiguration(answers: ProjectAnswers): string {
-  return `{
-  // Pickle Spec project configuration.
-  "schemaVersion": 1,
-  "specifications": "${defaultSpecificationGlob}",${projectIdConfiguration(answers.projectId)}${serverConfiguration(answers)}
-  "executionTargetProfiles": {
-    "web": {
-      "adapter": "web",
-      "web": {
-        "baseUrl": ${JSON.stringify(answers.url)},
-        "browser": {
-          "modelName": ${JSON.stringify(answers.model)}
-        }
-      }
-    }
-  }
-}
-`
+  return configurationModule(`${projectIdConfiguration(answers.projectId)}${serverConfiguration(answers)}
+  executionTargetProfiles: {
+    web: {
+      adapter: 'web',
+      web: {
+        baseUrl: ${quoted(answers.url)},
+        browser: {
+          modelName: ${quoted(answers.model)},
+        },
+      },
+    },
+  },`)
 }
 
 function customConfiguration(projectId: string): string {
-  return `{
-  // Pickle Spec project configuration.
-  "schemaVersion": 1,
-  "specifications": "${defaultSpecificationGlob}",${projectIdConfiguration(projectId)}
-  "executionTargetProfiles": {
-    "custom": { "adapter": "custom" }
-  }
-}
-`
+  return configurationModule(`${projectIdConfiguration(projectId)}
+  executionTargetProfiles: {
+    custom: { adapter: 'custom' },
+  },`)
 }
 
 function decodeHtmlText(value: string): string {
@@ -335,7 +342,12 @@ async function initializeWebProject(
   const answers = await projectAnswers(cwd, options)
   const nextSteps: string[] = []
   const envNames = modelApiKeyEnvNames(answers.model)
-  await writeNewFile(cwd, defaultConfigFile, webConfiguration(answers), report)
+  await writeNewFile(
+    cwd,
+    await resolveConfigFile(cwd),
+    webConfiguration(answers),
+    report,
+  )
   if (await hasSpecifications(cwd)) {
     report(`Skipped ${exampleSpecificationPath}: Specifications already exist`)
   } else {
@@ -371,7 +383,7 @@ async function initializeCustomProject(
 ): Promise<string[]> {
   await writeNewFile(
     cwd,
-    defaultConfigFile,
+    await resolveConfigFile(cwd),
     customConfiguration(generatedProjectId(cwd)),
     report,
   )
@@ -395,9 +407,10 @@ export async function initializeProject(
 ): Promise<void> {
   const cwd = resolve(options.cwd ?? process.cwd())
   const report = options.report ?? console.log
+  await assertNoUnsupportedConfigFile(cwd)
   const initialized =
     (options.ci !== undefined || options.agent !== undefined) &&
-    (await Bun.file(resolve(cwd, defaultConfigFile)).exists())
+    (await Bun.file(resolve(cwd, await resolveConfigFile(cwd))).exists())
   if (!initialized) {
     const nextSteps =
       options.adapter === 'custom'

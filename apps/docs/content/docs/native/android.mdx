@@ -25,22 +25,24 @@ Add `--all` to include system applications.
 
 Android Emulator is the default mobile execution target.
 
-```jsonc
-{
-  "schemaVersion": 1,
-  "specifications": "features/**/*.feature",
-  "executionTargetProfiles": {
-    "android": {
-      "adapter": "mobile",
-      "mobile": {
-        "application": {
-          "id": "com.example.checkout",
+```ts
+import type { PickleConfig } from "@pickle-spec/cli";
+
+export default {
+  schemaVersion: 1,
+  specifications: "features/**/*.feature",
+  executionTargetProfiles: {
+    android: {
+      adapter: "mobile",
+      mobile: {
+        application: {
+          id: "com.example.checkout",
         },
       },
     },
   },
-  "applicationRevision": "checkout-local",
-}
+  applicationRevision: "checkout-local",
+} satisfies PickleConfig;
 ```
 
 Add `application.binaryPath` only when every logical Scenario session should reinstall the application. Reinstalling removes the existing Android application data.

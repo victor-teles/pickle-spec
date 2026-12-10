@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { openTestRunStore } from '@pickle-spec/runner'
 import type { Browser, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { configFileName } from '../../support/config-file'
 import { StudioBrowserFixture } from '../support/studio-browser-fixture'
 
 const wcagTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -17,22 +18,22 @@ const modelKey = 'sk-e2e-studio-configure'
 const initialConfig = (
   modelBaseUrl: string,
 ) => `// Managed from Pickle Spec Studio in this test.
-{
-  "schemaVersion": 1,
-  "specifications": "features/**/*.feature",
-  "executionTargetProfiles": {
+export default {
+  schemaVersion: 1,
+  specifications: 'features/**/*.feature',
+  executionTargetProfiles: {
     // The built-in web target.
-    "web": {
-      "adapter": "web",
-      "web": {
-        "baseUrl": "http://127.0.0.1:9/", // replaced from Settings
-        "browser": {
-          "model": {
-            "name": "e2e-model",
-            "baseURL": "${modelBaseUrl}",
-            "apiKeyEnv": "E2E_MODEL_KEY",
+    web: {
+      adapter: 'web',
+      web: {
+        baseUrl: 'http://127.0.0.1:9/', // replaced from Settings
+        browser: {
+          model: {
+            name: 'e2e-model',
+            baseURL: '${modelBaseUrl}',
+            apiKeyEnv: 'E2E_MODEL_KEY',
           },
-          "headless": true,
+          headless: true,
         },
       },
     },
@@ -152,7 +153,7 @@ Feature: Home page
     Then "Pickle shop" should be visible
 `,
     )
-    const configPath = join(project, 'pickle.config.jsonc')
+    const configPath = join(project, configFileName)
     await Bun.write(configPath, initialConfig(`${application.url.origin}/v1`))
     await Bun.write(join(project, 'pickle.extensions.ts'), controlledExtensions)
     const keychain = join(project, 'keychain')
@@ -232,10 +233,10 @@ Feature: Home page
       )
       expect(config).toContain('// The built-in web target.')
       expect(config).toContain(
-        `"baseUrl": "${application.url.href}", // replaced from Settings`,
+        `baseUrl: '${application.url.href}', // replaced from Settings`,
       )
-      expect(config).toContain('"headless": true,')
-      expect(config).toContain('"keychain": "E2E_MODEL_KEY"')
+      expect(config).toContain('headless: true,')
+      expect(config).toContain("keychain: 'E2E_MODEL_KEY'")
       expect(config).not.toContain(modelKey)
       expect(await Bun.file(join(keychain, 'E2E_MODEL_KEY')).text()).toBe(
         modelKey,

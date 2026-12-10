@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
+import { writeConfigFile } from '../../support/config-file'
 
 type SmokePlatform = 'android' | 'ios'
 
@@ -68,27 +69,24 @@ Feature: Studio mobile smoke
     Then ${configuration.stepText}
 `,
   )
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfiles: {
-        [configuration.profileId]: {
-          adapter: 'mobile',
-          mobile: {
-            executionTarget: configuration.executionTarget,
-            application: {
-              id: configuration.applicationId,
-              binaryPath: configuration.binaryPath,
-            },
-            targetId: configuration.targetId,
-            nodePath: process.env.PICKLE_NODE_PATH,
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfiles: {
+      [configuration.profileId]: {
+        adapter: 'mobile',
+        mobile: {
+          executionTarget: configuration.executionTarget,
+          application: {
+            id: configuration.applicationId,
+            binaryPath: configuration.binaryPath,
           },
+          targetId: configuration.targetId,
+          nodePath: process.env.PICKLE_NODE_PATH,
         },
       },
-    }),
-  )
+    },
+  })
   const child = Bun.spawn({
     cmd: [
       process.execPath,

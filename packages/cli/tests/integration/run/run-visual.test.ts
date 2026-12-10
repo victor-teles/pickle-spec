@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { openTestRunStore } from '@pickle-spec/runner'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { createStudioVisualBaselineGateway } from '../../../src/studio/studio-visual-baselines'
+import { writeConfigFile } from '../../support/config-file'
 
 let workspace: string
 let pickleCommand: string
@@ -65,15 +66,12 @@ beforeAll(async () => {
   )
   project = join(workspace, 'project')
   await mkdir(join(project, 'features'), { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'web' },
-      web: { baseUrl: 'https://example.test' },
-    }),
-  )
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'web' },
+    web: { baseUrl: 'https://example.test' },
+  })
   await Bun.write(join(project, 'pickle.extensions.ts'), extensions)
   await Bun.write(
     join(project, 'features/checkout.feature'),

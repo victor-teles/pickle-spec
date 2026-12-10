@@ -5,17 +5,17 @@ description: Start an application for a run and wait for readiness.
 
 ## Manage a local application
 
-Configure `server` when Pickle should start your application before executing Specifications. Add this fragment to `pickle.config.jsonc`:
+Configure `server` when Pickle should start your application before executing Specifications. Add this fragment to `pickle.config.ts`:
 
-```jsonc
-"server": {
-  "command": "npm run dev",
-  "url": "http://localhost:3000",
-  "readinessPath": "/health",
-  "startupTimeoutMs": 60000,
-  "pollIntervalMs": 500,
-  "output": { "stdout": true, "stderr": true }
-}
+```ts
+server: {
+  command: "npm run dev",
+  url: "http://localhost:3000",
+  readinessPath: "/health",
+  startupTimeoutMs: 60000,
+  pollIntervalMs: 500,
+  output: { stdout: true, stderr: true },
+},
 ```
 
 Replace the command with your application's startup command. Use a health endpoint that exists in your application. Set your web profile's `baseUrl` to the application URL.

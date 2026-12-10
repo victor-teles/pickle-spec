@@ -76,24 +76,26 @@ export default {
 };
 ```
 
-Then select it in a web profile of `pickle.config.jsonc`:
+Then select it in a web profile of `pickle.config.ts`:
 
-```jsonc
-{
-  "schemaVersion": 1,
-  "executionTargetProfiles": {
-    "cloud": {
-      "adapter": "web",
-      "web": {
-        "baseUrl": "https://staging.example.com",
-        "browser": {
-          "provider": "my-cloud",
-          "providerOptions": { "region": "eu" },
+```ts
+import type { PickleConfig } from "@pickle-spec/cli";
+
+export default {
+  schemaVersion: 1,
+  executionTargetProfiles: {
+    cloud: {
+      adapter: "web",
+      web: {
+        baseUrl: "https://staging.example.com",
+        browser: {
+          provider: "my-cloud",
+          providerOptions: { region: "eu" },
         },
       },
     },
   },
-}
+} satisfies PickleConfig;
 ```
 
 Run it like any other profile:
@@ -119,14 +121,12 @@ The Execution cache treats each provider id as one browser target, like Browserb
 
 ## Credentials
 
-Never put a credential in `pickle.config.jsonc` or `providerOptions`. List the credential names in `credentials`. For each name, Pickle reads the environment variable first (Bun loads `.env`). If the name is also declared under `secrets`, Pickle then reads the credential stored in Studio under **Settings → Credentials**:
+Never put a credential in `pickle.config.ts` or `providerOptions`. List the credential names in `credentials`. For each name, Pickle reads the environment variable first (Bun loads `.env`). If the name is also declared under `secrets`, Pickle then reads the credential stored in Studio under **Settings → Credentials**:
 
-```jsonc
-{
-  "secrets": {
-    "MY_CLOUD_API_KEY": { "keychain": "my-cloud-api-key" },
-  },
-}
+```ts
+secrets: {
+  MY_CLOUD_API_KEY: { keychain: "my-cloud-api-key" },
+},
 ```
 
 Declaring the credential under `secrets` also lets the MCP server remove its value from every message.

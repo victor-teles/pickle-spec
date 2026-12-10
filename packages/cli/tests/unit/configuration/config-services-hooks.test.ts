@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import { loadConfig } from '../../../src/configuration/config'
+import { writeConfigFile } from '../../support/config-file'
 
 const directories: string[] = []
 
@@ -18,10 +19,7 @@ afterEach(async () => {
 async function loadProcessConfig(config: Record<string, z.core.util.JSONType>) {
   const root = await mkdtemp(join(tmpdir(), 'pickle-services-config-'))
   directories.push(root)
-  await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    JSON.stringify({ schemaVersion: 1, ...config }),
-  )
+  await writeConfigFile(root, { schemaVersion: 1, ...config })
   return loadConfig(undefined, root)
 }
 

@@ -108,8 +108,7 @@ function harness(
       stderr: (line) => stderr.push(line),
       loadRun: async () => options.run ?? manifest(),
       // A path with no configuration file: only environment values redact.
-      loadConfig: () =>
-        loadConfigBestEffort('/nonexistent/pickle.config.jsonc'),
+      loadConfig: () => loadConfigBestEffort('/nonexistent/pickle.config.ts'),
     },
   }
 }

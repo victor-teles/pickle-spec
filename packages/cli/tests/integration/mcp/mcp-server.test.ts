@@ -9,6 +9,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 import { z } from 'zod'
 import { requiredValue } from '../../../src/required-value'
 import { type McpToolCallResult, startMcpClient } from './mcp-client'
+import { configFileName, writeConfigFile } from '../../support/config-file'
 
 let workspace: string
 let project: string
@@ -146,18 +147,15 @@ beforeAll(async () => {
   pickleHome = join(workspace, 'pickle-home')
   await mkdir(join(project, 'features'), { recursive: true })
   await mkdir(join(workspace, 'adapter-artifacts'), { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'deterministic' },
-      secrets: {
-        PICKLE_MCP_CANARY: { keychain: 'PICKLE_MCP_CANARY' },
-        PICKLE_MCP_STORED: { keychain: 'PICKLE_MCP_STORED' },
-      },
-    }),
-  )
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'deterministic' },
+    secrets: {
+      PICKLE_MCP_CANARY: { keychain: 'PICKLE_MCP_CANARY' },
+      PICKLE_MCP_STORED: { keychain: 'PICKLE_MCP_STORED' },
+    },
+  })
   await Bun.write(join(project, 'pickle.extensions.ts'), extensions)
   await Bun.write(
     join(workspace, 'keychain', 'PICKLE_MCP_STORED'),
@@ -373,7 +371,7 @@ test('serves a read-and-run MCP session over stdio without leaking secrets', asy
     })
     const outside = await client.callTool('get_artifact', {
       runId: started.runId,
-      path: join(project, 'pickle.config.jsonc'),
+      path: join(project, configFileName),
     })
     expect(outside.isError).toBe(true)
 
@@ -470,14 +468,11 @@ test('serves a read-and-run MCP session over stdio without leaking secrets', asy
 test('cancels a run it started and finalizes it as cancelled', async () => {
   const blockingProject = join(workspace, 'blocking-project')
   await mkdir(join(blockingProject, 'features'), { recursive: true })
-  await Bun.write(
-    join(blockingProject, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'deterministic' },
-    }),
-  )
+  await writeConfigFile(blockingProject, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'deterministic' },
+  })
   await Bun.write(
     join(blockingProject, 'pickle.extensions.ts'),
     `export default {

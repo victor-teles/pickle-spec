@@ -96,7 +96,7 @@ test('initializes a project and writes a strict, shared-cache GitHub workflow', 
 
   const messages = await initialize(cwd)
 
-  expect(messages).toContain('Created pickle.config.jsonc')
+  expect(messages).toContain('Created pickle.config.ts')
   expect(messages).toContain(`Created ${workflowPath}`)
   const workflow = await readWorkflow(cwd)
   const job = workflow.jobs.specifications
@@ -154,7 +154,7 @@ test('initializes a project and writes a strict, shared-cache GitHub workflow', 
 test('only writes the workflow in an initialized project', async () => {
   const cwd = await projectDirectory()
   await mkdir(join(cwd, 'features'))
-  const config = `{
+  const config = `export default {
   "schemaVersion": 1,
   "projectId": "shop-app-1234",
   "applicationRevision": "git:HEAD",
@@ -166,13 +166,13 @@ test('only writes the workflow in an initialized project', async () => {
   }
 }
 `
-  await Bun.write(join(cwd, 'pickle.config.jsonc'), config)
+  await Bun.write(join(cwd, 'pickle.config.ts'), config)
 
   const messages = await initialize(cwd)
 
   expect(messages[0]).toBe(`Created ${workflowPath}`)
   expect(messages).not.toContain('Next:')
-  expect(await Bun.file(join(cwd, 'pickle.config.jsonc')).text()).toBe(config)
+  expect(await Bun.file(join(cwd, 'pickle.config.ts')).text()).toBe(config)
   expect(await Bun.file(join(cwd, 'features/example.feature')).exists()).toBe(
     false,
   )
@@ -189,14 +189,17 @@ test('only writes the workflow in an initialized project', async () => {
 
 test('never overwrites an existing workflow', async () => {
   const cwd = await projectDirectory()
-  await Bun.write(join(cwd, 'pickle.config.jsonc'), '{ "schemaVersion": 1 }')
+  await Bun.write(
+    join(cwd, 'pickle.config.ts'),
+    'export default { schemaVersion: 1 }\n',
+  )
   await Bun.write(join(cwd, workflowPath), 'name: Mine\n')
 
   const messages = await initialize(cwd)
 
   expect(messages).toContain(`Skipped ${workflowPath}: file already exists`)
   expect(await Bun.file(join(cwd, workflowPath)).text()).toBe('name: Mine\n')
-  expect(messages.join('\n')).toContain('Add a unique "projectId"')
+  expect(messages.join('\n')).toContain('Add a unique projectId')
 })
 
 const gitlabPath = '.gitlab-ci.yml'
@@ -275,7 +278,10 @@ test('writes a GitLab pipeline that parses and runs strict by default', async ()
 
 test('never overwrites an existing GitLab pipeline', async () => {
   const cwd = await projectDirectory()
-  await Bun.write(join(cwd, 'pickle.config.jsonc'), '{ "schemaVersion": 1 }')
+  await Bun.write(
+    join(cwd, 'pickle.config.ts'),
+    'export default { schemaVersion: 1 }\n',
+  )
   await Bun.write(join(cwd, gitlabPath), 'stages: [mine]\n')
 
   const messages = await initialize(cwd, { ci: 'gitlab' })

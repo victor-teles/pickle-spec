@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { requiredValue } from '../../../src/required-value'
+import { writeConfigFile } from '../../support/config-file'
 
 const pickleCliPath = resolve(import.meta.dir, '../../../src/cli.ts')
 const goodKey = 'sk-stub-accepted'
@@ -44,29 +45,26 @@ describe('pickle doctor --check-model', () => {
     workspace = await mkdtemp(join(tmpdir(), 'pickle-doctor-model-'))
     project = join(workspace, 'project')
     await mkdir(join(project, 'features'), { recursive: true })
-    await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify({
-        schemaVersion: 1,
-        specifications: 'features/**/*.feature',
-        executionTargetProfiles: {
+    await writeConfigFile(project, {
+      schemaVersion: 1,
+      specifications: 'features/**/*.feature',
+      executionTargetProfiles: {
+        web: {
+          adapter: 'web',
           web: {
-            adapter: 'web',
-            web: {
-              baseUrl: `${origin}/`,
-              browser: {
-                environment: 'browserbase',
-                model: {
-                  name: 'stub-model',
-                  baseURL: `${origin}/v1`,
-                  apiKeyEnv: 'STUB_MODEL_KEY',
-                },
+            baseUrl: `${origin}/`,
+            browser: {
+              environment: 'browserbase',
+              model: {
+                name: 'stub-model',
+                baseURL: `${origin}/v1`,
+                apiKeyEnv: 'STUB_MODEL_KEY',
               },
             },
           },
         },
-      }),
-    )
+      },
+    })
     await Bun.write(
       join(project, 'features/example.feature'),
       `@pickle:id:specmodelcheck000 @pickle:state:active

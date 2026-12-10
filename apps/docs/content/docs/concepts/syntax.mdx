@@ -93,7 +93,7 @@ IDs are optional. Pickle otherwise derives them from the file URI and Gherkin na
 
 ## Secret handles
 
-`<secret:NAME>` in the text, data table, or doc string of a `Given` or `When` step refers to the `secrets.NAME` entry in `pickle.config.jsonc`. The value is filled into the page at run time and never appears in the feature file, the model input, or results. Handles are not allowed in `Then` steps, navigation steps, request URLs, names, or Examples tables. In [API steps](/docs/guides/api-checks), handles work in request header values and bodies. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
+`<secret:NAME>` in the text, data table, or doc string of a `Given` or `When` step refers to the `secrets.NAME` entry in `pickle.config.ts`. The value is filled into the page at run time and never appears in the feature file, the model input, or results. Handles are not allowed in `Then` steps, navigation steps, request URLs, names, or Examples tables. In [API steps](/docs/guides/api-checks), handles work in request header values and bodies. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
 
 ## API steps
 

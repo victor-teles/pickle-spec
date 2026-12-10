@@ -8,6 +8,7 @@ import {
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { z } from 'zod'
 import packageManifest from '../../../package.json'
+import { writeConfigFile } from '../../support/config-file'
 
 const token = 'ghs_integration_canary_token'
 
@@ -142,14 +143,11 @@ describe('CI reporting', () => {
     for (const [path, source] of Object.entries(specifications)) {
       await Bun.write(join(project, path), source)
     }
-    await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify({
-        schemaVersion: 1,
-        specifications: 'features/**/*.feature',
-        executionTargetProfiles: { deterministic: { adapter: 'custom' } },
-      }),
-    )
+    await writeConfigFile(project, {
+      schemaVersion: 1,
+      specifications: 'features/**/*.feature',
+      executionTargetProfiles: { deterministic: { adapter: 'custom' } },
+    })
     await Bun.write(join(project, 'pickle.extensions.ts'), extensions)
   })
 

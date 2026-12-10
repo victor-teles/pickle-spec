@@ -188,7 +188,7 @@ async function hasBunLockfile(cwd: string): Promise<boolean> {
 function cacheSteps(config: PickleConfig, provider: CiProvider): string[] {
   if (!config.projectId) {
     return [
-      'Add a unique "projectId" to pickle.config.jsonc. Without it the Execution cache belongs to one checkout, so CI has nothing to replay and strict runs fail with a cache miss.',
+      'Add a unique projectId to pickle.config.ts. Without it the Execution cache belongs to one checkout, so CI has nothing to replay and strict runs fail with a cache miss.',
     ]
   }
   const fill =

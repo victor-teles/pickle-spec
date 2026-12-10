@@ -115,7 +115,7 @@ describe('resolveChangedPaths', () => {
 
   test('names paths relative to the repository root from a project subdirectory', async () => {
     const root = await repository()
-    await write(root, 'app/pickle.config.jsonc', '{}')
+    await write(root, 'app/pickle.config.ts', 'export default {}\n')
     await write(root, 'app/features/new.feature')
     const changed = await resolveChangedPaths(join(root, 'app'), 'base')
     expect(changed.paths).toContain('app/features/new.feature')
@@ -168,12 +168,12 @@ describe('resolveChangedPaths', () => {
 describe('resolveProjectChangedPaths', () => {
   test('names paths relative to the project directory', async () => {
     const root = await repository()
-    await write(root, 'app/pickle.config.jsonc', '{}')
+    await write(root, 'app/pickle.config.ts', 'export default {}\n')
     await write(root, 'app/features/new.feature')
     const changed = await resolveProjectChangedPaths(join(root, 'app'), 'base')
     expect(changed.paths).toEqual([
       'features/new.feature',
-      'pickle.config.jsonc',
+      'pickle.config.ts',
       '../src/cart.ts',
       '../src/checkout/pay.ts',
     ])

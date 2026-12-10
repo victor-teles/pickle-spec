@@ -28,4 +28,4 @@ bun run --cwd apps/android-example studio
 ```
 
 When more than one Emulator is booted, add its serial as `targetId` under the
-mobile profile in `pickle.config.jsonc`.
+mobile profile in `pickle.config.ts`.

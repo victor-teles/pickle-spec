@@ -13,6 +13,7 @@ import {
   pickleCliPath,
   reporterResults,
 } from '../sessions/session-fixture'
+import { writeConfigFile } from '../../support/config-file'
 
 const canary = `canary-service-token-${crypto.randomUUID()}`
 let workspace: string
@@ -131,27 +132,24 @@ async function createProject(
     mailFeature.replace('{MAIL_URL}', mailUrl),
   )
   await Bun.write(join(root, 'features/b-other.feature'), otherFeature)
-  await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      secrets: { SERVICE_TOKEN: { keychain: 'SERVICE_TOKEN' } },
-      executionTargetProfiles: {
-        web: {
-          adapter: 'web',
-          web: { baseUrl: `http://127.0.0.1:${ports.app}` },
-        },
+  await writeConfigFile(root, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    secrets: { SERVICE_TOKEN: { keychain: 'SERVICE_TOKEN' } },
+    executionTargetProfiles: {
+      web: {
+        adapter: 'web',
+        web: { baseUrl: `http://127.0.0.1:${ports.app}` },
       },
-      server: {
-        command: `APP_PORT=${ports.app} bun app.ts`,
-        url: `http://127.0.0.1:${ports.app}`,
-        startupTimeoutMs: 10_000,
-        pollIntervalMs: 50,
-      },
-      ...configure(ports),
-    }),
-  )
+    },
+    server: {
+      command: `APP_PORT=${ports.app} bun app.ts`,
+      url: `http://127.0.0.1:${ports.app}`,
+      startupTimeoutMs: 10_000,
+      pollIntervalMs: 50,
+    },
+    ...configure(ports),
+  })
   return { root, mailUrl }
 }
 

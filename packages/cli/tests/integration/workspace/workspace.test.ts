@@ -10,6 +10,13 @@ import {
 } from '@pickle-spec/runner'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { requiredValue } from '../../../src/required-value'
+import {
+  configFileName,
+  configModule,
+  type TestConfig,
+  readConfigFile,
+  writeConfigFile,
+} from '../../support/config-file'
 
 function runsDirectory(project: string): string {
   return resolveLocalProjectStorage(project).runsDirectory
@@ -20,7 +27,7 @@ describe('public CLI workspace seam', () => {
   let pickleCommand: string
 
   interface CheckProjectFixture {
-    config: unknown
+    config: TestConfig
     extensions?: string | null
     specification?: { path: string; source: string }
   }
@@ -57,10 +64,7 @@ Feature: Example
       await mkdir(dirname(path), { recursive: true })
       await Bun.write(path, fixture.specification.source)
     }
-    await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify(fixture.config),
-    )
+    await writeConfigFile(project, fixture.config)
     if (fixture.extensions !== null) {
       await Bun.write(
         join(project, 'pickle.extensions.ts'),
@@ -105,8 +109,8 @@ Feature: Purchase
     Then the purchase succeeds`,
     )
     await Bun.write(
-      join(workspace, 'deterministic.config.jsonc'),
-      JSON.stringify({
+      join(workspace, 'deterministic.config.ts'),
+      configModule({
         schemaVersion: 1,
         executionTargetProfile: { id: 'deterministic' },
       }),
@@ -178,7 +182,7 @@ export default {
         'run',
         'purchase.feature',
         '--config',
-        'deterministic.config.jsonc',
+        'deterministic.config.ts',
         '--extensions',
         'pickle.extensions.ts',
       ],
@@ -230,7 +234,7 @@ Feature: Example
       env: { ...Bun.env },
     })
     expect(first.exitCode).toBe(0)
-    expect(first.stdout.toString()).toContain('Created pickle.config.jsonc')
+    expect(first.stdout.toString()).toContain(`Created ${configFileName}`)
     expect(first.stdout.toString()).toContain(
       'Skipped features/example.feature: Specifications already exist',
     )
@@ -238,9 +242,7 @@ Feature: Example
       false,
     )
 
-    const originalConfig = await Bun.file(
-      join(project, 'pickle.config.jsonc'),
-    ).text()
+    const originalConfig = await Bun.file(join(project, configFileName)).text()
     const second = Bun.spawnSync({
       cmd: [pickleCommand, 'init', '--yes'],
       cwd: project,
@@ -248,9 +250,9 @@ Feature: Example
     })
     expect(second.exitCode).toBe(0)
     expect(second.stdout.toString()).toContain(
-      'Skipped pickle.config.jsonc: file already exists',
+      `Skipped ${configFileName}: file already exists`,
     )
-    expect(await Bun.file(join(project, 'pickle.config.jsonc')).text()).toBe(
+    expect(await Bun.file(join(project, configFileName)).text()).toBe(
       originalConfig,
     )
 
@@ -292,13 +294,13 @@ Feature: Example
       ])
       expect(stderr).toBe('')
       expect(exitCode).toBe(0)
-      expect(stdout).toContain('Created pickle.config.jsonc')
+      expect(stdout).toContain(`Created ${configFileName}`)
       expect(stdout).toContain('Created features/example.feature')
       expect(stdout).toContain('Add ANTHROPIC_API_KEY=<your key> to .env')
       expect(stdout).toMatch(/\d+\. pickle run\n/)
-      expect(
-        await Bun.file(join(project, 'pickle.config.jsonc')).text(),
-      ).toContain(JSON.stringify(application.url.href))
+      expect(await Bun.file(join(project, configFileName)).text()).toContain(
+        `'${application.url.href}'`,
+      )
       expect(await Bun.file(join(project, '.env.example')).text()).toBe(
         'ANTHROPIC_API_KEY=\n',
       )
@@ -530,10 +532,7 @@ Feature: Release acceptance
   Scenario: Export a completed result
     Then the release result is available`,
     )
-    await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify(deterministicRunConfig),
-    )
+    await writeConfigFile(project, deterministicRunConfig)
     await Bun.write(
       join(project, 'pickle.extensions.ts'),
       `export default {
@@ -1104,10 +1103,8 @@ Feature: Checkout
     expect(applied.stdout.toString()).toContain(
       'Updated 1 Specification file(s)',
     )
-    expect(applied.stdout.toString()).toContain('Updated pickle.config.jsonc')
-    expect(
-      JSON.parse(await Bun.file(join(project, 'pickle.config.jsonc')).text()),
-    ).toEqual({
+    expect(applied.stdout.toString()).toContain(`Updated ${configFileName}`)
+    expect(await readConfigFile(join(project, configFileName))).toEqual({
       schemaVersion: 1,
       specifications: 'features/**/*.feature',
       executionTargetProfiles: {
@@ -1173,7 +1170,7 @@ Feature: Checkout
         'run',
         'purchase.feature',
         '--config',
-        'deterministic.config.jsonc',
+        'deterministic.config.ts',
         '--extensions',
         'pickle.extensions.ts',
       ],
@@ -1227,7 +1224,7 @@ Feature: Checkout
           'run',
           'purchase.feature',
           '--config',
-          'deterministic.config.jsonc',
+          'deterministic.config.ts',
           '--extensions',
           'pickle.extensions.ts',
           '--reporter',
@@ -1370,7 +1367,7 @@ Feature: Ignored
           'run',
           'purchase.feature',
           '--config',
-          'deterministic.config.jsonc',
+          'deterministic.config.ts',
           '--extensions',
           'pickle.extensions.ts',
         ],
@@ -1408,7 +1405,7 @@ Feature: Ignored
         'run',
         'purchase.feature',
         '--config',
-        'deterministic.config.jsonc',
+        'deterministic.config.ts',
         '--extensions',
         'pickle.extensions.ts',
         '--reporter',
@@ -1470,8 +1467,8 @@ Feature: Web search
     Then pickle results are visible`,
     )
     await Bun.write(
-      join(workspace, 'pickle.config.jsonc'),
-      `{
+      join(workspace, configFileName),
+      `export default {
   // The CLI owns this declarative target configuration.
   "schemaVersion": 1,
   "executionTargetProfile": { "id": "web" },
@@ -1534,7 +1531,7 @@ export default {
         'run',
         'web.feature',
         '--config',
-        'pickle.config.jsonc',
+        configFileName,
         '--extensions',
         'web.extensions.ts',
         '--reporter',
@@ -2886,19 +2883,16 @@ Feature: Web search
     When I search for pickles
     Then pickle results are visible`,
     )
-    await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify({
-        schemaVersion: 1,
-        executionTargetProfile: { id: 'web' },
-        server: {
-          command: 'exit 9',
-          url: applicationUrl,
-          reuseExisting: true,
-        },
-        web: { baseUrl: applicationUrl },
-      }),
-    )
+    await writeConfigFile(project, {
+      schemaVersion: 1,
+      executionTargetProfile: { id: 'web' },
+      server: {
+        command: 'exit 9',
+        url: applicationUrl,
+        reuseExisting: true,
+      },
+      web: { baseUrl: applicationUrl },
+    })
     await Bun.write(
       join(project, 'web.extensions.ts'),
       `
@@ -2937,7 +2931,7 @@ export default {
         'run',
         'web.feature',
         '--config',
-        'pickle.config.jsonc',
+        configFileName,
         '--extensions',
         'web.extensions.ts',
         '--fast',
@@ -2979,14 +2973,11 @@ export default {
   test('balances shards using the latest finished test run history', async () => {
     const project = join(workspace, 'shard-history')
     await mkdir(project, { recursive: true })
-    await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify({
-        schemaVersion: 1,
-        specifications: 'features/**/*.feature',
-        executionTargetProfile: { id: 'deterministic' },
-      }),
-    )
+    await writeConfigFile(project, {
+      schemaVersion: 1,
+      specifications: 'features/**/*.feature',
+      executionTargetProfile: { id: 'deterministic' },
+    })
     await Bun.write(
       join(project, 'pickle.extensions.ts'),
       await Bun.file(join(workspace, 'pickle.extensions.ts')).text(),

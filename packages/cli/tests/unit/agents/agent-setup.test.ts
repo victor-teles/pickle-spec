@@ -52,7 +52,7 @@ test('init --yes --agent claude writes the project, the skill, and .mcp.json', a
 
   const messages = await initialize(cwd, { agent: 'claude' })
 
-  expect(messages).toContain('Created pickle.config.jsonc')
+  expect(messages).toContain('Created pickle.config.ts')
   expect(messages).toContain('Created .claude/skills/pickle-spec/SKILL.md')
   expect(messages).toContain('Created .mcp.json')
   expect(
@@ -67,10 +67,10 @@ test('init --yes --agent claude writes the project, the skill, and .mcp.json', a
 
 test('init --agent on an initialized project keeps every existing file and reports skips', async () => {
   const cwd = await projectDirectory()
-  const config = '{ "schemaVersion": 1 }\n'
+  const config = 'export default { schemaVersion: 1 }\n'
   const mcpJson = '{ "mcpServers": { "other": { "command": "other" } } }\n'
   const skill = '# my own skill\n'
-  await Bun.write(join(cwd, 'pickle.config.jsonc'), config)
+  await Bun.write(join(cwd, 'pickle.config.ts'), config)
   await Bun.write(join(cwd, '.mcp.json'), mcpJson)
   await mkdir(join(cwd, '.claude/skills/pickle-spec'), { recursive: true })
   await Bun.write(join(cwd, '.claude/skills/pickle-spec/SKILL.md'), skill)
@@ -88,8 +88,8 @@ test('init --agent on an initialized project keeps every existing file and repor
       ),
     ),
   ).toBe(true)
-  expect(messages).not.toContain('Created pickle.config.jsonc')
-  expect(await Bun.file(join(cwd, 'pickle.config.jsonc')).text()).toBe(config)
+  expect(messages).not.toContain('Created pickle.config.ts')
+  expect(await Bun.file(join(cwd, 'pickle.config.ts')).text()).toBe(config)
   expect(await Bun.file(join(cwd, '.mcp.json')).text()).toBe(mcpJson)
   expect(
     await Bun.file(join(cwd, '.claude/skills/pickle-spec/SKILL.md')).text(),
@@ -98,7 +98,10 @@ test('init --agent on an initialized project keeps every existing file and repor
 
 test('init --agent cursor and codex write their own skill folders and MCP config', async () => {
   const cwd = await projectDirectory()
-  await Bun.write(join(cwd, 'pickle.config.jsonc'), '{ "schemaVersion": 1 }\n')
+  await Bun.write(
+    join(cwd, 'pickle.config.ts'),
+    'export default { schemaVersion: 1 }\n',
+  )
 
   await initialize(cwd, { agent: 'cursor' })
   const codexMessages = await initialize(cwd, { agent: 'codex' })

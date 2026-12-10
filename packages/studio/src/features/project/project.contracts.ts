@@ -112,7 +112,7 @@ export interface StudioWebProfilePatch {
 }
 
 export interface StudioConfigPatch {
-  /** Revision of pickle.config.jsonc the edit is based on. */
+  /** Revision of pickle.config.ts the edit is based on. */
   expectedRevision?: string
   webProfiles?: Record<string, StudioWebProfilePatch>
   server?: StudioServerSettingsPatch
@@ -187,7 +187,7 @@ export interface StudioProject {
   webProfiles?: readonly StudioWebProfile[]
   server?: StudioServerSettings
   modelProviders?: readonly StudioModelProvider[]
-  /** Revision of pickle.config.jsonc when the project was loaded. */
+  /** Revision of pickle.config.ts when the project was loaded. */
   configRevision?: string
 }
 

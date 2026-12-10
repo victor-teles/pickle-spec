@@ -23,7 +23,7 @@ export function SettingsPanel<T extends ConfigurableProject>(
         <h1 className="studio-display text-xl">Project settings</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
           Configure the target, model keys, suites, and the local repository.
-          Changes go to pickle.config.jsonc and keep its comments.
+          Changes go to pickle.config.ts and keep its comments.
         </p>
       </header>
       <SettingsAnchor id="profiles" first {...anchorProps}>

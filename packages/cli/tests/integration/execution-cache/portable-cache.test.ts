@@ -12,6 +12,11 @@ import {
   runPickle,
   type SessionProject,
 } from '../sessions/session-fixture'
+import {
+  configFileName,
+  configModule,
+  readConfigFile,
+} from '../../support/config-file'
 
 /**
  * Plan 012 (C1) evidence: entries recorded in one checkout replay with zero
@@ -30,13 +35,13 @@ afterEach(async () => {
 async function sessionProject(): Promise<SessionProject> {
   const project = await createSessionProject()
   projects.push(project)
-  const configPath = join(project.root, 'pickle.config.jsonc')
+  const configPath = join(project.root, configFileName)
   const config = z
     .record(z.string(), z.json())
-    .parse(JSON.parse(await readFile(configPath, 'utf8')))
+    .parse(await readConfigFile(configPath))
   // No applicationRevision: entries replay on any revision by default.
   const { applicationRevision: _revision, ...rest } = config
-  await Bun.write(configPath, JSON.stringify({ ...rest, projectId }))
+  await Bun.write(configPath, configModule({ ...rest, projectId }))
   return project
 }
 
@@ -47,7 +52,7 @@ async function cloneCheckout(source: SessionProject): Promise<SessionProject> {
   const logDirectory = await mkdtemp(join(tmpdir(), 'pickle-portable-log-b-'))
   for (const path of [
     'features',
-    'pickle.config.jsonc',
+    configFileName,
     'pickle.extensions.ts',
     '.pickle/cache',
   ]) {
@@ -204,12 +209,12 @@ test('without a projectId another checkout never replays the entries', async () 
   ])
   expect(recorded.exitCode, recorded.stderr).toBe(0)
   const checkoutB = await cloneCheckout(checkoutA)
-  const configPath = join(checkoutB.root, 'pickle.config.jsonc')
+  const configPath = join(checkoutB.root, configFileName)
   const config = z
     .record(z.string(), z.json())
-    .parse(JSON.parse(await readFile(configPath, 'utf8')))
+    .parse(await readConfigFile(configPath))
   const { projectId: _projectId, ...checkoutConfig } = config
-  await Bun.write(configPath, JSON.stringify(checkoutConfig))
+  await Bun.write(configPath, configModule(checkoutConfig))
   await rm(join(checkoutB.root, '.pickle'), { recursive: true })
   await cp(join(checkoutA.root, '.pickle'), join(checkoutB.root, '.pickle'), {
     recursive: true,

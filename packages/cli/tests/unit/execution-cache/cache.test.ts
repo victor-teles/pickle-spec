@@ -2,6 +2,7 @@ import {
   fillCachePayloadValidator as validator,
   type FillCachePayload,
 } from '../../support/execution-cache-payload'
+import { configModule, writeConfigFile } from '../../support/config-file'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -36,18 +37,18 @@ describe('Execution cache configuration', () => {
   test('loads a positive cache budget and rejects invalid values', async () => {
     const projectRoot = await tempRoot('pickle-project')
     await Bun.write(
-      join(projectRoot, 'valid.jsonc'),
-      JSON.stringify({ schemaVersion: 1, cache: { maxBytes: 4096 } }),
+      join(projectRoot, 'valid.ts'),
+      configModule({ schemaVersion: 1, cache: { maxBytes: 4096 } }),
     )
     await Bun.write(
-      join(projectRoot, 'invalid.jsonc'),
-      JSON.stringify({ schemaVersion: 1, cache: { maxBytes: 0 } }),
+      join(projectRoot, 'invalid.ts'),
+      configModule({ schemaVersion: 1, cache: { maxBytes: 0 } }),
     )
 
-    expect(await loadConfig('valid.jsonc', projectRoot)).toMatchObject({
+    expect(await loadConfig('valid.ts', projectRoot)).toMatchObject({
       cache: { maxBytes: 4096 },
     })
-    await expect(loadConfig('invalid.jsonc', projectRoot)).rejects.toThrow(
+    await expect(loadConfig('invalid.ts', projectRoot)).rejects.toThrow(
       'cache.maxBytes must be an integer greater than or equal to 1',
     )
   })
@@ -59,16 +60,16 @@ describe('project id configuration', () => {
     const write = (name: string, projectId: string) =>
       Bun.write(
         join(projectRoot, name),
-        JSON.stringify({ schemaVersion: 1, projectId }),
+        configModule({ schemaVersion: 1, projectId }),
       )
-    await write('valid.jsonc', 'shop-app.web_7f3a')
-    await write('spaces.jsonc', 'shop app')
-    await write('short.jsonc', 'ab')
+    await write('valid.ts', 'shop-app.web_7f3a')
+    await write('spaces.ts', 'shop app')
+    await write('short.ts', 'ab')
 
-    expect(await loadConfig('valid.jsonc', projectRoot)).toMatchObject({
+    expect(await loadConfig('valid.ts', projectRoot)).toMatchObject({
       projectId: 'shop-app.web_7f3a',
     })
-    for (const name of ['spaces.jsonc', 'short.jsonc']) {
+    for (const name of ['spaces.ts', 'short.ts']) {
       await expect(loadConfig(name, projectRoot)).rejects.toThrow(
         'projectId must be 3 to 128 letters',
       )
@@ -95,10 +96,10 @@ describe('pickle cache commands', () => {
   test('lists entries and stats for a shared project cache', async () => {
     const projectRoot = await tempRoot('pickle-project')
     const cacheRoot = await tempRoot('pickle-cache')
-    await Bun.write(
-      join(projectRoot, 'pickle.config.jsonc'),
-      JSON.stringify({ schemaVersion: 1, projectId: 'shop-app' }),
-    )
+    await writeConfigFile(projectRoot, {
+      schemaVersion: 1,
+      projectId: 'shop-app',
+    })
     const cache = await openProjectCache({
       root: projectRoot,
       config: { projectId: 'shop-app' },

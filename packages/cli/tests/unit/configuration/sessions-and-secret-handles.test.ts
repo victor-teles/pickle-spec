@@ -32,6 +32,7 @@ import {
   rerunTargetPredicate,
   selectedTargetFilter,
 } from '../../../src/run/project-run/selection'
+import { writeConfigFile } from '../../support/config-file'
 
 const directories: string[] = []
 const secretNames = ['ADMIN_PASSWORD', 'ACCOUNT_NUMBER']
@@ -62,17 +63,14 @@ async function projectDirectory(
 ): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'pickle-sessions-'))
   directories.push(root)
-  await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfiles: {
-        web: { adapter: 'web', web: { baseUrl: 'http://localhost:3000' } },
-      },
-      ...config,
-    }),
-  )
+  await writeConfigFile(root, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfiles: {
+      web: { adapter: 'web', web: { baseUrl: 'http://localhost:3000' } },
+    },
+    ...config,
+  })
   for (const [path, source] of Object.entries(files)) {
     await Bun.write(join(root, path), source)
   }

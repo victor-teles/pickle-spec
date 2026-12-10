@@ -1,6 +1,6 @@
 ---
 name: pickle-spec
-description: Write, run, and debug Pickle Spec end-to-end tests. Use when a repository has pickle.config.jsonc or .feature files run by Pickle Spec, or when asked to add, run, fix, or explain a Pickle Spec Specification, a failed Pickle Spec run, --cache-only, or Pickle Spec in CI.
+description: Write, run, and debug Pickle Spec end-to-end tests. Use when a repository has pickle.config.ts (or .mts, .js, .mjs) or .feature files run by Pickle Spec, or when asked to add, run, fix, or explain a Pickle Spec Specification, a failed Pickle Spec run, --cache-only, or Pickle Spec in CI.
 ---
 
 # Pickle Spec
@@ -13,12 +13,12 @@ those actions in the Execution cache, and later runs of the same Scenario
 Replay them without the model.
 
 Run every command from the project root, the folder that contains
-`pickle.config.jsonc`. The examples use `npx`. Use the project's package
-runner instead if it has one (`bunx pickle`, `pnpm exec pickle`,
-`yarn pickle`). `npx pickle guide <topic>` prints the parts of this guide
-offline.
+`pickle.config.ts` (or `.mts`, `.js`, `.mjs`). The examples use `npx`. Use
+the project's package runner instead if it has one (`bunx pickle`,
+`pnpm exec pickle`, `yarn pickle`). `npx pickle guide <topic>` prints the
+parts of this guide offline.
 
-## 1. Set up the project (only if `pickle.config.jsonc` is missing)
+## 1. Set up the project (only if `pickle.config.ts` is missing)
 
 ```bash
 npx pickle init --yes --url http://localhost:3000
@@ -35,7 +35,7 @@ To connect a coding agent, add `--agent claude`, `--agent cursor`, or
 `--agent codex`. It installs this skill in the agent's project skills folder
 and writes the `pickle mcp` server config (`.mcp.json`, `.cursor/mcp.json`,
 or `.codex/config.toml`). On a project that already has
-`pickle.config.jsonc`, only those files are written. An existing file is
+`pickle.config.ts`, only those files are written. An existing file is
 never changed: it is listed as skipped, with the entry to add by hand.
 
 ## 2. Write a Specification
@@ -89,12 +89,12 @@ The setup runs once per run before them. Its sign-in state is reused.
 ### Credentials: `<secret:NAME>` handles
 
 Never write a password or token in a Feature file. Declare a handle in
-`pickle.config.jsonc`:
+`pickle.config.ts`:
 
-```jsonc
-"secrets": {
-  "ADMIN_PASSWORD": { "keychain": "ADMIN_PASSWORD" }
-}
+```ts
+secrets: {
+  ADMIN_PASSWORD: { keychain: "ADMIN_PASSWORD" },
+},
 ```
 
 Then use it in a step:
@@ -163,7 +163,7 @@ Narrow the selection when you iterate:
 
 - `--scenario "Customer buys"` matches Scenario names.
 - `--tag "@smoke and not @slow"` takes a tag expression.
-- `--suite smoke` uses a suite from `pickle.config.jsonc`.
+- `--suite smoke` uses a suite from `pickle.config.ts`.
 - `--profile web` picks an execution target profile.
 
 Exit codes: `0` when every result passed or was skipped, `1` when a result
@@ -251,7 +251,7 @@ Do not use it:
 
 - on a new or edited Scenario. It has no cache entry yet, so run it without
   the flag first. A passing Adaptive run stores the entry.
-- when `applicationRevision` is not set in `pickle.config.jsonc` (or passed
+- when `applicationRevision` is not set in `pickle.config.ts` (or passed
   with `--application-revision`). Without it, nothing is read from or written
   to the cache.
 - together with `--refresh-cache`. The two cannot be combined.

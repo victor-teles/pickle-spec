@@ -16,6 +16,7 @@ import {
   type PickleConfig,
 } from '../../../src/configuration/config'
 import { resolveConfigSecrets } from '../../../src/configuration/secrets'
+import { writeConfigFile } from '../../support/config-file'
 
 const canary = 'pickle-secret-canary-4f1d'
 const providerEnvNames = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY']
@@ -104,14 +105,11 @@ async function project(
   directories.push(root)
   await mkdir(join(root, 'features'), { recursive: true })
   await Bun.write(join(root, 'features', 'checkout.feature'), checkoutSource)
-  await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfiles: { web: { adapter: 'web', web } },
-    }),
-  )
+  await writeConfigFile(root, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfiles: { web: { adapter: 'web', web } },
+  })
   return root
 }
 

@@ -8,6 +8,7 @@ import {
 } from '@pickle-spec/runner'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { z } from 'zod'
+import { writeConfigFile } from '../../support/config-file'
 
 /**
  * A five-step web Scenario run through the CLI with a scripted web
@@ -113,17 +114,14 @@ beforeAll(async () => {
   const pickleHome = await tempDirectory('pickle-handoff-home')
   const logDirectory = await tempDirectory('pickle-handoff-log')
   await mkdir(join(root, 'features'))
-  await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      applicationRevision: 'handoff-app-1',
-      executionTargetProfiles: {
-        web: { adapter: 'web', web: { baseUrl: 'https://app.test' } },
-      },
-    }),
-  )
+  await writeConfigFile(root, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    applicationRevision: 'handoff-app-1',
+    executionTargetProfiles: {
+      web: { adapter: 'web', web: { baseUrl: 'https://app.test' } },
+    },
+  })
   await Bun.write(join(root, 'features/checkout.feature'), feature)
   await Bun.write(join(root, 'pickle.extensions.ts'), fakeFactory)
   project = {

@@ -7,6 +7,7 @@ import {
   testResultSchema,
 } from '@pickle-spec/runner'
 import { z } from 'zod'
+import { writeConfigFile } from '../../support/config-file'
 
 /**
  * A temp project with one setup Scenario that signs in with
@@ -199,22 +200,19 @@ export async function createSessionProject(
   const logDirectory = await tempDirectory(directories, 'pickle-session-log')
   const sentinel = `canary-admin-password-${crypto.randomUUID()}`
   await mkdir(join(root, 'features'))
-  await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      applicationRevision: 'sessions-app-1',
-      secrets: { ADMIN_PASSWORD: { keychain: 'ADMIN_PASSWORD' } },
-      executionTargetProfiles: {
-        web: {
-          adapter: 'web',
-          web: { baseUrl: 'https://app.test' },
-        },
+  await writeConfigFile(root, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    applicationRevision: 'sessions-app-1',
+    secrets: { ADMIN_PASSWORD: { keychain: 'ADMIN_PASSWORD' } },
+    executionTargetProfiles: {
+      web: {
+        adapter: 'web',
+        web: { baseUrl: 'https://app.test' },
       },
-      ...config,
-    }),
-  )
+    },
+    ...config,
+  })
   await Bun.write(join(root, 'features/sign-in.feature'), setupFeature)
   await Bun.write(
     join(root, 'features/administration.feature'),

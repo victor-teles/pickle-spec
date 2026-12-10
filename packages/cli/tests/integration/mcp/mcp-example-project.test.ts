@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { fixtureSwitches } from '../../../scripts/product-media/fixture-adapter'
 import { requiredValue } from '../../../src/required-value'
 import { type McpToolCallResult, startMcpClient } from './mcp-client'
+import { writeConfigFile } from '../../support/config-file'
 
 // The apps/example Specifications, run by the scripted product-media adapter.
 // No model is called and no browser is started.
@@ -56,17 +57,14 @@ beforeAll(async () => {
   stateDirectory = join(workspace, 'fixture-state')
   await mkdir(stateDirectory, { recursive: true })
   await cp(exampleFeatures, join(project, 'features'), { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      suites: { smoke: { tagExpression: '@smoke', states: ['active'] } },
-      applicationRevision: 'storefront-demo',
-      executionTargetProfiles: { demo: { adapter: 'custom' } },
-      concurrency: 1,
-    }),
-  )
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    suites: { smoke: { tagExpression: '@smoke', states: ['active'] } },
+    applicationRevision: 'storefront-demo',
+    executionTargetProfiles: { demo: { adapter: 'custom' } },
+    concurrency: 1,
+  })
   await Bun.write(
     join(project, 'pickle.extensions.ts'),
     `import { createProductMediaExtensions } from ${JSON.stringify(fixtureAdapterModule)}

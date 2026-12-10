@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { requiredValue } from '../../../src/required-value'
+import { writeConfigFile } from '../../support/config-file'
 
 const pickleCliPath = resolve(import.meta.dir, '../../../src/cli.ts')
 
@@ -40,14 +41,11 @@ let workspace: string
 
 beforeAll(async () => {
   workspace = await mkdtemp(join(tmpdir(), 'pickle-run-step-'))
-  await Bun.write(
-    join(workspace, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'deterministic' },
-    }),
-  )
+  await writeConfigFile(workspace, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'deterministic' },
+  })
   await Bun.write(join(workspace, 'pickle.extensions.ts'), extensionsSource)
   await Bun.write(join(workspace, 'features/cart.feature'), cartFeature)
 })

@@ -12,7 +12,7 @@ npx pickle init --ci github
 ```
 
 In an initialized project, the command only writes
-`.github/workflows/pickle.yml`. In a project without `pickle.config.jsonc`, it
+`.github/workflows/pickle.yml`. In a project without `pickle.config.ts`, it
 first runs the normal `init` flow. It never overwrites an existing workflow
 file. It prints the remaining setup steps for your project.
 
@@ -79,7 +79,7 @@ env:
   ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-The name comes from the models in `pickle.config.jsonc`. Add the secret under
+The name comes from the models in `pickle.config.ts`. Add the secret under
 **Settings → Secrets and variables → Actions**. Strict runs do not use the
 key.
 
@@ -91,14 +91,16 @@ to the `env` block yourself. Strict runs still need them.
 ## Share the Execution cache with CI
 
 CI replays the entries that you record on your computer. This works when the
-project has a `projectId` in `pickle.config.jsonc`. `pickle init` writes a
+project has a `projectId` in `pickle.config.ts`. `pickle init` writes a
 generated one:
 
-```jsonc
-{
-  "schemaVersion": 1,
-  "projectId": "shop-3f9a1c2b",
-}
+```ts
+import type { PickleConfig } from "@pickle-spec/cli";
+
+export default {
+  schemaVersion: 1,
+  projectId: "shop-3f9a1c2b",
+} satisfies PickleConfig;
 ```
 
 With a `projectId`, every run also keeps its entries in `.pickle/cache/`, one

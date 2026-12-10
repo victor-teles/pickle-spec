@@ -9,18 +9,18 @@ Web execution target profiles use a model for Adaptive execution, Cache refresh,
 
 `web.browser.modelName` selects a Stagehand-supported `provider/model`, such as `anthropic/claude-sonnet-4-6`. To use a gateway, a hosted open model, or a local server, set `web.browser.model` instead. The endpoint must implement the OpenAI Chat Completions API (`POST <baseURL>/chat/completions`).
 
-```jsonc
-"web": {
-  "baseUrl": "http://localhost:3000",
-  "browser": {
-    "environment": "local",
-    "model": {
-      "name": "meta-llama/llama-3.3-70b-instruct",
-      "baseURL": "https://openrouter.ai/api/v1",
-      "apiKeyEnv": "OPENROUTER_API_KEY",
+```ts
+web: {
+  baseUrl: "http://localhost:3000",
+  browser: {
+    environment: "local",
+    model: {
+      name: "meta-llama/llama-3.3-70b-instruct",
+      baseURL: "https://openrouter.ai/api/v1",
+      apiKeyEnv: "OPENROUTER_API_KEY",
     },
   },
-}
+},
 ```
 
 | Field       | Purpose                                                                                                                          |
@@ -31,15 +31,15 @@ Web execution target profiles use a model for Adaptive execution, Cache refresh,
 
 Set `model` or `modelName` in a profile, not both. Results, events, and messages name the model as `openai-compatible/<name>` and never include the URL or the key.
 
-The key is read from the variable that `apiKeyEnv` names: the environment, `.env`, or a key stored in [Studio](/docs/guides/studio) under **Settings → Credentials**. In Studio, pick **Other variable** and enter the same name. `pickle.config.jsonc` holds only the variable name. `web.browser.modelApiKey` still takes precedence when it is set.
+The key is read from the variable that `apiKeyEnv` names: the environment, `.env`, or a key stored in [Studio](/docs/guides/studio) under **Settings → Credentials**. In Studio, pick **Other variable** and enter the same name. `pickle.config.ts` holds only the variable name. `web.browser.modelApiKey` still takes precedence when it is set.
 
 A local Ollama server needs no key:
 
-```jsonc
-"model": {
-  "name": "qwen2.5vl:7b",
-  "baseURL": "http://localhost:11434/v1",
-}
+```ts
+model: {
+  name: "qwen2.5vl:7b",
+  baseURL: "http://localhost:11434/v1",
+},
 ```
 
 The model must support tool calls and JSON output for Adaptive execution to work well. Check a model on a few Scenarios before you use it in CI.
@@ -48,15 +48,15 @@ The model must support tool calls and JSON output for Adaptive execution to work
 
 A budget caps model use for one Scenario attempt. Set it for a profile with `web.budget`:
 
-```jsonc
-"web": {
-  "baseUrl": "http://localhost:3000",
-  "budget": {
-    "maxModelCalls": 40,
-    "maxAgentSteps": 20,
-    "maxTokens": 200000,
+```ts
+web: {
+  baseUrl: "http://localhost:3000",
+  budget: {
+    maxModelCalls: 40,
+    maxAgentSteps: 20,
+    maxTokens: 200000,
   },
-}
+},
 ```
 
 | Limit           | Counts                                                                                        |

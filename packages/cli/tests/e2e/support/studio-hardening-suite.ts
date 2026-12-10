@@ -4,6 +4,11 @@ import { openTestRunStore, type RunEventPayload } from '@pickle-spec/runner'
 import type { Browser, Page } from 'playwright'
 import { expect, test } from 'vitest'
 import {
+  configFileName,
+  readConfigFile,
+  writeConfigFile,
+} from '../../support/config-file'
+import {
   collectStream,
   type StudioBrowserFixture,
 } from './studio-browser-fixture'
@@ -397,12 +402,8 @@ Feature: Fixture ${suffix}
   test('Studio handles large run collections and attempt selection', async () => {
     const project = await createStudioProject('large-run-history')
     await createLargeHistory(project)
-    const configPath = join(project, 'pickle.config.jsonc')
-    const config = await Bun.file(configPath).json()
-    await Bun.write(
-      configPath,
-      JSON.stringify({ ...config, retention: { days: 1 } }),
-    )
+    const config = await readConfigFile(join(project, configFileName))
+    await writeConfigFile(project, { ...config, retention: { days: 1 } })
     const { child, url } = await startStudio(project)
     const context = await browser.newContext()
     const page = await context.newPage()

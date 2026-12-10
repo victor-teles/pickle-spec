@@ -259,10 +259,10 @@ test('skips environment checks when the configuration cannot load', async () => 
     {
       cwd: '/project',
       async check() {
-        throw new Error('Invalid configuration pickle.config.jsonc')
+        throw new Error('Invalid configuration pickle.config.ts')
       },
       async load() {
-        throw new Error('Invalid configuration pickle.config.jsonc')
+        throw new Error('Invalid configuration pickle.config.ts')
       },
       async setup() {
         throw new Error('Setup checks must not run')
@@ -284,7 +284,7 @@ test('skips environment checks when the configuration cannot load', async () => 
   expect(output[2]).toBe(
     '0/1 check passed. 1 check failed. Possible issue detected:',
   )
-  expect(output).toContain('  Invalid configuration pickle.config.jsonc')
+  expect(output).toContain('  Invalid configuration pickle.config.ts')
 })
 
 test('suggests a project id without failing the project', async () => {

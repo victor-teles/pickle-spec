@@ -9,6 +9,7 @@ import {
   pickleCliPath,
   reporterResults,
 } from '../sessions/session-fixture'
+import { writeConfigFile } from '../../support/config-file'
 
 const canary = `canary-api-token-${crypto.randomUUID()}`
 let workspace: string
@@ -64,20 +65,17 @@ beforeAll(async () => {
   await mkdir(join(root, 'features/schemas'), { recursive: true })
   await mkdir(pickleHome)
   await mkdir(keychain)
-  await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      secrets: { API_TOKEN: { keychain: 'API_TOKEN' } },
-      executionTargetProfiles: {
-        web: {
-          adapter: 'web',
-          web: { baseUrl: `http://127.0.0.1:${server.port}` },
-        },
+  await writeConfigFile(root, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    secrets: { API_TOKEN: { keychain: 'API_TOKEN' } },
+    executionTargetProfiles: {
+      web: {
+        adapter: 'web',
+        web: { baseUrl: `http://127.0.0.1:${server.port}` },
       },
-    }),
-  )
+    },
+  })
   await Bun.write(join(root, 'pickle.extensions.ts'), extensions)
   await Bun.write(join(root, 'features/items.feature'), feature)
   await Bun.write(

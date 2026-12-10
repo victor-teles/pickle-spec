@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { writeConfigFile } from '../../support/config-file'
 
 const tokenCanary = 'grid-token-canary-5d1e'
 const chromiumPath = (() => {
@@ -115,26 +116,23 @@ afterAll(async () => {
 async function createProject(name: string, provider: string) {
   const project = join(workspace, name)
   await mkdir(join(project, 'features'), { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfiles: {
-        grid: {
-          adapter: 'web',
-          web: {
-            baseUrl: server.url.toString(),
-            browser: {
-              provider,
-              providerOptions: { region: 'eu' },
-              modelApiKey: 'model-key-not-used',
-            },
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfiles: {
+      grid: {
+        adapter: 'web',
+        web: {
+          baseUrl: server.url.toString(),
+          browser: {
+            provider,
+            providerOptions: { region: 'eu' },
+            modelApiKey: 'model-key-not-used',
           },
         },
       },
-    }),
-  )
+    },
+  })
   await Bun.write(join(project, 'pickle.extensions.ts'), extensions)
   await Bun.write(
     join(project, 'features/home.feature'),

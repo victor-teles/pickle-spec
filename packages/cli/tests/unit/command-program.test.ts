@@ -547,10 +547,10 @@ describe('Commander CLI boundary', () => {
       '--allow-remote',
       '--headed',
       '--config',
-      'pickle.ci.jsonc',
+      'pickle.ci.ts',
     ])
     expect(received).toEqual({
-      configPath: 'pickle.ci.jsonc',
+      configPath: 'pickle.ci.ts',
       goal: 'add two notebooks to the cart',
       profile: 'web',
       session: 'admin',

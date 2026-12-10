@@ -43,34 +43,36 @@ function memoryCredentials(): CredentialStore & {
   }
 }
 
-const commentedConfig = `// Pickle Spec project configuration
-{
-  "schemaVersion": 1,
-  "specifications": "features/**/*.feature", // where Specifications live
+const commentedConfig = `import type { PickleConfig } from '@pickle-spec/cli'
+
+// Pickle Spec project configuration
+export default {
+  schemaVersion: 1,
+  specifications: 'features/**/*.feature', // where Specifications live
 
   /* The web target used by pickle run and Studio. */
-  "executionTargetProfiles": {
-    "web": {
-      "adapter": "web",
-      "web": {
+  executionTargetProfiles: {
+    web: {
+      adapter: 'web',
+      web: {
         // Point this at the local dev server.
-        "baseUrl": "http://localhost:3000",
-        "browser": {
-          "modelName": "anthropic/claude-sonnet-4-6", // default provider
-          "headless": true,
+        baseUrl: 'http://localhost:3000',
+        browser: {
+          modelName: 'anthropic/claude-sonnet-4-6', // default provider
+          headless: true,
         },
       },
     },
   },
-}
+} satisfies PickleConfig
 `
 
 async function writeConfig(source: string) {
-  await Bun.write(join(root, 'pickle.config.jsonc'), source)
+  await Bun.write(join(root, 'pickle.config.ts'), source)
 }
 
 async function readConfig() {
-  return Bun.file(join(root, 'pickle.config.jsonc')).text()
+  return Bun.file(join(root, 'pickle.config.ts')).text()
 }
 
 beforeEach(async () => {
@@ -111,8 +113,8 @@ describe('patchStudioConfig', () => {
         .replace('http://localhost:3000', 'http://127.0.0.1:4100')
         .replace('anthropic/claude-sonnet-4-6', 'openai/gpt-4.1-mini')
         .replace(
-          '    },\n  },\n}\n',
-          '    },\n  },\n  "server": {\n    "command": "bun run dev",\n    "url": "http://127.0.0.1:4100"\n  },\n}\n',
+          '    },\n  },\n} satisfies',
+          "    },\n  },\n  server: {\n    command: 'bun run dev',\n    url: 'http://127.0.0.1:4100',\n  },\n} satisfies",
         ),
     )
     expect(project.webProfiles).toEqual([
@@ -132,22 +134,22 @@ describe('patchStudioConfig', () => {
   })
 
   test('clears the model and server fields with null and keeps the rest', async () => {
-    await writeConfig(`{
-  "schemaVersion": 1,
-  "server": {
-    "command": "bun run dev", // starts the app
-    "url": "http://localhost:3000",
-    "startupTimeoutMs": 30000 // slow machines
+    await writeConfig(`export default {
+  schemaVersion: 1,
+  server: {
+    command: 'bun run dev', // starts the app
+    url: 'http://localhost:3000',
+    startupTimeoutMs: 30000, // slow machines
   },
-  "executionTargetProfiles": {
-    "web": {
-      "adapter": "web",
-      "web": {
-        "baseUrl": "http://localhost:3000",
-        "browser": { "modelName": "anthropic/claude-sonnet-4-6" }
-      }
-    }
-  }
+  executionTargetProfiles: {
+    web: {
+      adapter: 'web',
+      web: {
+        baseUrl: 'http://localhost:3000',
+        browser: { modelName: 'anthropic/claude-sonnet-4-6' },
+      },
+    },
+  },
 }
 `)
     const context = { root, credentials: memoryCredentials() }
@@ -159,7 +161,7 @@ describe('patchStudioConfig', () => {
     const written = await readConfig()
     expect(written).not.toContain('modelName')
     expect(written).not.toContain('bun run dev')
-    expect(written).toContain('"startupTimeoutMs": 30000 // slow machines')
+    expect(written).toContain('startupTimeoutMs: 30000, // slow machines')
     const config = await loadConfig(undefined, root)
     expect(config.server).toEqual({
       url: 'http://localhost:3000',
@@ -186,9 +188,9 @@ describe('patchStudioConfig', () => {
   })
 
   test('refuses web edits for non-web profiles and invalid values without writing', async () => {
-    const source = `{
-  "schemaVersion": 1,
-  "executionTargetProfiles": { "chrome": { "adapter": "custom" } } // custom
+    const source = `export default {
+  schemaVersion: 1,
+  executionTargetProfiles: { chrome: { adapter: 'custom' } }, // custom
 }
 `
     await writeConfig(source)
@@ -212,9 +214,9 @@ describe('patchStudioConfig', () => {
   })
 
   test('asks for pickle migrate before editing a legacy top-level web block', async () => {
-    const source = `{
-  "schemaVersion": 1,
-  "web": { "baseUrl": "http://localhost:3000" }
+    const source = `export default {
+  schemaVersion: 1,
+  web: { baseUrl: 'http://localhost:3000' },
 }
 `
     await writeConfig(source)
@@ -241,7 +243,7 @@ describe('patchStudioConfig', () => {
     expect(written).toContain(
       '/* The web target used by pickle run and Studio. */',
     )
-    expect(written).toContain('"tagExpression": "@smoke"')
+    expect(written).toContain("tagExpression: '@smoke'")
     const config = await loadConfig(undefined, root)
     expect(config.executionTargetProfiles?.web).toMatchObject({
       adapter: 'web',
@@ -362,7 +364,7 @@ describe('Studio credentials', () => {
   })
 
   test('reports a blocked check when no web profile uses a model', async () => {
-    await writeConfig('{ "schemaVersion": 1 }')
+    await writeConfig('export default { schemaVersion: 1 }')
     const result = await testStudioCredentials({
       root,
       credentials: memoryCredentials(),

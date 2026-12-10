@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { openTestRunStore } from '@pickle-spec/runner'
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import { configFileName, writeConfigFile } from '../../support/config-file'
 
 let workspace: string
 let pickleCommand: string
@@ -55,14 +56,11 @@ async function createProject(name: string): Promise<string> {
   const project = join(workspace, name)
   await mkdir(join(project, 'features'), { recursive: true })
   await mkdir(join(project, 'gates'), { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'deterministic' },
-    }),
-  )
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'deterministic' },
+  })
   await Bun.write(join(project, 'pickle.extensions.ts'), extensions)
   return project
 }
@@ -167,11 +165,11 @@ test('reruns only the changed Specification, the full selection on configuration
     'Scenario B',
   ])
 
-  const configuration = Bun.file(join(project, 'pickle.config.jsonc'))
+  const configuration = Bun.file(join(project, configFileName))
   await Bun.write(configuration, `${await configuration.text()}\n`)
   await waitForOutput(watch, 'WATCH cycle 3 passed · 2 passed (2)')
   expect(cycleOutput(watch.output(), 3)).toContain(
-    'pickle.config.jsonc changed; running the full selection',
+    `${configFileName} changed; running the full selection`,
   )
 
   watch.child.kill('SIGINT')

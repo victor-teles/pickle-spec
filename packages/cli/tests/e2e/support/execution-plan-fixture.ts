@@ -14,6 +14,8 @@ import {
   type WebExecutionCachePayload,
   webTargetConfigurationFingerprint,
 } from '@pickle-spec/web'
+import type { PickleConfig } from '../../../src/configuration/config'
+import { writeConfigFile } from '../../support/config-file'
 
 const applicationRevision =
   '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
@@ -97,18 +99,20 @@ export async function createExecutionPlanBrowserProject(
   const pickleHome = join(workspace, 'eng04-home')
   await mkdir(join(project, 'features'), { recursive: true })
   await Bun.write(join(project, 'features', 'eng04.feature'), source)
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/eng04.feature',
-      applicationRevision,
-      executionTargetProfiles: {
-        browser: { adapter: 'web', web },
-        custom: includeCustomProfile ? { adapter: 'custom' } : undefined,
-      },
-    }),
-  )
+  const executionTargetProfiles: NonNullable<
+    PickleConfig['executionTargetProfiles']
+  > = {
+    browser: { adapter: 'web', web },
+  }
+  if (includeCustomProfile) {
+    executionTargetProfiles.custom = { adapter: 'custom' }
+  }
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/eng04.feature',
+    applicationRevision,
+    executionTargetProfiles,
+  })
   const cache = await openLocalExecutionCache({
     projectRoot: project,
     cacheRoot,

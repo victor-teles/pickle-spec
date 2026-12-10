@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import { writeConfigFile } from '../../support/config-file'
 
 let workspace: string
 let pickleCommand: string
@@ -49,15 +50,12 @@ test('streams Test results in completion order through public CLI output', async
   const gates = join(project, 'gates')
   await mkdir(join(project, 'features'), { recursive: true })
   await mkdir(gates, { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'deterministic' },
-      concurrency: 4,
-    }),
-  )
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'deterministic' },
+    concurrency: 4,
+  })
   await Bun.write(
     join(project, 'pickle.extensions.ts'),
     `

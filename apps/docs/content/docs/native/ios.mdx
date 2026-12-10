@@ -21,24 +21,26 @@ npx pickle apps --platform ios --all
 
 iOS must declare the Simulator target explicitly.
 
-```jsonc
-{
-  "schemaVersion": 1,
-  "specifications": "features/**/*.feature",
-  "executionTargetProfiles": {
-    "ios": {
-      "adapter": "mobile",
-      "mobile": {
-        "executionTarget": "ios-simulator",
-        "application": {
-          "id": "com.example.checkout",
-          "binaryPath": "/absolute/path/to/Checkout.app",
+```ts
+import type { PickleConfig } from "@pickle-spec/cli";
+
+export default {
+  schemaVersion: 1,
+  specifications: "features/**/*.feature",
+  executionTargetProfiles: {
+    ios: {
+      adapter: "mobile",
+      mobile: {
+        executionTarget: "ios-simulator",
+        application: {
+          id: "com.example.checkout",
+          binaryPath: "/absolute/path/to/Checkout.app",
         },
       },
     },
   },
-  "applicationRevision": "checkout-local",
-}
+  applicationRevision: "checkout-local",
+} satisfies PickleConfig;
 ```
 
 Omit `binaryPath` to open an application that is already installed. Keep it to reinstall and verify the configured bundle before every logical Scenario session.

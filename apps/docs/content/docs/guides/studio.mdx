@@ -26,7 +26,7 @@ Each blocked check links to the Settings field that fixes it. For example, **Add
 
 ## Configure the project in Settings
 
-Settings edits `pickle.config.jsonc` in place. Studio changes only the values you save and keeps comments, blank lines, and the rest of the file as written. The sections appear in this order:
+Settings edits `pickle.config.ts` in place. Studio changes only the values you save and keeps comments, blank lines, and the rest of the file as written. It can change a value only when the value is a plain literal, such as `'http://localhost:3000'`, in the object that the file exports by default. If a value is computed by code, such as `process.env.PREVIEW_URL ?? 'http://localhost:3000'`, or its object uses a spread, Studio does not save the change and tells you to edit `pickle.config.ts` directly. The sections appear in this order:
 
 | Section         | What you can change                                                                                                                                                                                                         |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -36,13 +36,13 @@ Settings edits `pickle.config.jsonc` in place. Studio changes only the values yo
 | Repository      | Stage and commit local changes. Studio never pushes.                                                                                                                                                                        |
 | Execution cache | Inspect local cache revisions and clear them after confirmation.                                                                                                                                                            |
 
-Studio stores a key in the macOS Keychain, or in `~/.pickle/credentials` on other platforms, under the variable the provider reads, such as `ANTHROPIC_API_KEY`. `pickle.config.jsonc` stores only a `secrets` reference. Studio shows whether a key is present and never displays or logs its value. `pickle run` and `pickle doctor` use the stored key.
+Studio stores a key in the macOS Keychain, or in `~/.pickle/credentials` on other platforms, under the variable the provider reads, such as `ANTHROPIC_API_KEY`. `pickle.config.ts` stores only a `secrets` reference. Studio shows whether a key is present and never displays or logs its value. `pickle run` and `pickle doctor` use the stored key.
 
-If `pickle.config.jsonc` changes on disk after Studio loaded it, Studio does not overwrite it. It reloads the current settings and asks you to review them and save again. A configuration that still uses a top-level `web` block must be converted with `pickle migrate` before Studio can edit the web target.
+If `pickle.config.ts` changes on disk after Studio loaded it, Studio does not overwrite it. It reloads the current settings and asks you to review them and save again. A configuration that still uses a top-level `web` block must be converted with `pickle migrate` before Studio can edit the web target.
 
 ## Create a Specification
 
-Select **New Specification** in the Specifications sidebar, in the command palette, or on the first-run card of an empty project. Enter a name, choose a template, and confirm the path. Studio writes the Feature file to your project. The path must match the `specifications` setting in `pickle.config.jsonc`.
+Select **New Specification** in the Specifications sidebar, in the command palette, or on the first-run card of an empty project. Enter a name, choose a template, and confirm the path. Studio writes the Feature file to your project. The path must match the `specifications` setting in `pickle.config.ts`.
 
 | Template      | Starts with                                                                               |
 | ------------- | ----------------------------------------------------------------------------------------- |
@@ -52,7 +52,7 @@ Select **New Specification** in the Specifications sidebar, in the command palet
 
 ### Propose a Specification with AI
 
-**Describe it** in **New Specification** proposes a new Specification from a request. **Propose change** in the editor proposes a change to the open Specification. Both work without project extensions: Studio uses the model of the first web execution target profile in `pickle.config.jsonc` (`web.browser.modelName`) and the same API key as web runs (`web.browser.modelApiKey`, the provider environment variable, or a key saved in **Settings → Credentials**).
+**Describe it** in **New Specification** proposes a new Specification from a request. **Propose change** in the editor proposes a change to the open Specification. Both work without project extensions: Studio uses the model of the first web execution target profile in `pickle.config.ts` (`web.browser.modelName`) and the same API key as web runs (`web.browser.modelApiKey`, the provider environment variable, or a key saved in **Settings → Credentials**).
 
 Proposals are review-before-write:
 
@@ -67,7 +67,7 @@ The built-in author sends only the following to the model provider:
 | Data                   | Source                                                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Request                | The text you enter in Studio.                                                                                      |
-| Gherkin language       | `language` in `pickle.config.jsonc` (default `en`).                                                                |
+| Gherkin language       | `language` in `pickle.config.ts` (default `en`).                                                                   |
 | Application base URL   | `web.baseUrl` of the profile, origin and path only. User name, password, query, and fragment are removed.          |
 | Existing titles        | Feature titles of up to 100 project Specifications.                                                                |
 | Existing step phrasing | Up to 300 distinct step lines (keyword and text) from project Specifications, so the proposal reuses your wording. |
@@ -87,7 +87,7 @@ The Run control stays in the action bar. Its main button runs the selected Scena
 - **Run failed only** reruns the failures from the last Test run.
 - **Replay only** replays cached steps without the model. Scenarios without a usable cache fail.
 - **Refresh cache and run** runs with the model and saves a fresh cache.
-- **Run suite** runs a suite from `pickle.config.jsonc`.
+- **Run suite** runs a suite from `pickle.config.ts`.
 
 When a run is blocked, the Run button is disabled and the reason appears below it, with a link to the Settings section that fixes it.
 

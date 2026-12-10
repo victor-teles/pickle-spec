@@ -4,56 +4,55 @@ description: Point a run at a preview URL that changes per deployment, and under
 ---
 
 A preview deployment has its own URL, usually one per pull request or commit.
-Pickle Spec has no command-line option for the base URL, and
-`pickle.config.jsonc` does not expand environment variables. Write a
-configuration file for the preview at run time and pass it with `--config`.
+Pickle Spec has no command-line option for the base URL. `pickle.config.ts` is
+code, so read the URL from an environment variable there.
 
-## Add a configuration template
+## Read the preview URL in the configuration
 
-Commit `pickle.preview.template.jsonc` next to `pickle.config.jsonc`. Copy your
-web profile and set `baseUrl` to a placeholder:
+Set `baseUrl` from `PREVIEW_URL` and keep a local default:
 
-```jsonc
-// Template for runs against a preview deployment. CI replaces __PREVIEW_URL__.
-{
-  "schemaVersion": 1,
-  "specifications": "features/**/*.feature",
-  "executionTargetProfiles": {
-    "preview": {
-      "adapter": "web",
-      "web": {
-        "baseUrl": "__PREVIEW_URL__",
-        "browser": {
-          "environment": "local",
-          "modelName": "anthropic/claude-sonnet-4-6",
-          "headless": true,
+```ts
+import type { PickleConfig } from "@pickle-spec/cli";
+
+export default {
+  schemaVersion: 1,
+  specifications: "features/**/*.feature",
+  executionTargetProfiles: {
+    web: {
+      adapter: "web",
+      web: {
+        // CI sets PREVIEW_URL. Local runs use the dev server.
+        baseUrl: process.env.PREVIEW_URL ?? "http://localhost:3000",
+        browser: {
+          environment: "local",
+          modelName: "anthropic/claude-sonnet-4-6",
+          headless: true,
         },
       },
     },
   },
-}
+} satisfies PickleConfig;
 ```
 
-The template is not a valid configuration until the placeholder is replaced;
-`pickle check --config pickle.preview.template.jsonc` reports
-`web.baseUrl must be a valid URL`. Commands without `--config` keep using
-`pickle.config.jsonc`. Add the generated `pickle.preview.jsonc` to `.gitignore`.
+Without `PREVIEW_URL`, every command uses `http://localhost:3000`. Bun loads
+`.env`, so do not put `PREVIEW_URL` there, or local runs use the preview too.
+When `PREVIEW_URL` is empty or is not a URL, `pickle check` exits with `2` and
+reports `web.baseUrl must not be empty` or `web.baseUrl must be a valid URL`.
+
+Studio cannot change a value that is computed by code. Edit `baseUrl` in
+`pickle.config.ts` directly.
 
 ## Run against a preview
 
 With the preview URL and the deployed commit in environment variables:
 
 ```sh
-sed "s|__PREVIEW_URL__|$PREVIEW_URL|" pickle.preview.template.jsonc > pickle.preview.jsonc
-npx pickle doctor --config pickle.preview.jsonc
-npx pickle run --config pickle.preview.jsonc \
+export PREVIEW_URL=https://shop-git-checkout.example.app
+npx pickle doctor
+npx pickle run \
   --application-revision "$DEPLOYMENT_SHA" \
   --output junit=pickle-results/junit.xml
 ```
-
-`sed` treats `|` and `&` in the URL as special characters; preview URLs
-normally contain neither. Paths in the configuration resolve from the current
-directory, so run the commands from the project root.
 
 `pickle doctor` checks the model key, that the local browser launches, and that
 the preview URL responds. It exits with `2` when a check fails, so a preview
@@ -92,15 +91,12 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - name: Write preview configuration
-        run: sed "s|__PREVIEW_URL__|$PREVIEW_URL|" pickle.preview.template.jsonc > pickle.preview.jsonc
-
       - name: Check the preview
-        run: bunx pickle doctor --config pickle.preview.jsonc
+        run: bunx pickle doctor
 
       - name: Run Specifications
         run: |
-          bunx pickle run --config pickle.preview.jsonc \
+          bunx pickle run \
             --application-revision "$DEPLOYMENT_SHA" \
             --output junit=pickle-results/junit.xml \
             --output html=pickle-results/report.html \
@@ -115,8 +111,9 @@ jobs:
           if-no-files-found: ignore
 ```
 
-The URL reaches the shell through `env`, not through an expression inside
-`run`. If your provider does not create GitHub deployments, pass the URL from
+The job `env` block sets `PREVIEW_URL` for every step, and
+`pickle.config.ts` reads it. Pass the URL through `env`, not through an
+expression inside `run`. If your provider does not create GitHub deployments, pass the URL from
 the job that deploys the preview.
 
 ## Preview runs are Adaptive
@@ -135,21 +132,18 @@ stored. A different revision misses the cache, even at the same URL.
 - The browser must reach the preview without a sign-in wall. Pickle Spec has no
   setting for extra request headers or cookies, so it cannot pass a preview
   protection bypass token.
-- Reusing a signed-in session across Scenarios is planned and not available.
-  Each attempt starts signed out.
+- A Scenario starts signed out unless it reuses a session from a setup
+  Scenario. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
 - `pickle init --ci github` does not generate this workflow.
 
 ## Verification
 
-Checked on 2026-12-06 against revision `ad625b9` plus unreleased working-tree
-changes (after `@pickle-spec/cli` 1.5.3): the workflow was parsed with
-`Bun.YAML.parse`, and its configuration, doctor, and run steps ran locally with
-`PREVIEW_URL` and `DEPLOYMENT_SHA` set. With the web profile above,
-`pickle check` passed on the generated file and failed on the template, and
+Checked on 2026-12-09 against revision `eeaf834` plus unreleased working-tree
+changes: the workflow was parsed with `Bun.YAML.parse`. With the configuration
+above, `pickle check` passed with `PREVIEW_URL` unset and set to a preview URL,
+and exited `2` with `PREVIEW_URL` empty or set to a value that is not a URL.
 `pickle doctor` exited `2` for an unreachable preview URL, a missing model key,
-and a missing browser. The run step itself used a scripted adapter in place of
-a browser and model: 11 of 11 Scenarios passed and wrote `junit.xml`, a
-cache-only rerun with the same revision passed, and a different revision missed
-the cache. Two different preview URLs produced different web cache
-fingerprints in the web package code. No real preview deployment, browser, or
-model was used, and the hosted workflow was not run.
+and a missing browser, and named the URL from `PREVIEW_URL`. The run step and
+the cache behavior were checked on 2026-12-06 against revision `ad625b9`, with
+a scripted adapter in place of a browser and model. No real preview deployment,
+browser, or model was used, and the hosted workflow was not run.

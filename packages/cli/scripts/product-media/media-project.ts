@@ -57,8 +57,8 @@ export async function createMediaProject(
     pickleCommand,
   )
   await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    `${JSON.stringify(
+    join(root, 'pickle.config.ts'),
+    `export default ${JSON.stringify(
       {
         schemaVersion: 1,
         specifications: 'features/**/*.feature',

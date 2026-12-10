@@ -30,18 +30,20 @@ export default {
 };
 ```
 
-Declare the profile in `pickle.config.jsonc` and import the adapter explicitly. Pickle Spec does not discover plugins dynamically.
+Declare the profile in `pickle.config.ts` and import the adapter explicitly. Pickle Spec does not discover plugins dynamically.
 
-```jsonc
-{
-  "schemaVersion": 1,
-  "executionTargetProfiles": {
-    "custom": {
-      "adapter": "custom",
-      "capabilities": ["filesystem"],
+```ts
+import type { PickleConfig } from "@pickle-spec/cli";
+
+export default {
+  schemaVersion: 1,
+  executionTargetProfiles: {
+    custom: {
+      adapter: "custom",
+      capabilities: ["filesystem"],
     },
   },
-}
+} satisfies PickleConfig;
 ```
 
 Run the custom adapter with:

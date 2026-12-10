@@ -3,31 +3,31 @@ title: Services and hooks
 description: Start supporting services before the application, pass their values through the environment, and run setup and teardown commands around Features and Scenarios.
 ---
 
-Some applications need more than one process: a mail catcher, a database, or a fake payment provider. Some Scenarios need data that is created before they start and removed after they finish. Declare both in `pickle.config.jsonc`. Pickle Spec runs them as shell commands, so they work with any language and any tool.
+Some applications need more than one process: a mail catcher, a database, or a fake payment provider. Some Scenarios need data that is created before they start and removed after they finish. Declare both in `pickle.config.ts`. Pickle Spec runs them as shell commands, so they work with any language and any tool.
 
 ## Start services
 
-Add `services` to `pickle.config.jsonc`. Pickle starts the services in the order you write them, waits until each one is ready, and then starts the [application server](/docs/guides/application-server). After the run, Pickle stops the server and then the services, in reverse order. Pickle also stops them when a run fails or you press Ctrl-C.
+Add `services` to `pickle.config.ts`. Pickle starts the services in the order you write them, waits until each one is ready, and then starts the [application server](/docs/guides/application-server). After the run, Pickle stops the server and then the services, in reverse order. Pickle also stops them when a run fails or you press Ctrl-C.
 
-```jsonc
-"services": {
-  "mail": {
-    "command": "bun scripts/mail-catcher.ts",
-    "port": 1025,
-    "exports": { "SMTP_URL": "smtp://localhost:{port}" }
+```ts
+services: {
+  mail: {
+    command: "bun scripts/mail-catcher.ts",
+    port: 1025,
+    exports: { SMTP_URL: "smtp://localhost:{port}" },
   },
-  "payments": {
-    "command": "bun scripts/fake-payments.ts",
-    "url": "http://localhost:4010",
-    "readinessPath": "/health",
-    "env": { "PAYMENTS_KEY": "<secret:PAYMENTS_KEY>" },
-    "exports": { "PAYMENTS_URL": "{url}" }
-  }
+  payments: {
+    command: "bun scripts/fake-payments.ts",
+    url: "http://localhost:4010",
+    readinessPath: "/health",
+    env: { PAYMENTS_KEY: "<secret:PAYMENTS_KEY>" },
+    exports: { PAYMENTS_URL: "{url}" },
+  },
 },
-"server": {
-  "command": "npm run start",
-  "url": "http://localhost:3000"
-}
+server: {
+  command: "npm run start",
+  url: "http://localhost:3000",
+},
 ```
 
 | Field              | Meaning                                                                                                               |
@@ -65,16 +65,16 @@ Service output is captured with the same settings as the application server outp
 
 Add `hooks` to run commands around Features and Scenarios. Each phase is a list of commands that run in the order you write them.
 
-```jsonc
-"hooks": {
-  "beforeFeature": [{ "command": "bun scripts/seed-catalog.ts" }],
-  "beforeScenario": [
-    { "command": "bun scripts/reset-db.ts" },
-    { "command": "bun scripts/seed-orders.ts", "tags": "@orders" }
+```ts
+hooks: {
+  beforeFeature: [{ command: "bun scripts/seed-catalog.ts" }],
+  beforeScenario: [
+    { command: "bun scripts/reset-db.ts" },
+    { command: "bun scripts/seed-orders.ts", tags: "@orders" },
   ],
-  "afterScenario": [{ "command": "bun scripts/clear-mailbox.ts", "tags": "@mail" }],
-  "afterFeature": [{ "command": "bun scripts/drop-catalog.ts" }]
-}
+  afterScenario: [{ command: "bun scripts/clear-mailbox.ts", tags: "@mail" }],
+  afterFeature: [{ command: "bun scripts/drop-catalog.ts" }],
+},
 ```
 
 | Field       | Meaning                                                                                                   |

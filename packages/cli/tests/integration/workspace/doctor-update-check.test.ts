@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import packageManifest from '../../../package.json'
 import { requiredValue } from '../../../src/required-value'
+import { writeConfigFile } from '../../support/config-file'
 
 const pickleCliPath = resolve(import.meta.dir, '../../../src/cli.ts')
 
@@ -35,14 +36,11 @@ describe('pickle doctor update check', () => {
     workspace = await mkdtemp(join(tmpdir(), 'pickle-doctor-update-'))
     project = join(workspace, 'project')
     await mkdir(join(project, 'features'), { recursive: true })
-    await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify({
-        schemaVersion: 1,
-        specifications: 'features/**/*.feature',
-        executionTargetProfile: { id: 'custom' },
-      }),
-    )
+    await writeConfigFile(project, {
+      schemaVersion: 1,
+      specifications: 'features/**/*.feature',
+      executionTargetProfile: { id: 'custom' },
+    })
     await Bun.write(
       join(project, 'pickle.extensions.ts'),
       'export default { adapter: { async openSession() { throw new Error("unused") } } }\n',

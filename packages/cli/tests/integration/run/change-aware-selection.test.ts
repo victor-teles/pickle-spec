@@ -8,6 +8,7 @@ import {
 } from '@pickle-spec/runner'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { requiredValue } from '../../../src/required-value'
+import { configFileName, writeConfigFile } from '../../support/config-file'
 
 const pickleCliPath = resolve(import.meta.dir, '../../../src/cli.ts')
 
@@ -97,10 +98,7 @@ async function git(cwd: string, ...args: string[]): Promise<void> {
 /** A committed project tagged `base`, with its own run storage. */
 async function createProject(name: string): Promise<string> {
   const project = join(workspace, name)
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify(config, null, 2),
-  )
+  await writeConfigFile(project, config)
   await Bun.write(join(project, 'pickle.extensions.ts'), extensionsSource)
   await Bun.write(join(project, 'features/cart.feature'), cartFeature)
   await Bun.write(join(project, 'features/search.feature'), searchFeature)
@@ -217,10 +215,7 @@ describe('pickle run --changed-since', () => {
   })
 
   test('selects every Specification when the configuration changed', async () => {
-    await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify({ ...config, concurrency: 1 }, null, 2),
-    )
+    await writeConfigFile(project, { ...config, concurrency: 1 })
     const output = join(project, 'config.json')
 
     const result = await pickle(project, [
@@ -232,10 +227,10 @@ describe('pickle run --changed-since', () => {
 
     expect(result.exitCode).toBe(0)
     expect(result.stderr).toContain(
-      'CHANGED pickle.config.jsonc (configuration changed since base): selecting every Specification',
+      `CHANGED ${configFileName} (configuration changed since base): selecting every Specification`,
     )
     expect((await exported(output)).results).toHaveLength(3)
-    await git(project, 'checkout', '--', 'pickle.config.jsonc')
+    await git(project, 'checkout', '--', configFileName)
   })
 
   test('refuses a ref that names no commit with exit 2', async () => {

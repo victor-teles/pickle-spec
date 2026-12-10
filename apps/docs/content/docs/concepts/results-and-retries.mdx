@@ -21,15 +21,15 @@ A Scenario that reuses a session is `skipped` when its setup Scenario did not pa
 
 Pickle distinguishes infrastructure errors from functional failures. The default configuration allows one infrastructure retry and zero functional retries.
 
-Add this fragment to `pickle.config.jsonc` to configure both budgets:
+Add this fragment to `pickle.config.ts` to configure both budgets:
 
-```jsonc
-"execution": {
-  "infrastructureRetries": 1,
-  "functionalRetries": 2,
-  "scenarioTimeoutMs": 30000,
-  "stepTimeoutMs": 10000
-}
+```ts
+execution: {
+  infrastructureRetries: 1,
+  functionalRetries: 2,
+  scenarioTimeoutMs: 30000,
+  stepTimeoutMs: 10000,
+},
 ```
 
 A retry creates another attempt. A final passing result with a non-passing earlier attempt is marked flaky. Cancelled execution and Replay divergence do not trigger ordinary retries.

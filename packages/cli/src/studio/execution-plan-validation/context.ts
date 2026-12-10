@@ -21,7 +21,7 @@ import {
 } from '@pickle-spec/web'
 import { resolveApplicationRevision } from '../../configuration/application-revision'
 import {
-  defaultConfigFile,
+  resolveConfigFile,
   defaultExtensionsFile,
   type PickleConfig,
 } from '../../configuration/config'
@@ -71,7 +71,10 @@ async function inputSnapshotDigest(input: InputSnapshotDigestInput) {
   const [configurationSource, extensionSource, specificationSource] =
     await Promise.all([
       optionalSource(
-        resolve(input.root, input.project.configPath ?? defaultConfigFile),
+        resolve(
+          input.root,
+          await resolveConfigFile(input.root, input.project.configPath),
+        ),
       ),
       optionalSource(
         resolve(

@@ -81,7 +81,7 @@ function CredentialReferences(props: { secrets: readonly StudioCredential[] }) {
   if (props.secrets.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No stored keys yet. pickle.config.jsonc keeps keychain references only,
+        No stored keys yet. pickle.config.ts keeps keychain references only,
         never key values.
       </p>
     )

@@ -45,6 +45,7 @@
     "@types/bun": "catalog:",
     "@typescript/typescript6": "catalog:",
     "commander": "^15.0.0",
+    "magicast": "^0.5.5",
     "ora": "8",
     "picocolors": "^1.1.1",
     "prompts": "^2.4.2",

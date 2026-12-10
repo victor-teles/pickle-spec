@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { requiredValue } from '../../../src/required-value'
 import { fakeFactory, shop } from '../explore/shop-fixture'
 import { type McpToolCallResult, startMcpClient } from './mcp-client'
+import { writeConfigFile } from '../../support/config-file'
 
 /**
  * Live session tools over stdio JSON-RPC against the planted-bug shop. The
@@ -20,30 +21,27 @@ const modelKeyCanary = `live-model-key-${crypto.randomUUID()}`
 async function createProject(): Promise<string> {
   const root = join(workspace, 'project')
   await mkdir(join(root, 'features'), { recursive: true })
-  await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      secrets: { SHOP_TOKEN: { keychain: 'SHOP_TOKEN' } },
-      executionTargetProfiles: {
+  await writeConfigFile(root, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    secrets: { SHOP_TOKEN: { keychain: 'SHOP_TOKEN' } },
+    executionTargetProfiles: {
+      web: {
+        adapter: 'web',
         web: {
-          adapter: 'web',
-          web: {
-            baseUrl: `http://127.0.0.1:${server.port}`,
-            browser: { modelName: 'anthropic/claude-sonnet-4-6' },
-          },
-        },
-        phone: {
-          adapter: 'mobile',
-          mobile: {
-            executionTarget: 'android-emulator',
-            application: { id: 'dev.pickle.shop', binaryPath: 'shop.apk' },
-          },
+          baseUrl: `http://127.0.0.1:${server.port}`,
+          browser: { modelName: 'anthropic/claude-sonnet-4-6' },
         },
       },
-    }),
-  )
+      phone: {
+        adapter: 'mobile',
+        mobile: {
+          executionTarget: 'android-emulator',
+          application: { id: 'dev.pickle.shop', binaryPath: 'shop.apk' },
+        },
+      },
+    },
+  })
   await Bun.write(join(root, 'pickle.extensions.ts'), fakeFactory)
   await Bun.write(join(workspace, 'keychain', 'SHOP_TOKEN'), secretCanary)
   return root

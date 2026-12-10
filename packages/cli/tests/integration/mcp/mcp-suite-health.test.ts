@@ -12,6 +12,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 import { z } from 'zod'
 import { requiredValue } from '../../../src/required-value'
 import { type McpToolCallResult, startMcpClient } from './mcp-client'
+import { writeConfigFile } from '../../support/config-file'
 
 // Suite health over persisted Test runs seeded straight into the store. No
 // adapter runs, no model is called, and no browser is started.
@@ -80,17 +81,14 @@ beforeAll(async () => {
   project = join(workspace, 'project')
   pickleHome = join(workspace, 'pickle-home')
   await mkdir(join(project, 'features'), { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'deterministic' },
-      secrets: {
-        PICKLE_MCP_HEALTH_CANARY: { keychain: 'PICKLE_MCP_HEALTH_CANARY' },
-      },
-    }),
-  )
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'deterministic' },
+    secrets: {
+      PICKLE_MCP_HEALTH_CANARY: { keychain: 'PICKLE_MCP_HEALTH_CANARY' },
+    },
+  })
   // Two shard runs and the merged run `pickle merge` records for them.
   await seedRun('shard-1', 0, [scenarioFinished('pay', 'failed')], {
     applicationRevision: revision,

@@ -12,6 +12,11 @@ import {
 import type { Browser, Locator, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { requiredValue } from '../../../src/required-value'
+import {
+  configFileName,
+  configModule,
+  readConfigFile,
+} from '../../support/config-file'
 import { StudioBrowserFixture } from '../support/studio-browser-fixture'
 import { registerStudioHardeningTests } from '../support/studio-hardening-suite'
 
@@ -389,11 +394,11 @@ Feature: Search
 
   test('the workbench starts one Scenario and shows its first green run', async () => {
     const project = await createStudioProject('first-green-run')
-    const configPath = join(project, 'pickle.config.jsonc')
-    const config = await Bun.file(configPath).json()
+    const configPath = join(project, configFileName)
+    const config = await readConfigFile(configPath)
     await Bun.write(
       configPath,
-      JSON.stringify({
+      configModule({
         ...config,
         executionTargetProfiles: {
           firefox: { adapter: 'custom' },
@@ -430,8 +435,8 @@ Feature: Search
   test('the workbench explains blocked first-run setup and opens Settings', async () => {
     const project = await createStudioProject('first-run-blocked')
     await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify({
+      join(project, configFileName),
+      configModule({
         schemaVersion: 1,
         specifications: 'features/**/*.feature',
         executionTargetProfiles: {
@@ -667,11 +672,11 @@ Feature: Search
     const refreshStarted = join(project, 'refresh-started')
     const releaseRefresh = join(project, 'release-refresh')
     const payloadVersion = join(project, 'payload-version')
-    const configPath = join(project, 'pickle.config.jsonc')
-    const config = await Bun.file(configPath).json()
+    const configPath = join(project, configFileName)
+    const config = await readConfigFile(configPath)
     await Bun.write(
       configPath,
-      JSON.stringify({
+      configModule({
         ...config,
         applicationRevision: 'app-1',
         executionTargetProfiles: {
@@ -824,11 +829,11 @@ export default {
   test('Settings inspects metadata and confirms clearing the local Execution cache', async () => {
     const project = await createStudioProject('execution-cache-settings')
     const cacheRoot = join(fixture.workspace, 'execution-cache-root')
-    const configPath = join(project, 'pickle.config.jsonc')
-    const config = await Bun.file(configPath).json()
+    const configPath = join(project, configFileName)
+    const config = await readConfigFile(configPath)
     await Bun.write(
       configPath,
-      JSON.stringify({ ...config, cache: { maxBytes: 4_096 } }),
+      configModule({ ...config, cache: { maxBytes: 4_096 } }),
     )
     const cache = await openLocalExecutionCache({
       projectRoot: project,
@@ -1230,8 +1235,8 @@ export default {
     const screenshot = join(project, 'failure.png')
     const sessionMarker = join(project, 'mobile-session-opened')
     await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify({
+      join(project, configFileName),
+      configModule({
         schemaVersion: 1,
         specifications: 'features/**/*.feature',
         concurrency: 3,
@@ -1383,7 +1388,7 @@ export default {
       await page.getByLabel('Mobile target id').fill('')
       await saveExecutionTargetProfile(page, 'android')
       expect(
-        await Bun.file(join(project, 'pickle.config.jsonc')).text(),
+        await Bun.file(join(project, configFileName)).text(),
       ).not.toContain('targetId')
       await page
         .getByRole('button', { name: 'Discover mobile targets' })
@@ -1392,9 +1397,7 @@ export default {
         .getByRole('button', { name: 'Pixel 9 API 35 · booted' })
         .click()
       await saveExecutionTargetProfile(page, 'android')
-      const savedConfig = await Bun.file(
-        join(project, 'pickle.config.jsonc'),
-      ).text()
+      const savedConfig = await Bun.file(join(project, configFileName)).text()
       expect(savedConfig).toContain('emulator-5554')
       expect(savedConfig).not.toContain('secret')
 
@@ -1433,11 +1436,11 @@ Feature: Search
   Scenario: Query the catalog
     Then results are shown`,
     )
-    const configPath = join(project, 'pickle.config.jsonc')
-    const config = await Bun.file(configPath).json()
+    const configPath = join(project, configFileName)
+    const config = await readConfigFile(configPath)
     await Bun.write(
       configPath,
-      JSON.stringify({
+      configModule({
         ...config,
         applicationRevision: 'app-42',
         retention: { days: 14, maxBytes: 1 },
@@ -2671,7 +2674,7 @@ Feature: Disk edit
       const deadline = Date.now() + 10_000
       let config = ''
       while (Date.now() < deadline) {
-        config = await Bun.file(join(project, 'pickle.config.jsonc')).text()
+        config = await Bun.file(join(project, configFileName)).text()
         if (
           config.includes('"smoke"') &&
           config.includes('"checkout"') &&
@@ -2777,7 +2780,7 @@ Feature: Checkout
       await page.getByText('ANTHROPIC_API_KEY (present)').waitFor({
         timeout: 10_000,
       })
-      const config = await Bun.file(join(project, 'pickle.config.jsonc')).text()
+      const config = await Bun.file(join(project, configFileName)).text()
       expect(config).toContain('ANTHROPIC_API_KEY')
       expect(config).toContain('keychain')
       expect(config).not.toContain('sk-test-secret')
@@ -2812,7 +2815,7 @@ Feature: Checkout
       cwd: project,
     })
     Bun.spawnSync({
-      cmd: ['git', 'add', 'features/checkout.feature', 'pickle.config.jsonc'],
+      cmd: ['git', 'add', 'features/checkout.feature', configFileName],
       cwd: project,
     })
     Bun.spawnSync({

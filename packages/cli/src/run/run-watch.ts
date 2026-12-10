@@ -1,7 +1,7 @@
 import { join, relative, resolve } from 'node:path'
 import type { RunCommandInput } from '../command-inputs'
 import {
-  defaultConfigFile,
+  resolveConfigFile,
   defaultSpecificationGlob,
   loadConfig,
 } from '../configuration/config'
@@ -238,7 +238,10 @@ export async function runWatchCommand(
 ): Promise<number> {
   assertWatchCompatible(args)
   const root = options.root ?? process.cwd()
-  const configurationPath = resolve(root, args.configPath ?? defaultConfigFile)
+  const configurationPath = resolve(
+    root,
+    await resolveConfigFile(root, args.configPath),
+  )
   const patterns = await specificationPatterns(args, root)
   const state: WatchState = {
     patterns,

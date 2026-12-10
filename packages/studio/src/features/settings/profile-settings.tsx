@@ -414,7 +414,7 @@ export function ProfileSettings<T extends ConfigurableProject>(
         </h2>
         <p className="max-w-2xl text-sm text-muted-foreground">
           Where Scenarios run and how Studio reaches your application. Studio
-          writes these values to pickle.config.jsonc and keeps its comments.
+          writes these values to pickle.config.ts and keeps its comments.
         </p>
       </div>
       <ProfileForm {...props} />

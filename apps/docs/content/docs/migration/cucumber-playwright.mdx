@@ -24,7 +24,7 @@ Your feature files carry over. The code behind them does not.
 | Playwright locators in step code                 | No selectors in Specifications. Studio shows cached locators in the [Execution plan](/docs/guides/execution-plans). |
 | `expect` assertions in `Then` steps              | `Then` steps that state the visible outcome.                                                                        |
 | Tag expressions (`--tags`)                       | `--tag` with the same expression syntax, or `tagExpression` in a suite.                                             |
-| Profiles in the Cucumber configuration           | `suites` and `executionTargetProfiles` in `pickle.config.jsonc`.                                                    |
+| Profiles in the Cucumber configuration           | `suites` and `executionTargetProfiles` in `pickle.config.ts`.                                                       |
 | `--parallel`                                     | `concurrency` or `--concurrency`; `--shard <index/total>` across jobs.                                              |
 | `--retry`                                        | `execution.functionalRetries`, separate from `execution.infrastructureRetries`.                                     |
 | Formatters (`--format junit:…`, `json`, `html`)  | `--output junit=…`, `json`, `ndjson`, `html`, `allure`, and `archive`.                                              |

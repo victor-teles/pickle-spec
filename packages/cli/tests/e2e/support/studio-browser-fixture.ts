@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { type Browser, chromium } from 'playwright'
+import { writeConfigFile } from '../../support/config-file'
 
 export class StudioBrowserFixture {
   workspace = ''
@@ -45,20 +46,17 @@ export class StudioBrowserFixture {
         'base64',
       ),
     )
-    await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify({
-        schemaVersion: 1,
-        specifications: 'features/**/*.feature',
-        links: {
-          jira: 'https://example.test/browse/{id}',
-        },
-        executionTargetProfiles: {
-          chrome: { adapter: 'custom' },
-          firefox: { adapter: 'custom' },
-        },
-      }),
-    )
+    await writeConfigFile(project, {
+      schemaVersion: 1,
+      specifications: 'features/**/*.feature',
+      links: {
+        jira: 'https://example.test/browse/{id}',
+      },
+      executionTargetProfiles: {
+        chrome: { adapter: 'custom' },
+        firefox: { adapter: 'custom' },
+      },
+    })
     await Bun.write(
       join(project, 'features', 'checkout.feature'),
       `# keep this comment

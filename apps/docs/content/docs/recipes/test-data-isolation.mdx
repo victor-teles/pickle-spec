@@ -41,14 +41,14 @@ Add a `beforeScenario` hook that resets the data, and an `afterScenario` hook
 that removes what the Scenario created. Pickle runs the hooks around every
 attempt, also after a failure:
 
-```jsonc
-"hooks": {
-  "beforeScenario": [
-    { "command": "npm run db:reset" },
-    { "command": "npm run db:seed-orders", "tags": "@orders" }
+```ts
+hooks: {
+  beforeScenario: [
+    { command: "npm run db:reset" },
+    { command: "npm run db:seed-orders", tags: "@orders" },
   ],
-  "afterScenario": [{ "command": "npm run db:clean -- $PICKLE_SCENARIO_ID" }]
-}
+  afterScenario: [{ command: "npm run db:clean -- $PICKLE_SCENARIO_ID" }],
+},
 ```
 
 A Scenario tagged `@orders` also gets the order seed, so the Feature file shows
@@ -72,15 +72,15 @@ environment variables.
 ## Reset data once per run
 
 Use the [application server](/docs/guides/application-server) command, or a
-`beforeFeature` hook, to reset data before any Scenario runs. Add this fragment to `pickle.config.jsonc` and
+`beforeFeature` hook, to reset data before any Scenario runs. Add this fragment to `pickle.config.ts` and
 replace the commands with your own:
 
-```jsonc
-"server": {
-  "command": "npm run db:reset && npm run start",
-  "url": "http://localhost:3000",
-  "readinessPath": "/health"
-}
+```ts
+server: {
+  command: "npm run db:reset && npm run start",
+  url: "http://localhost:3000",
+  readinessPath: "/health",
+},
 ```
 
 Pickle Spec runs the command with `/bin/sh -c` (`cmd.exe` on Windows) once per
@@ -123,10 +123,10 @@ names instead of bound values, as described in
 Some Scenarios must change shared records, such as a product's stock level.
 Tag them, define a suite for them, and run that suite without concurrency:
 
-```jsonc
-"suites": {
-  "shared-data": { "tagExpression": "@shared-data" }
-}
+```ts
+suites: {
+  "shared-data": { tagExpression: "@shared-data" },
+},
 ```
 
 ```npm

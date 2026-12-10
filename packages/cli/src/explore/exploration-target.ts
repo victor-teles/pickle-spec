@@ -55,7 +55,7 @@ export function selectedWebProfile(
   const [only, ...others] = webProfiles
   if (!only) {
     throw new Error(
-      `${wording.feature} needs a web execution target profile with web.baseUrl in pickle.config.jsonc.`,
+      `${wording.feature} needs a web execution target profile with web.baseUrl in pickle.config.ts.`,
     )
   }
   if (others.length > 0) {

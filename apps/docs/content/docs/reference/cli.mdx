@@ -36,7 +36,7 @@ npx pickle run --help
 
 | Option                  | Purpose                                                         |
 | ----------------------- | --------------------------------------------------------------- |
-| `--config <path>`       | Load a configuration file.                                      |
+| `--config <path>`       | Load a configuration file (`.ts`, `.mts`, `.js`, or `.mjs`).    |
 | `--extensions <path>`   | Load an explicit extensions file.                               |
 | `--suite <name>`        | Select a named suite.                                           |
 | `--profile <profile>`   | Select a target profile; repeat to select multiple profiles.    |
@@ -57,7 +57,7 @@ Scenarios that reuse a session bring their setup Scenario into the selection, wh
 `--changed-since <ref>` selects the Specification files that changed since the
 merge base of `<ref>` and `HEAD`, plus staged, unstaged, and untracked files
 that git does not ignore. Other filters still apply. The command prints one
-`CHANGED` line per selected file. When `pickle.config.jsonc` (or `--config`)
+`CHANGED` line per selected file. When `pickle.config.ts` (or `--config`)
 or `pickle.extensions.ts` (or `--extensions`) changed, it selects every
 Specification and says so. Changes to application code are not mapped to
 Scenarios. When no Specification changed, the command prints
@@ -227,7 +227,7 @@ the findings and propose Specifications in Studio. See
 | `--allow-remote`        | Explore a base URL that is not a loopback address. Form submissions are then blocked. CLI only.                                                                                                               |
 | `--changed-since <ref>` | Pass the names of files changed since this git ref (committed since the merge base with `HEAD`, plus uncommitted and untracked files; at most 50, no content) to the explorer as a focus hint, never a limit. |
 | `--headed`              | Show the browser window.                                                                                                                                                                                      |
-| `--config <path>`       | Load a configuration file.                                                                                                                                                                                    |
+| `--config <path>`       | Load a configuration file (`.ts`, `.mts`, `.js`, or `.mjs`).                                                                                                                                                  |
 
 It exits `0` when the exploration ran, with or without findings, `1` when it
 could not run, `2` for a usage or configuration error (including a non-local
@@ -265,7 +265,7 @@ With a `projectId` in the configuration, entries are also written to
 
 `pickle init --ci github` writes `.github/workflows/pickle.yml`, and
 `pickle init --ci gitlab` writes `.gitlab-ci.yml`. In a project without
-`pickle.config.jsonc` it first runs the normal `init` flow; in an initialized
+`pickle.config.ts` it first runs the normal `init` flow; in an initialized
 project it only writes the CI file. It never overwrites an existing file and
 reports the file it skipped. The workflow replays the committed `.pickle/cache`
 with `--cache-mode strict`; a manual adaptive run uses `--cache-mode read-write`

@@ -75,7 +75,7 @@ function authoringBrowser(config: PickleConfig): AuthoringTarget {
   if (!profile) {
     throw new StudioAuthoringSetupError(
       'Propose Specification uses the model of a web execution target profile, and this project has none. ' +
-        'Add a web profile under executionTargetProfiles in pickle.config.jsonc, ' +
+        'Add a web profile under executionTargetProfiles in pickle.config.ts, ' +
         'or provide authorSpecification in pickle.extensions.ts. Run pickle doctor to check the setup.',
     )
   }

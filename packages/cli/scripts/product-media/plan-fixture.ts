@@ -90,8 +90,8 @@ const planPayload: WebExecutionCachePayload = {
 /** Switches the project to a web profile and seeds the Plan tab's cache entry. */
 export async function seedWebPlan(project: MediaProject): Promise<void> {
   await Bun.write(
-    join(project.root, 'pickle.config.jsonc'),
-    `${JSON.stringify(
+    join(project.root, 'pickle.config.ts'),
+    `export default ${JSON.stringify(
       {
         schemaVersion: 1,
         specifications: 'features/checkout.feature',

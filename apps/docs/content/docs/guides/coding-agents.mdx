@@ -40,7 +40,7 @@ The skill is one Markdown file with standard Agent Skills frontmatter. It ships 
 | Cursor      | `cursor`  | `.cursor/skills/pickle-spec/SKILL.md` | `.cursor/mcp.json`   |
 | Codex       | `codex`   | `.agents/skills/pickle-spec/SKILL.md` | `.codex/config.toml` |
 
-In a project that already has `pickle.config.jsonc`, only these files are written. `init` never overwrites or merges a file. It reports each file it skipped, and for an MCP configuration that already exists it prints the `pickle-spec` entry to add by hand. Restart the agent after `init` so it loads the skill and the server.
+In a project that already has `pickle.config.ts`, only these files are written. `init` never overwrites or merges a file. It reports each file it skipped, and for an MCP configuration that already exists it prints the `pickle-spec` entry to add by hand. Restart the agent after `init` so it loads the skill and the server.
 
 ### Offline guide
 
@@ -126,7 +126,7 @@ Traces are written from the recorded results, so secret values already appear as
 
 ### Before you connect
 
-The server serves the project in its working directory, the folder that contains `pickle.config.jsonc`, and loads `.env` from there. Each client setup below starts it in the project folder. Use `--config <path>` and `--extensions <path>` as with other commands.
+The server serves the project in its working directory, the folder that contains `pickle.config.ts`, and loads `.env` from there. Each client setup below starts it in the project folder. Use `--config <path>` and `--extensions <path>` as with other commands.
 
 To check the server by hand, start it from the project root and close stdin with Ctrl+D:
 

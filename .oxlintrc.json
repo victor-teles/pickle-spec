@@ -142,6 +142,7 @@
     ".conductor/**",
     ".impeccable/**",
     "tools/oxlint/anti-slop/**",
-    "tools/oxlint/pickle/**"
+    "tools/oxlint/pickle/**",
+    "apps/docs/examples/**"
   ]
 }

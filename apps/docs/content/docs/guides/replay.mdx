@@ -11,9 +11,9 @@ An applicable complete prefix runs in Replay mode without model inference. A sho
 
 Entries apply to one project, Scenario revision, execution target profile and configuration fingerprint, application revision, adapter, and adapter cache schema version.
 
-The project is the `projectId` in `pickle.config.jsonc`, which `pickle init` generates. Every checkout, computer, and CI run with the same `projectId` shares entries. Without a `projectId`, the project is the checkout's Git repository, so entries never leave that checkout and two applications never share them. Give each application its own `projectId`.
+The project is the `projectId` in `pickle.config.ts`, which `pickle init` generates. Every checkout, computer, and CI run with the same `projectId` shares entries. Without a `projectId`, the project is the checkout's Git repository, so entries never leave that checkout and two applications never share them. Give each application its own `projectId`.
 
-The application revision is optional. Without `applicationRevision`, entries are keyed to the revision `any` and replay on every application revision. Set `applicationRevision` in `pickle.config.jsonc` or pass `--application-revision` only when entries must be recorded again for each revision. `"git:HEAD"` resolves to the current commit, so every commit misses the cache; for externally deployed applications, provide a release or deployment identifier instead.
+The application revision is optional. Without `applicationRevision`, entries are keyed to the revision `any` and replay on every application revision. Set `applicationRevision` in `pickle.config.ts` or pass `--application-revision` only when entries must be recorded again for each revision. `"git:HEAD"` resolves to the current commit, so every commit misses the cache; for externally deployed applications, provide a release or deployment identifier instead.
 
 Entries store placeholders and variable names instead of bound runtime values. An execution remains `uncacheable` when its adapter cannot separate reusable structure from runtime values.
 

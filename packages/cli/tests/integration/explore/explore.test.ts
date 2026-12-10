@@ -22,6 +22,7 @@ import {
   studioProjectRunOptions,
 } from '../../../src/studio/studio-command'
 import { fakeFactory, shop } from './shop-fixture'
+import { writeConfigFile } from '../../support/config-file'
 
 /**
  * Evidence for `pickle explore` against the planted-bug shop: adding the
@@ -71,23 +72,20 @@ async function tempDirectory(name: string): Promise<string> {
 }
 
 async function writeConfig(root: string, baseUrl: string): Promise<void> {
-  await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      applicationRevision: 'shop-1',
-      executionTargetProfiles: {
+  await writeConfigFile(root, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    applicationRevision: 'shop-1',
+    executionTargetProfiles: {
+      web: {
+        adapter: 'web',
         web: {
-          adapter: 'web',
-          web: {
-            baseUrl,
-            browser: { modelName: 'anthropic/claude-sonnet-4-6' },
-          },
+          baseUrl,
+          browser: { modelName: 'anthropic/claude-sonnet-4-6' },
         },
       },
-    }),
-  )
+    },
+  })
 }
 
 async function createProject(baseUrl: string): Promise<Project> {
