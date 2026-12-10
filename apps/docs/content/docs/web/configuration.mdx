@@ -7,77 +7,135 @@ Use named execution target profiles to select a browser configuration. Older con
 
 ## Project configuration
 
-Create `pickle.config.jsonc` in the project root:
+Create `pickle.config.ts` in the project root. Its default export is the configuration object:
 
-```jsonc
-{
-  "schemaVersion": 1,
-  "specifications": "features/**/*.feature",
-  "suites": {
-    "smoke": {
-      "paths": ["features/checkout/**"],
-      "tagExpression": "@smoke",
-      "states": ["active"],
+```ts
+import type { PickleConfig } from "@pickle-spec/cli";
+
+export default {
+  schemaVersion: 1,
+  specifications: "features/**/*.feature",
+  suites: {
+    smoke: {
+      paths: ["features/checkout/**"],
+      tagExpression: "@smoke",
+      states: ["active"],
     },
   },
-  "executionTargetProfiles": {
-    "web": {
-      "adapter": "web",
-      "capabilities": ["screenshots"],
-      "web": {
-        "baseUrl": "http://localhost:3000",
-        "browser": {
-          "environment": "local",
-          "modelName": "anthropic/claude-sonnet-4-6",
-          "headless": true,
+  executionTargetProfiles: {
+    web: {
+      adapter: "web",
+      capabilities: ["screenshots"],
+      web: {
+        baseUrl: "http://localhost:3000",
+        browser: {
+          environment: "local",
+          modelName: "anthropic/claude-sonnet-4-6",
+          headless: true,
         },
-        "screenshots": {
-          "mode": "on-failure",
+        screenshots: {
+          mode: "on-failure",
         },
       },
     },
   },
-  "applicationRevision": "git:HEAD",
-  "cache": {
-    "maxBytes": 104857600,
+  projectId: "shop-3f9a1c2b",
+  cache: {
+    maxBytes: 104857600,
   },
-  "execution": {
-    "infrastructureRetries": 1,
-    "scenarioTimeoutMs": 30000,
-    "stepTimeoutMs": 10000,
+  execution: {
+    infrastructureRetries: 1,
+    scenarioTimeoutMs: 30000,
+    stepTimeoutMs: 10000,
   },
-  "concurrency": 3,
-}
+  concurrency: 3,
+} satisfies PickleConfig;
 ```
+
+Pickle Spec looks for `pickle.config.ts`, `pickle.config.mts`, `pickle.config.js`, and `pickle.config.mjs` in the project root, in that order, and uses the first one it finds. `--config <path>` selects another file with one of these extensions.
+
+`satisfies PickleConfig` type-checks the object in your editor. The `import type` line is removed at run time, so the file also loads when `@pickle-spec/cli` is installed globally. In a `.js` or `.mjs` file, wrap the object in `defineConfig` instead:
+
+```js
+import { defineConfig } from "@pickle-spec/cli";
+
+export default defineConfig({
+  schemaVersion: 1,
+  specifications: "features/**/*.feature",
+});
+```
+
+The configuration is code, so a value can be computed. Bun loads `.env` before Pickle reads the file. The exported object must contain only plain data: strings, numbers, booleans, arrays, and objects.
+
+```ts
+web: {
+  baseUrl: process.env.PREVIEW_URL ?? "http://localhost:3000",
+},
+```
+
+### Move from pickle.config.jsonc
+
+Pickle Spec no longer reads `pickle.config.jsonc` or `pickle.config.json`. A project that has only one of these files fails with a message that tells you to rename it. JSONC object syntax is valid TypeScript, so the move takes two steps:
+
+1. Rename `pickle.config.jsonc` to `pickle.config.ts`.
+2. Put `export default` before the opening `{`.
+
+Optionally, add `import type { PickleConfig } from '@pickle-spec/cli'` at the top and `satisfies PickleConfig` after the closing `}`. Then run `pickle check`.
+
+### Edit from Studio
+
+**Settings → Target & app** in [Studio](/docs/guides/studio) writes `executionTargetProfiles.<id>.web.baseUrl`, `executionTargetProfiles.<id>.web.browser.modelName`, and the top-level `server` block to this file. Studio rewrites only the values you change and keeps your comments and formatting. Other web options, such as `browser.environment`, screenshots, and fidelity, stay file-only.
+
+Studio can change a value only when it is written as a plain literal in an object literal default export. The object can be wrapped in `defineConfig` or followed by `satisfies`. When a value that Studio would change is computed by code, such as `process.env.PREVIEW_URL ?? '...'`, or its object uses a spread, Studio does not save the change and tells you to edit `pickle.config.ts` directly.
 
 ## Model credentials and attached browsers
 
-Adaptive execution and Cache refresh require the API key for the configured model provider. Bun loads environment variables from `.env`. For local Chrome, set `web.browser.modelApiKey` or the provider environment variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, or `GOOGLE_GENERATIVE_AI_API_KEY`). `web.browser.modelName` must be a Stagehand-supported `provider/model` value; Pickle Spec rejects unknown names before Adaptive execution starts. Keys stored in Studio under **Settings → Credentials** are available to `pickle run`, `pickle doctor`, and Studio. A credential named after the provider variable, such as `ANTHROPIC_API_KEY`, is used for that provider's models. Replay and `--cache-only` execute browser primitives without model credentials.
+Adaptive execution and Cache refresh require the API key for the configured model provider. Bun loads environment variables from `.env`. For local Chrome, set `web.browser.modelApiKey` or the provider environment variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, or `GOOGLE_GENERATIVE_AI_API_KEY`). `web.browser.modelName` must be a Stagehand-supported `provider/model` value; Pickle Spec rejects unknown names before Adaptive execution starts. Keys stored in Studio under **Settings → Credentials** are available to `pickle run`, `pickle doctor`, and Studio. Studio stores each key under the provider variable you pick and writes only a `secrets` reference to `pickle.config.ts`. A credential named after the provider variable, such as `ANTHROPIC_API_KEY`, is used for that provider's models. Replay and `--cache-only` execute browser primitives without model credentials.
+
+To use an OpenAI-compatible endpoint, such as a gateway or a local Ollama server, set `web.browser.model` with `name`, `baseURL`, and an optional `apiKeyEnv` instead of `modelName`. To cap model calls, agent steps, or tokens for each Scenario attempt, set `web.budget`. See [Models and budgets](/docs/guides/models).
 
 To attach to an existing browser, set `web.browser.cdpUrl` to an absolute HTTP, HTTPS, WS, or WSS URL:
 
-```jsonc
-"browser": {
-  "cdpUrl": "http://127.0.0.1:9222",
-  "cdpExtensionId": "stagehand-extension-id"
-}
+```ts
+browser: {
+  cdpUrl: "http://127.0.0.1:9222",
+  cdpExtensionId: "stagehand-extension-id",
+},
 ```
 
 If you omit `cdpExtensionId`, the browser must allow Stagehand to load its extension. Set `cdpExtensionId` when the external browser already has the extension loaded. Pickle Spec closes its CDP connection after the run. The external browser owner controls the browser process and must stop it when appropriate.
 
 Treat cloud CDP URLs as secrets because they often contain credentials. Do not commit a credential-bearing `cdpUrl`. The external browser also controls launch settings such as headless mode. Pickle Spec ignores `web.browser.headless` when `cdpUrl` is set.
 
+## Secret handles and sessions
+
+Entries of the `secrets` block can also be referenced in steps as `<secret:NAME>`. The value comes from the environment variable `NAME` first, then from the credential stored in Studio. A secret referenced by a step is never used as a model API key. The optional `sessions` block sets how long a session captured by a setup Scenario stays valid:
+
+```ts
+secrets: {
+  ADMIN_PASSWORD: { keychain: "ADMIN_PASSWORD" },
+},
+sessions: {
+  admin: { maxAgeMinutes: 15 },
+},
+```
+
+`maxAgeMinutes` is a whole number from 1 to 1440 and defaults to 30. Each `sessions` key must match a `@pickle:setup:<session>` tag. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
+
 ## Browser environments
 
-The browser environment selects where automation runs. It is separate from the named execution target profile.
+The browser provider selects where automation runs. It is separate from the named execution target profile.
 
-| Setting                                  | Behavior                                   |
-| ---------------------------------------- | ------------------------------------------ |
-| `web.browser.environment: "local"`       | Start a local browser.                     |
-| `web.browser.cdpUrl`                     | Attach to an existing browser through CDP. |
-| `web.browser.environment: "browserbase"` | Use a Browserbase browser session.         |
+| Setting                                  | Behavior                                                                            |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| `web.browser.environment: "local"`       | Start a local browser.                                                              |
+| `web.browser.cdpUrl`                     | Attach to an existing browser through CDP.                                          |
+| `web.browser.environment: "browserbase"` | Use a Browserbase browser session.                                                  |
+| `web.browser.provider: "<id>"`           | Use the provider with this id: `local`, `cdp`, `browserbase`, or a custom provider. |
 
 Browserbase configuration supports `browserbaseApiKey` and `browserbaseProjectId`. Do not combine the Browserbase environment with `cdpUrl`; configuration validation rejects that combination.
+
+`web.browser.provider` is optional. Without it, `cdpUrl` selects `cdp`, and `environment` selects `local` (the default) or `browserbase`. Set `provider` or `environment`, not both. `provider: "cdp"` requires `cdpUrl`, and `cdpUrl` works only with the `cdp` provider. `web.browser.providerOptions` is a JSON object passed to a custom provider; built-in providers reject it. Put no credentials in `providerOptions`. A custom provider reads its credentials from environment variables or stored credentials. An id that is neither built in nor registered in `pickle.extensions.ts` stops `pickle run` with exit code 2 and lists the available providers. See [Browser providers](/docs/extending/browser-providers).
 
 ## Fast execution and fidelity
 
@@ -89,12 +147,12 @@ Use fast execution when those changes preserve the behavior you want to test. Re
 
 To customize fast execution, add these fields inside your profile's `web` object:
 
-```jsonc
-"profile": "fast",
-"fidelity": {
-  "blockResources": ["media"],
-  "disableAnimations": true
-}
+```ts
+profile: "fast",
+fidelity: {
+  blockResources: ["media"],
+  disableAnimations: true,
+},
 ```
 
 `web.fidelity` requires `web.profile: "fast"`. Test attempts record the fidelity policy and its trade-offs.

@@ -1,8 +1,10 @@
 import type { TestRunSummary } from '@pickle-spec/runner'
 import { expect, test } from 'vitest'
 import {
+  firstBlockedSettingsLink,
   firstRunOnboardingState,
   firstRunTarget,
+  settingsLinkForCheck,
 } from '../../../src/features/onboarding/first-run-onboarding-model'
 import { requiredValue } from '../../../src/required-value'
 import type {
@@ -167,4 +169,32 @@ test('uses matching click-time readiness without leaking it to another target', 
 
   expect(target?.readiness).toBe(blocked)
   expect(otherTarget?.readiness).toBe(ready)
+})
+
+test('links blocked checks to the Settings field that fixes them', () => {
+  expect(settingsLinkForCheck('model-credential')).toMatchObject({
+    section: 'credentials',
+    field: 'credential-key',
+  })
+  expect(settingsLinkForCheck('execution-target')).toMatchObject({
+    section: 'profiles',
+    field: 'profile-adapter',
+  })
+  expect(settingsLinkForCheck('selection')).toBeUndefined()
+  expect(settingsLinkForCheck('environment')).toBeUndefined()
+  expect(
+    firstBlockedSettingsLink({
+      ready: false,
+      reasons: ['Install Chrome', 'Store ANTHROPIC_API_KEY'],
+      checks: [
+        { id: 'environment', status: 'blocked', reasons: ['Install Chrome'] },
+        {
+          id: 'model-credential',
+          status: 'blocked',
+          reasons: ['Store ANTHROPIC_API_KEY'],
+        },
+      ],
+    }),
+  ).toMatchObject({ field: 'credential-key' })
+  expect(firstBlockedSettingsLink(blocked)).toBeUndefined()
 })

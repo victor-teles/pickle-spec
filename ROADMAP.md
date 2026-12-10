@@ -159,38 +159,107 @@ adds a key, and `pickle run` goes green against their application.
 **Priority P1.** From any failed result, see why, where, and what to do next
 without switching tabs. This continues old U2 and extends U3–U5.
 
-- [ ] A "Why it failed" block: failed step, message, expected outcome, screenshot,
+- [x] A "Why it failed" block: failed step, message, expected outcome, screenshot,
       source location, and retry count. Diagnostics appear in the workbench timeline.
-- [ ] A run results table (failures first) instead of the attempt dropdown; Rerun
+      **Gap:** expected outcome shows only when the failed step is itself a `Then`
+      step; the runner does not yet record the remaining outcome steps on the attempt.
+- [x] A run results table (failures first) instead of the attempt dropdown; Rerun
       opens the new run.
-- [ ] Plain-language explanations for Adaptive fallback, Cache outcome, divergence,
+- [x] Plain-language explanations for Adaptive fallback, Cache outcome, divergence,
       and infrastructure errors; technical fields move behind "Technical details".
-- [ ] The Plan tab opens in List view. Divergence reasons appear only where run
-      events carry them.
-- [ ] A Runs table led by state, Specification, time, duration, and target.
+      Wording lives in `packages/studio/src/features/glossary/display-glossary.ts`.
+- [x] The Plan tab opens in List view. Divergence reasons appear only where run
+      events carry them. **Gap:** `replay-diverged` events carry no reason yet.
+- [x] A Runs table led by state, Specification, time, duration, and target.
 
 ## UX4: Configure without editing files
 
 **Priority P1.** Approved contract change: Studio writes the web profile's
 `baseUrl`, `browser.modelName`, and `server` back to `pickle.config.jsonc`.
 
-- [ ] Comment-preserving configuration writes for those fields.
-- [ ] Credentials by provider, with a Test key action that uses the doctor check.
-- [ ] Settings ordered Target and app, Credentials, Suites, Repository, then
+- [x] Comment-preserving configuration writes for those fields, with revision
+      conflict detection (HTTP 409) and a refusal for legacy top-level `web` blocks.
+- [x] Credentials by provider, with a Test key action that uses the doctor check
+      (presence only; it does not call the provider).
+- [x] Settings ordered Target and app, Credentials, Suites, Repository, then
       Execution cache; selects and helper text replace free-text fields.
-- [ ] Blocked onboarding links to the exact field; the dismissed card can be reopened.
+- [x] Blocked onboarding links to the exact field; the dismissed card can be reopened.
 
 ## UX5: Platform interaction
 
 **Priority P2.** Fit into the loops developers already use.
 
-- [ ] `pickle run --watch` reruns affected Scenarios on save; Studio shows those runs live.
-- [ ] CI handoff (old F3): `pickle init --ci github` writes a workflow with
+- [x] `pickle run --watch` reruns affected Scenarios on save. **Gap:** Studio lists
+      watch runs after a reload, not live; its live stream covers only runs it started.
+- [x] CI handoff (old F3): `pickle init --ci github` writes a workflow with
       `--cache-only`, JUnit output, and correct exit codes; failures open locally
       (builds on [portable diagnosis](docs/roadmap-qa-ux-review.md#portable-diagnosis-workflow-verification)).
-- [ ] Built-in Specification proposals using the configured model; review before write.
-- [ ] Approved: a read-and-run local MCP server (`pickle mcp`) for readiness, runs,
-      events, results, and artifacts. There are no authoring writes in this slice.
+      The old `applicationRevision: git:HEAD` cache-miss gap is resolved by plan 004 C1.
+      **Gap:** not yet run on GitHub Actions.
+- [x] CI reporting (plan 004 C6, plan 007): `pickle report github` appends a
+      Markdown summary to the job summary and, with `--comment`, keeps one pull request
+      comment per job key (fork PRs, non-PR events, and a missing token are skipped);
+      `--output markdown=<path>` on `run`, `export`, and `merge`; `pickle merge` combines
+      shard archives into one imported Test run whose totals equal an unsharded run
+      (`@ignore` Scenarios now go to shard 1); `pickle init --ci gitlab`; a complete
+      cache-only Replay whose assertion fails is no longer labeled a cache miss.
+      **Gap:** hosted GitHub Actions and GitLab runs and the real GitHub API were not
+      exercised (a local stub API was); GitLab merge request comments are not
+      supported; exit code 3 for infrastructure-only failures is deferred to C14.
+- [x] Built-in Specification proposals using the configured model; review before write.
+      **Gap:** not yet exercised against a real model; each proposal launches a
+      headless browser because Stagehand is the only model client.
+- [x] Approved: a read-and-run local MCP server (`pickle mcp`) for readiness, runs,
+      events, results, and artifacts, plus `cancel_run` for runs it started. There are
+      no authoring writes. **Gap:** not yet exercised with real Claude Code, Cursor, or
+      Codex clients; the setup snippets in the coding-agents guide follow each client's
+      documented format but were not run in those clients; implements the `initialize`
+      handshake (protocol up to 2025-11-25).
+
+Controlled evidence for UX3–UX5 (2026-12-05): root lint, typecheck, and tests; CLI
+integration (41 files); CLI/Studio browser E2E (44 files, 238 tests, run against cached
+Chrome for Testing because Google Chrome was not installed). Real-target acceptance
+remains with the pilot.
+
+## Core gaps vs e2e (plan 004)
+
+Built 2026-12-09 from plans 012–019. Controlled fixtures and fake or stub models
+only; no hosted CI run, real provider, or Google Chrome E2E was exercised.
+
+- [x] **C1 Portable Execution cache** (plan 012). With a `projectId` in config
+      (written by `init`), entries are also stored in `.pickle/cache/` for commit, so
+      teammates and CI replay without model calls. `--cache-mode read-write|read-only|strict`
+      (read-only by default in CI), `pickle cache ls` and `pickle cache stats`.
+      `applicationRevision` is opt-in, which resolves the UX5 `git:HEAD` cache-miss gap.
+      The cache schema change invalidates existing entries once. **Gap:** `.pickle/cache`
+      has no size limit; MCP `start_run` has no cache-mode option.
+- [x] **C4 Agent-native loop** (plan 013). `pickle mcp` live browser sessions
+      (`open_session`, `observe`, `act`, `locate`, `screenshot`, `close_session`) with
+      time limits, secret refusal, and no code execution; `trace.md` per failed result
+      and `get_failure_trace`; `pickle init --agent claude|cursor|codex`; `pickle guide`.
+      The skill now ships in the CLI package. **Gap:** web only; no sign-in reuse or
+      recording in live sessions.
+- [x] **C5 Change-aware selection** (plan 014). `pickle run --changed-since <ref>`,
+      `--last-failed`, `--max-failures <n>`, and `--repeat-each <n>` (a pass followed
+      by a failure is flaky).
+- [x] **C8 Models and budgets** (plan 015). OpenAI-compatible endpoints through
+      `web.browser.model`; `web.budget` and `@pickle:max-*` tags fail attempts as
+      `budget-exceeded` (Replay is free); `pickle doctor --check-model` and Studio
+      "Test key" send one disclosed, billed request. **Gap:** budgets are web only.
+- [x] **C10 API checks** (plan 016). HTTP request, header, status, JSON-path, and
+      JSON Schema steps run without a model; API-only Scenarios open no browser.
+- [x] **C11 Services and hooks** (plan 018). `services` in config start before the
+      application server with readiness and `exports`; tag-filtered `hooks` run around
+      Scenarios and Features. Secrets pass only through `env`.
+- [x] **C12 Step-through** (plan 017). `pickle run --step` and Studio "Pause after
+      step", separate from Follow; paused time is excluded from timeouts.
+      **Gap:** the mobile worker does not pause.
+- [x] **C13 Browser providers** (plan 019). Local, CDP, and Browserbase run behind
+      one provider contract; custom providers come from `pickle.extensions.ts` and
+      are selected with `web.browser.provider`. **Gap:** device providers are deferred.
+- [x] **C14 Operations** (plan 014). `pickle upgrade [--run]`. Exit code 3 for
+      infrastructure-only failures stays deferred by owner decision.
+- [x] **C15 Migration guides.** Cucumber.js with Playwright, Playwright Test, and Cypress.
 
 ## Pilot and technical preview
 
@@ -201,6 +270,9 @@ for assets, ownership, and rollout. Keep the date unset until the primary journe
       outcome, target state, source location, and retry history together (old U2).
 - [ ] **F1 — Authenticated setup and repeatable test data.** A documented login/setup
       path runs twice with isolated data, handles expired auth, and keeps secrets out of evidence.
+  - [x] Setup Scenarios (`@pickle:setup:`), session reuse (`@pickle:session:`) with in-run
+        expiry, and `<secret:NAME>` handles kept out of model input and evidence (web only).
+  - [ ] Repeatable, isolated test data between runs.
 - [ ] **F2 — Better assertions and Specification health.** QA sees ambiguous actions
       or missing outcomes and can add a meaningful assertion; a broken application still fails.
 - [ ] **L1 — Claim audit.** Quick start, website, package README, demo, roadmap,
@@ -232,14 +304,31 @@ Retain these without committing dates. Pilot evidence decides their order.
   activation, rollback, eviction survival, and historical provenance end to end.
 - F5 visual comparison: compare compatible screenshots or regions, explain
   unavailable or incompatible baselines, and review intentional baseline changes.
+  Implemented for web profiles (plan 009): `Then the page matches the "<name>"
+screenshot` steps, repository baselines, `--update-snapshots` /
+  `--ignore-snapshots`, and Studio "Accept new baseline". Mobile is unsupported.
 - F6 simple suite health: pass/flake rate, duration, cache usage, inference count,
   and measured cost where available, with defined denominators and missing data.
+  Implemented in Studio (plan 010): a Suite health section on the Runs page over the
+  last 10/20/50 finished runs, filtered by suite and target, with per-Scenario and
+  per-run details. Measured cost shows "Not recorded": runs record no token usage.
+  Follow-ups built: an application revision filter in Studio and the API, and the
+  read-only MCP tool `suite_health`. No CLI command and no time-range window.
 - F7 reusable flows and project knowledge: reuse authentication, data, and journeys
   with parameters and repository-owned terms; show dependency impact.
 - Execution controls: individual Scenario cancellation, manual evidence capture,
   safe pause-after-step, concurrent target filmstrip, and picture-in-picture.
   Follow-mode pause must remain distinct from suspending execution.
 - Agent authoring: MCP authoring and maintenance operations over shared contracts.
+- C7 exploration: implemented for web profiles (plan 011). `pickle explore [goal]`
+  records findings as a persisted Test run marked `exploration.role: "explore"`;
+  Studio proposes a Specification per finding through review-before-write, and a
+  finding is confirmed only when a confirmation run of the unsaved proposal fails.
+  `--changed-since <ref>` passes the names of up to 50 changed files to the
+  explorer as a focus hint (a small resolver for C5 to absorb). Studio
+  (Runs → Explore…) and MCP (`start_exploration`) start the same exploration
+  behind an explicit model-call confirmation, local base URLs only, one at a
+  time per project. Not built: a bug-bash mode (parallel explores, Confirm all).
 - Planned authoring: coverage exploration, approved plan-to-draft generation,
   selected-step preview, semantic review, grounded autocomplete, and observed
   journey/variant coverage. Preserve source and exploration provenance.
@@ -247,7 +336,7 @@ Retain these without committing dates. Pilot evidence decides their order.
   bounded repair proposals, full validation, suite circuit breaker, quarantine
   with owner/expiry, and explicit delivery policy. Never heal application regressions.
 - Scale: deeper trends and suite-health ranking, explained change-impact selection
-  with full-suite fallback, PR annotations, shard merging, remote-target parity,
+  with full-suite fallback, PR annotations, remote-target parity,
   and physical devices when the adapter supports them.
 - Hosted collaboration: decide only after local workflows demonstrate repeat use;
   synchronization, access control, audit logs, and multi-user review remain future scope.

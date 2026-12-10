@@ -53,12 +53,13 @@ npx pickle export <run-id> --output html=report.html
 npx pickle export <run-id> --output html=report.html --all-artifacts
 ```
 
-HTML export includes failure artifacts by default. Successful Adaptive fallback uses the normal artifact policy rather than a special category. The manifest includes execution mode, Cache outcome, and inference count. `--all-artifacts` embeds every available test artifact and prints a size warning when the export exceeds 10 MB.
+HTML export includes failure artifacts by default. Successful Adaptive fallback uses the normal artifact policy rather than a special category. The manifest includes execution mode, Cache outcome, inference count, Cache write, and, when Replay stopped, the stop reason and hand-off. `--all-artifacts` embeds every available test artifact and prints a size warning when the export exceeds 10 MB.
 
 ## Output formats
 
 Both `pickle run` and `pickle export` accept repeatable `--output format=path`
-requests for `json`, `ndjson`, `junit`, `html`, `archive`, and `allure`.
+requests for `json`, `ndjson`, `junit`, `html`, `archive`, `allure`, and
+`markdown`. `pickle merge` accepts the same outputs.
 Each destination is published independently after the complete output is staged.
 Existing destinations are preserved unless `--force` is explicit. For example:
 
@@ -70,3 +71,47 @@ npx pickle export <run-id> --output json=run.json --output html=report.html
 Allure output is a raw `allure-results` directory that can be consumed by
 Allure 2 or Allure 3. Pickle Spec does not bundle an Allure report renderer,
 history manager, categories configuration, or runtime dependency.
+
+## Markdown summary
+
+`--output markdown=summary.md` writes a summary for a CI job summary or a pull
+request comment: the Test run state, a counts table (failed, infrastructure
+errors, passed, skipped, cancelled, flaky), Replay and Adaptive mode counts,
+the inference count, a Cache outcome tally, and up to 20 failures with their
+failing step, failure kind, and message. A failure kind reads `cache miss`
+only when Replay could not run the cached steps; an assertion that fails in a
+complete Replay reads `application failure`.
+
+Specification, Scenario, step, and message text is escaped or placed in code
+blocks, so it cannot add links, mentions, or HTML. Secret values that the
+project configuration names are redacted. The summary stays under 60,000
+characters by listing fewer failures and shortening messages; the counts
+table always stays.
+
+## Merge shard archives
+
+A sharded run writes one archive per shard. Merge them into one Test run:
+
+```npm
+npx pickle merge shard-1.json shard-2.json shard-3.json --output html=report.html --output archive=run.archive.json
+```
+
+The merged run gets a new ID, records the source run IDs as `mergedFrom`, and
+is imported into local history, so `pickle export`, `pickle studio`, and the
+MCP server see it. Artifact paths move under `artifacts/shard-<n>/`. Every
+`pickle run --shard` run records its shard in the run archive and JSON output.
+
+The merge is rejected, with exit code `2` and a named reason, when:
+
+- no archive is given (`no-archives`);
+- the same run archive is given twice (`duplicate-archive`);
+- archives differ in application revision, suite, or source run
+  (`application-revision-mismatch`, `suite-mismatch`, `source-run-mismatch`);
+- some archives record a shard and others do not (`unsharded-archive`);
+- shard totals differ, a shard repeats, or a shard is missing
+  (`shard-total-mismatch`, `duplicate-shard`, `missing-shard`);
+- the same Scenario on the same execution target profile has results in two
+  archives (`duplicate-result`). Retries stay within their shard.
+
+`@ignore` Scenarios are not shard positions; shard 1 records them as skipped,
+so the merged run has the same Test results and states as one unsharded run.

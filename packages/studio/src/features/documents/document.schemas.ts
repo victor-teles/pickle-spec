@@ -3,6 +3,7 @@ import {
   specificationMetadataSchema,
 } from '@pickle-spec/spec/schemas'
 import { z } from 'zod'
+import { authoringSetupRequiredCode } from './authoring-setup-error'
 
 export const documentPreviewRequestSchema = z.object({
   uri: z.string(),
@@ -40,6 +41,10 @@ export const documentConflictSchema = z.object({
   diskSource: z.string(),
   revision: z.string(),
   diff: z.string(),
+})
+export const authoringSetupRequiredSchema = z.object({
+  code: z.literal(authoringSetupRequiredCode),
+  message: z.string(),
 })
 export const diskChangedEventSchema = z.object({
   type: z.literal('disk-changed'),

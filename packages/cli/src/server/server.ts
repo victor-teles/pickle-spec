@@ -1,12 +1,36 @@
 import type { Subprocess } from 'bun'
 import type { ServerConfig } from '../configuration/config'
 
-export interface ManagedServer {
+/** A process Pickle starts for a run, or a reused one that already answered. */
+export interface ManagedProcess {
   mode: 'spawned' | 'reused'
-  url: string
   outputAvailability: ApplicationOutputAvailability
   outputComplete: Promise<void>
   stop(): void
+}
+
+export interface ManagedServer extends ManagedProcess {
+  url: string
+}
+
+/** How Pickle decides that a started process is ready. */
+export type ProcessReadiness =
+  | { kind: 'http'; url: string; readinessPath?: string }
+  | { kind: 'tcp'; port: number }
+
+/** One shell command run as a managed process: the server or a service. */
+export interface ManagedProcessSpec {
+  /** Names the process in errors, such as `Server` or `Service "mail"`. */
+  label: string
+  command: string
+  cwd: string
+  /** Added to the inherited environment of the process. */
+  env?: Readonly<Record<string, string>>
+  readiness: ProcessReadiness
+  startupTimeoutMs?: number
+  pollIntervalMs?: number
+  reuseExisting?: boolean
+  output?: ServerConfig['output']
 }
 
 export type ApplicationOutputStream = 'stdout' | 'stderr'
@@ -34,6 +58,7 @@ type ManagedApplicationProcess = Pick<
 
 interface ServerSpawnOptions {
   cwd: string
+  env?: Record<string, string | undefined>
   detached: boolean
   stdout: 'ignore' | 'pipe'
   stderr: 'ignore' | 'pipe'
@@ -41,6 +66,8 @@ interface ServerSpawnOptions {
 
 export interface ServerRuntime {
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>
+  /** Whether a TCP connection to the local port succeeds; defaults to `Bun.connect`. */
+  probePort?(port: number): Promise<boolean>
   sleep(durationMs: number): Promise<void>
   spawn(
     command: string[],
@@ -55,14 +82,29 @@ export interface StartServerOptions {
   onOutput?: (line: ApplicationOutputLine) => void | Promise<void>
 }
 
+async function probeLocalPort(port: number): Promise<boolean> {
+  try {
+    const socket = await Bun.connect({
+      hostname: 'localhost',
+      port,
+      socket: { data() {}, error() {} },
+    })
+    socket.end()
+    return true
+  } catch {
+    return false
+  }
+}
+
 const runtime: ServerRuntime = {
   fetch,
+  probePort: probeLocalPort,
   sleep: Bun.sleep,
   spawn: (command, options) => Bun.spawn(command, options),
 }
 
 function outputAvailability(
-  config: ServerConfig,
+  config: Pick<ManagedProcessSpec, 'output'>,
   supported: boolean,
 ): ApplicationOutputAvailability {
   const state = (stream: ApplicationOutputStream) => {
@@ -100,7 +142,10 @@ async function observeOutput(
   }
 }
 
-function stopServerProcess(child: ManagedApplicationProcess): void {
+/** Stops the process group a detached child leads (the child itself on Windows). */
+export function stopProcessGroup(
+  child: Pick<ManagedApplicationProcess, 'pid' | 'kill'>,
+): void {
   if (process.platform === 'win32') {
     child.kill()
     return
@@ -116,7 +161,7 @@ function stopServerProcess(child: ManagedApplicationProcess): void {
   }
 }
 
-function commandForShell(command: string): string[] {
+export function commandForShell(command: string): string[] {
   return process.platform === 'win32'
     ? ['cmd.exe', '/d', '/s', '/c', command]
     : ['/bin/sh', '-c', command]
@@ -130,24 +175,30 @@ function serverUrl(config: ServerConfig): string {
 }
 
 async function isHealthy(
-  config: ServerConfig,
-  url: string,
+  readiness: ProcessReadiness,
   deadline: number,
   serverRuntime: ServerRuntime,
   signal?: AbortSignal,
 ): Promise<boolean> {
   const remaining = deadline - Date.now()
   if (remaining <= 0) return false
+  if (readiness.kind === 'tcp') {
+    return serverRuntime.probePort
+      ? serverRuntime.probePort(readiness.port)
+      : probeLocalPort(readiness.port)
+  }
   const controller = new AbortController()
   const onAbort = () => controller.abort()
   const timeout = setTimeout(() => controller.abort(), remaining)
   signal?.addEventListener('abort', onAbort, { once: true })
   try {
     const response = await serverRuntime.fetch(
-      config.readinessPath ? new URL(config.readinessPath, url) : url,
+      readiness.readinessPath
+        ? new URL(readiness.readinessPath, readiness.url)
+        : readiness.url,
       { signal: controller.signal },
     )
-    return config.readinessPath
+    return readiness.readinessPath
       ? response.status >= 200 && response.status < 400
       : response.status < 500
   } catch {
@@ -191,60 +242,63 @@ async function waitForPoll(
   })
 }
 
-async function reusableServer(
-  config: ServerConfig,
-  url: string,
+function readinessTarget(readiness: ProcessReadiness): string {
+  return readiness.kind === 'http'
+    ? `URL: "${readiness.url}"`
+    : `Port: ${readiness.port}`
+}
+
+async function reusableProcess(
+  spec: ManagedProcessSpec,
   deadline: number,
   serverRuntime: ServerRuntime,
   signal?: AbortSignal,
-): Promise<ManagedServer | undefined> {
-  if (!config.reuseExisting) return undefined
-  if (!(await isHealthy(config, url, deadline, serverRuntime, signal))) {
+): Promise<ManagedProcess | undefined> {
+  if (!spec.reuseExisting) return undefined
+  if (!(await isHealthy(spec.readiness, deadline, serverRuntime, signal))) {
     return undefined
   }
   throwIfCancelled(signal)
   return {
     mode: 'reused',
-    url,
-    outputAvailability: outputAvailability(config, false),
+    outputAvailability: outputAvailability(spec, false),
     outputComplete: Promise.resolve(),
     stop() {},
   }
 }
 
 function observeConfiguredOutput(
-  config: ServerConfig,
+  spec: ManagedProcessSpec,
   child: ManagedApplicationProcess,
   now: () => Date,
   onOutput?: StartServerOptions['onOutput'],
 ): Promise<void> {
   const tasks: Promise<void>[] = []
-  if (config.output?.stdout && child.stdout instanceof ReadableStream) {
+  if (spec.output?.stdout && child.stdout instanceof ReadableStream) {
     tasks.push(observeOutput(child.stdout, 'stdout', now, onOutput))
   }
-  if (config.output?.stderr && child.stderr instanceof ReadableStream) {
+  if (spec.output?.stderr && child.stderr instanceof ReadableStream) {
     tasks.push(observeOutput(child.stderr, 'stderr', now, onOutput))
   }
   return Promise.all(tasks).then(() => {})
 }
 
-async function waitForServer(
-  config: ServerConfig,
-  url: string,
+async function waitForReadiness(
+  spec: ManagedProcessSpec,
   deadline: number,
   serverRuntime: ServerRuntime,
   signal?: AbortSignal,
 ): Promise<boolean> {
   while (Date.now() < deadline) {
     throwIfCancelled(signal)
-    if (await isHealthy(config, url, deadline, serverRuntime, signal)) {
+    if (await isHealthy(spec.readiness, deadline, serverRuntime, signal)) {
       return true
     }
     throwIfCancelled(signal)
     const remaining = deadline - Date.now()
     if (remaining <= 0) return false
     await waitForPoll(
-      Math.min(config.pollIntervalMs ?? 500, remaining),
+      Math.min(spec.pollIntervalMs ?? 500, remaining),
       serverRuntime,
       signal,
     )
@@ -252,45 +306,41 @@ async function waitForServer(
   return false
 }
 
-export async function startServer(
-  config: ServerConfig,
+/**
+ * Starts a shell command in its own process group and waits until its
+ * readiness check passes, or reuses a process that already passes it.
+ */
+export async function startManagedProcess(
+  spec: ManagedProcessSpec,
   options: StartServerOptions = {},
-): Promise<ManagedServer | undefined> {
+): Promise<ManagedProcess> {
   const serverRuntime = options.runtime ?? runtime
   const signal = options.signal
   const now = options.now ?? (() => new Date())
-  if (!config.command) return undefined
   throwIfCancelled(signal)
-  const url = serverUrl(config)
-  const timeoutMs = config.startupTimeoutMs ?? 30_000
+  const timeoutMs = spec.startupTimeoutMs ?? 30_000
   const deadline = Date.now() + timeoutMs
 
-  const existing = await reusableServer(
-    config,
-    url,
-    deadline,
-    serverRuntime,
-    signal,
-  )
+  const existing = await reusableProcess(spec, deadline, serverRuntime, signal)
   if (existing) return existing
 
   throwIfCancelled(signal)
-  const child = serverRuntime.spawn(commandForShell(config.command), {
-    cwd: process.cwd(),
+  const child = serverRuntime.spawn(commandForShell(spec.command), {
+    cwd: spec.cwd,
+    env: spec.env ? { ...process.env, ...spec.env } : undefined,
     detached: process.platform !== 'win32',
-    stdout: config.output?.stdout ? 'pipe' : 'ignore',
-    stderr: config.output?.stderr ? 'pipe' : 'ignore',
+    stdout: spec.output?.stdout ? 'pipe' : 'ignore',
+    stderr: spec.output?.stderr ? 'pipe' : 'ignore',
   })
   const outputComplete = observeConfiguredOutput(
-    config,
+    spec,
     child,
     now,
     options.onOutput,
   )
   try {
-    const started = await waitForServer(
-      config,
-      url,
+    const started = await waitForReadiness(
+      spec,
       deadline,
       serverRuntime,
       signal,
@@ -299,17 +349,43 @@ export async function startServer(
     if (started) {
       return {
         mode: 'spawned',
-        url,
-        outputAvailability: outputAvailability(config, true),
+        outputAvailability: outputAvailability(spec, true),
         outputComplete,
-        stop: () => stopServerProcess(child),
+        stop: () => stopProcessGroup(child),
       }
     }
     throw new Error(
-      `Server failed to start within ${timeoutMs}ms. Command: "${config.command}", URL: "${url}"`,
+      `${spec.label} failed to start within ${timeoutMs}ms. Command: "${spec.command}", ${readinessTarget(spec.readiness)}`,
     )
   } catch (error) {
-    stopServerProcess(child)
+    stopProcessGroup(child)
     throw error
   }
+}
+
+export async function startServer(
+  config: ServerConfig,
+  options: StartServerOptions & {
+    /** Added to the server's inherited environment, such as service exports. */
+    env?: Readonly<Record<string, string>>
+  } = {},
+): Promise<ManagedServer | undefined> {
+  if (!config.command) return undefined
+  throwIfCancelled(options.signal)
+  const url = serverUrl(config)
+  const managed = await startManagedProcess(
+    {
+      label: 'Server',
+      command: config.command,
+      cwd: process.cwd(),
+      env: options.env,
+      readiness: { kind: 'http', url, readinessPath: config.readinessPath },
+      startupTimeoutMs: config.startupTimeoutMs,
+      pollIntervalMs: config.pollIntervalMs,
+      reuseExisting: config.reuseExisting,
+      output: config.output,
+    },
+    options,
+  )
+  return { ...managed, url }
 }

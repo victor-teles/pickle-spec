@@ -1,0 +1,75 @@
+name: Setup help
+description: You cannot install, configure, or run Pickle Spec for the first time.
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!WARNING]
+        > **Do not paste secrets, API keys, cookies, or tokens.** Redact URLs and logs before you paste them. Do not paste the contents of `.env`.
+
+        Check the [installation](https://github.com/victor-teles/pickle-spec/blob/main/apps/docs/content/docs/installation.mdx) and [troubleshooting](https://github.com/victor-teles/pickle-spec/blob/main/apps/docs/content/docs/guides/troubleshooting.mdx) pages first.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you are trying to do
+      placeholder: Run my first Specification against a local web application.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Pickle Spec version
+      description: Run `pickle --version`.
+      placeholder: "1.5.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Execution target
+      options:
+        - Web, local Chrome
+        - Web, attached CDP browser
+        - Web, Browserbase
+        - Android Emulator
+        - iOS Simulator
+        - Custom adapter
+        - Not sure yet
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15.5, Ubuntu 24.04, Windows 11
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Bun and Node.js versions
+      description: Run `bun --version` and `node --version`.
+      placeholder: Bun 1.4.2, Node.js 24.14.0
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: Commands you ran and what happened
+      description: Include the exact commands and the error message.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: pickle doctor output
+      description: Run `pickle doctor --verbose` and paste the output. Redact URLs first.
+      render: shell
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I removed secrets, API keys, cookies, and tokens, and redacted URLs and logs.
+          required: true

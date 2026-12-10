@@ -184,28 +184,19 @@ function caseChildren(result: TestResult): string[] {
 
 function caseProperties(result: TestResult): string[] {
   const attempt = finalScenarioAttempt(result)
-  const properties: string[] = []
-  if (attempt.executionMode) {
-    properties.push(junitProperty('execution-mode', attempt.executionMode))
-  }
-  if (attempt.cacheOutcome) {
-    properties.push(junitProperty('cache-outcome', attempt.cacheOutcome))
-  }
-  if (attempt.inferenceCount !== undefined) {
-    properties.push(junitProperty('inference-count', attempt.inferenceCount))
-  }
-  if (attempt.cacheUncacheableReason) {
-    properties.push(
-      junitProperty('cache-uncacheable-reason', attempt.cacheUncacheableReason),
-    )
-  }
-  if (attempt.failureKind) {
-    properties.push(junitProperty('failure-kind', attempt.failureKind))
-  }
-  if (result.flaky) {
-    properties.push(junitProperty('flaky', true))
-  }
-  return properties
+  const values: Array<[string, string | number | boolean | undefined]> = [
+    ['execution-mode', attempt.executionMode],
+    ['cache-outcome', attempt.cacheOutcome],
+    ['inference-count', attempt.inferenceCount],
+    ['cache-uncacheable-reason', attempt.cacheUncacheableReason],
+    ['failure-kind', attempt.failureKind],
+    ['cache-write', attempt.cacheWrite],
+    ['replay-stop-reason', attempt.replayStop?.reason],
+    ['flaky', result.flaky ? true : undefined],
+  ]
+  return values.flatMap(([name, value]) =>
+    value === undefined || value === '' ? [] : [junitProperty(name, value)],
+  )
 }
 
 function junitProperty(name: string, value: string | number | boolean): string {

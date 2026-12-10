@@ -174,8 +174,8 @@ async function verifyBuiltStudio(
   pickleExecutable: string,
 ): Promise<void> {
   await Bun.write(
-    join(projectRoot, 'pickle.config.jsonc'),
-    `${JSON.stringify({ schemaVersion: 1 }, null, 2)}\n`,
+    join(projectRoot, 'pickle.config.ts'),
+    `export default ${JSON.stringify({ schemaVersion: 1 }, null, 2)}\n`,
   )
   const studio = Bun.spawn({
     cmd: [pickleExecutable, 'studio', '--no-open', '--port', '0'],

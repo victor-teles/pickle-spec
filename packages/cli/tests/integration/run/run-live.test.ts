@@ -8,6 +8,7 @@ import {
 } from '@pickle-spec/runner'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { requiredValue } from '../../../src/required-value'
+import { writeConfigFile } from '../../support/config-file'
 
 let workspace: string
 let pickleCommand: string
@@ -85,15 +86,12 @@ test('shows deterministic concurrent Scenario completion through an interactive 
   const gates = join(project, 'gates')
   await mkdir(join(project, 'features'), { recursive: true })
   await mkdir(gates, { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'deterministic' },
-      concurrency: 2,
-    }),
-  )
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'deterministic' },
+    concurrency: 2,
+  })
   await Bun.write(
     join(project, 'pickle.extensions.ts'),
     `
@@ -185,15 +183,12 @@ test('finishes an interrupted interactive run with partial persisted and exporte
   const ndjsonPath = join(project, 'interrupted.ndjson')
   await mkdir(join(project, 'features'), { recursive: true })
   await mkdir(gates, { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'deterministic' },
-      concurrency: 2,
-    }),
-  )
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'deterministic' },
+    concurrency: 2,
+  })
   await Bun.write(
     join(project, 'pickle.extensions.ts'),
     `
@@ -320,15 +315,12 @@ test.each([
   async ({ name, timeout, executeStep, message }) => {
     const project = join(workspace, name.replaceAll(' ', '-'))
     await mkdir(join(project, 'features'), { recursive: true })
-    await Bun.write(
-      join(project, 'pickle.config.jsonc'),
-      JSON.stringify({
-        schemaVersion: 1,
-        specifications: 'features/**/*.feature',
-        executionTargetProfile: { id: 'unstable-web' },
-        execution: timeout ? { stepTimeoutMs: timeout.stepMs } : undefined,
-      }),
-    )
+    await writeConfigFile(project, {
+      schemaVersion: 1,
+      specifications: 'features/**/*.feature',
+      executionTargetProfile: { id: 'unstable-web' },
+      execution: timeout ? { stepTimeoutMs: timeout.stepMs } : undefined,
+    })
     await Bun.write(
       join(project, 'pickle.extensions.ts'),
       `export default {
@@ -398,14 +390,11 @@ Feature: Run lifecycle
 test('restores an interactive terminal before reporting a zero-selection command error', async () => {
   const project = join(workspace, 'zero-selection')
   await mkdir(join(project, 'features'), { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'deterministic' },
-    }),
-  )
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'deterministic' },
+  })
   await Bun.write(
     join(project, 'pickle.extensions.ts'),
     `export default {
@@ -451,15 +440,12 @@ test('preserves materialized evidence and restores the terminal when rendering t
   const jsonPath = join(project, 'reporter-failure.json')
   const ndjsonPath = join(project, 'reporter-failure.ndjson')
   await mkdir(join(project, 'features'), { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'deterministic' },
-      concurrency: 2,
-    }),
-  )
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'deterministic' },
+    concurrency: 2,
+  })
   await Bun.write(
     join(project, 'pickle.extensions.ts'),
     `Bun.stringWidth = () => { throw new Error('Reporter rendering failed') }
@@ -537,20 +523,17 @@ test('interrupts application server startup and exits with the cancellation code
   const junitPath = join(project, 'startup-interrupted.xml')
   const ndjsonPath = join(project, 'startup-interrupted.ndjson')
   await mkdir(join(project, 'features'), { recursive: true })
-  await Bun.write(
-    join(project, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      specifications: 'features/**/*.feature',
-      executionTargetProfile: { id: 'deterministic' },
-      server: {
-        command: `bun -e "await Bun.write('${marker}', 'started'); setInterval(() => {}, 1000)" & wait`,
-        url: 'http://127.0.0.1:1',
-        startupTimeoutMs: 10_000,
-        pollIntervalMs: 5_000,
-      },
-    }),
-  )
+  await writeConfigFile(project, {
+    schemaVersion: 1,
+    specifications: 'features/**/*.feature',
+    executionTargetProfile: { id: 'deterministic' },
+    server: {
+      command: `bun -e "await Bun.write('${marker}', 'started'); setInterval(() => {}, 1000)" & wait`,
+      url: 'http://127.0.0.1:1',
+      startupTimeoutMs: 10_000,
+      pollIntervalMs: 5_000,
+    },
+  })
   await Bun.write(
     join(project, 'pickle.extensions.ts'),
     `export default {

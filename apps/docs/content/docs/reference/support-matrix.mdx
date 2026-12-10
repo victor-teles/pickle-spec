@@ -1,0 +1,101 @@
+---
+title: Support matrix
+description: See which execution targets and tasks have recorded release evidence.
+---
+
+This page transcribes
+[`docs/capability-status.md`](https://github.com/victor-teles/pickle-spec/blob/main/docs/capability-status.md)
+as of its revision `05540f1` (source audit 2026-09-13, source revision
+`bc5a824`). That file is authoritative. If this page and the file differ, the
+file is correct. The inventory is not a certification of the published `1.0.2`
+packages. The **Targets** table summarizes the file's target qualification
+section; the other tables copy its rows.
+
+<Callout type="warn" title="Every target is unverified">
+  The source code implements local web, attached CDP, Browserbase, Android
+  Emulator, and iOS Simulator targets. No target has recorded release
+  acceptance. "Unverified" records missing release evidence, not missing
+  implementation.
+</Callout>
+
+## Targets
+
+| Target                   | Adapter  | Release status | Evidence recorded for this release | Boundary                                                                                                                              |
+| ------------------------ | -------- | -------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Local Chrome or Chromium | `web`    | Unverified     | None                               | Follow the web smoke procedure in Release validation.                                                                                 |
+| Attached browser (CDP)   | `web`    | Unverified     | None                               | Connection, execution, evidence, and failure recovery need separate checks. Configuration checks alone do not establish connectivity. |
+| Browserbase              | `web`    | Unverified     | None                               | Same as attached CDP.                                                                                                                 |
+| Android Emulator         | `mobile` | Unverified     | None                               | Provisioned smoke checks must be enabled explicitly; their default skipped state is not acceptance.                                   |
+| iOS Simulator            | `mobile` | Unverified     | None                               | Same as Android. Ubuntu CI does not certify iOS.                                                                                      |
+
+## Set up and run a Scenario
+
+| QA task                                               | Local web  | Attached CDP | Browserbase | Android Emulator | iOS Simulator |
+| ----------------------------------------------------- | ---------- | ------------ | ----------- | ---------------- | ------------- |
+| Setup and target readiness                            | Unverified | Unverified   | Unverified  | Unverified       | Unverified    |
+| Run meaningful assertions                             | Unverified | Unverified   | Unverified  | Unverified       | Unverified    |
+| Replay a complete Scenario                            | Unverified | Unverified   | Unverified  | Unverified       | Unverified    |
+| Run in CI                                             | Unverified | Unverified   | Unverified  | Unverified       | Unverified    |
+| Inspect execution plan before running                 | Unverified | Unverified   | Unverified  | Unverified       | Unverified    |
+| Edit, validate, activate, or roll back a durable plan | Unverified | Unverified   | Unverified  | Unverified       | Unverified    |
+
+## Watch execution and inspect evidence
+
+| QA task                             | Local web  | Attached CDP | Browserbase | Android Emulator | iOS Simulator |
+| ----------------------------------- | ---------- | ------------ | ----------- | ---------------- | ------------- |
+| Screenshots and action evidence     | Unverified | Unverified   | Unverified  | Unverified       | Unverified    |
+| Recordings, traces, and diagnostics | Unverified | Unverified   | Unverified  | Unverified       | Unverified    |
+| Cancel a Test run                   | Unverified | Unverified   | Unverified  | Unverified       | Unverified    |
+
+## Capability inventory
+
+| Capability                                                      | Source evidence                                                                                              | Verification boundary                                                                                                                           |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specification parsing, selection, runner and evidence           | `packages/spec`, `packages/runner`; package tests                                                            | Source present; application behavior needs target acceptance.                                                                                   |
+| Web and mobile execution                                        | `packages/web`, `packages/mobile`; integration and opt-in smoke suites                                       | Local web, CDP, Browserbase, Android, and iOS each need separate live evidence.                                                                 |
+| Studio catalog, editing, runs, history, settings, git           | `packages/studio/src/features`; `packages/cli/tests/e2e/studio`                                              | Static rendering and controlled browser suites do not certify live adapters.                                                                    |
+| Onboarding and accessible investigation                         | `packages/studio/tests/unit/onboarding`; `packages/cli/tests/e2e/support/studio-hardening-suite.ts`          | Tests exist for accessibility, focus, smaller screens, and large collections. Human acceptance remains pending.                                 |
+| Canvas/list Plan inspection and direct locator editing          | `packages/studio/src/features/execution-plans`; `packages/cli/src/studio/studio-execution-plans.ts`          | Save checks applicability, input shape, revision/digest, and writer lease, then publishes the cache entry. It does not itself run the Scenario. |
+| Draft revisions and validation infrastructure                   | `packages/runner/src/execution-plans`; `packages/cli/tests/e2e/acceptance/execution-plan-validation.test.ts` | Separate from direct Save. No claim here of a complete user-facing activation/rollback/eviction-survival workflow.                              |
+| Packaging and release workflow                                  | `scripts/release-packages.ts`; `.github/workflows/publish.yml`                                               | Pack acceptance and registry installation are separate gates. Source versions do not prove registry availability.                               |
+| Setup Scenarios, session reuse, and secret handles (web only)   | `packages/runner/src/execution/sessions`; `packages/cli/tests/integration/sessions`                          | Controlled fake-browser and bundled-Chromium suites. Mobile is not supported. Live-application sign-in needs target acceptance.                 |
+| AI authoring, repair, visual diff, trends, hosted collaboration | Future milestones in [ROADMAP.md](https://github.com/victor-teles/pickle-spec/blob/main/ROADMAP.md)          | Not certified by this audit; do not advertise as delivered based on the roadmap.                                                                |
+
+## Target qualification
+
+No provisioned target was exercised as part of the source audit. A supported
+combination needs a record of the exact OS, runtime, target or provider
+version, application revision, credential readiness, run ID, and artifact path.
+
+- **Local Chrome:** follow the web smoke procedure in
+  [Release validation](https://github.com/victor-teles/pickle-spec/blob/main/docs/releasing.md).
+- **Attached CDP and Browserbase:** verify connection, execution, evidence, and
+  failure recovery separately.
+- **Android Emulator and iOS Simulator:** enable the provisioned smoke checks
+  explicitly.
+- **Recordings:** verify with and without `ffmpeg`. An unavailable optional
+  recording must be explained and must not erase other evidence.
+
+## Browser providers and devices
+
+This section is newer than the audit above and is not part of it.
+
+Local Chrome, attached CDP, and Browserbase are the built-in
+[browser providers](/docs/extending/browser-providers). A project can add its
+own provider for another cloud or self-hosted browser in
+`pickle.extensions.ts`. Pickle attaches to it over CDP, the same way as an
+attached browser. Its status is **Unverified**: the provider code belongs to
+the project, and Pickle's own evidence is a bundled-Chromium integration test
+that attaches through a provider, runs a Scenario, and releases the session.
+
+Pickle has no device provider seam. Mobile execution supports the Android
+Emulator and the iOS Simulator only; physical phones and cloud device farms are
+not supported. The `agent-device` driver that Pickle uses for mobile has its own
+remote device backends, and a future device provider will build on those.
+
+## Release decision
+
+Pending. The release requires the required checks, the primary QA journey, the
+advertised target smokes, an artifact-install check, a claim audit, and owner
+sign-off. Test outcomes and remaining acceptance work are in the
+[QA record](https://github.com/victor-teles/pickle-spec/blob/main/docs/roadmap-qa-ux-review.md).

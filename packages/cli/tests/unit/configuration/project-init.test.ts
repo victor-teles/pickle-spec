@@ -56,6 +56,8 @@ test('creates a runnable web project from the detected dev server', async () => 
 
   expect(fetched).toEqual(['http://localhost:5173'])
   const config = await loadConfig(undefined, cwd)
+  expect(config.projectId).toMatch(/^pickle-init-[a-z0-9-]+-[a-f0-9]{8}$/)
+  expect(config.applicationRevision).toBeUndefined()
   expect(config.server).toEqual({
     command: 'bun run dev',
     url: 'http://localhost:5173',
@@ -86,7 +88,13 @@ Feature: Home page
     'node_modules\n.env\n',
   )
   expect(await Bun.file(join(cwd, 'pickle.extensions.ts')).exists()).toBe(false)
-  expect(messages).toContain('Created pickle.config.jsonc')
+  expect(messages).toContain('Created pickle.config.ts')
+  const source = await Bun.file(join(cwd, 'pickle.config.ts')).text()
+  expect(
+    source.startsWith("import type { PickleConfig } from '@pickle-spec/cli'\n"),
+  ).toBe(true)
+  expect(source).toContain("modelName: 'anthropic/claude-sonnet-4-6'")
+  expect(source.endsWith('} satisfies PickleConfig\n')).toBe(true)
   expect(messages.at(-2)).toMatch(/^ {2}\d\. pickle run$/)
   expect(messages.at(-1)).toMatch(/^ {2}\d\. pickle studio$/)
 })
@@ -126,17 +134,20 @@ test('keeps existing files and Specifications', async () => {
   const cwd = await projectDirectory()
   await mkdir(join(cwd, 'features'))
   await Bun.write(join(cwd, 'features/existing.feature'), 'Feature: Existing\n')
-  await Bun.write(join(cwd, 'pickle.config.jsonc'), '{ "schemaVersion": 1 }')
+  await Bun.write(
+    join(cwd, 'pickle.config.ts'),
+    'export default { schemaVersion: 1 }\n',
+  )
   await Bun.write(join(cwd, '.gitignore'), '.env\n')
 
   const messages = await initialize(cwd)
 
-  expect(messages).toContain('Skipped pickle.config.jsonc: file already exists')
+  expect(messages).toContain('Skipped pickle.config.ts: file already exists')
   expect(messages).toContain(
     'Skipped features/example.feature: Specifications already exist',
   )
-  expect(await Bun.file(join(cwd, 'pickle.config.jsonc')).text()).toBe(
-    '{ "schemaVersion": 1 }',
+  expect(await Bun.file(join(cwd, 'pickle.config.ts')).text()).toBe(
+    'export default { schemaVersion: 1 }\n',
   )
   expect(await Bun.file(join(cwd, '.gitignore')).text()).toBe('.env\n')
 })
@@ -154,4 +165,39 @@ test('creates a custom adapter project on request', async () => {
   expect(messages).toContain(
     '  1. Implement the adapter in pickle.extensions.ts',
   )
+})
+
+test('generates a different project id for every new project', async () => {
+  const first = await projectDirectory()
+  const second = await projectDirectory()
+  await initialize(first, { adapter: 'custom' })
+  await initialize(second, { adapter: 'custom' })
+
+  const firstId = (await loadConfig(undefined, first)).projectId
+  const secondId = (await loadConfig(undefined, second)).projectId
+  expect(firstId).toBeDefined()
+  expect(firstId).not.toBe(secondId)
+})
+
+test('refuses a project that still has pickle.config.jsonc', async () => {
+  const cwd = await projectDirectory()
+  await Bun.write(join(cwd, 'pickle.config.jsonc'), '{ "schemaVersion": 1 }')
+
+  await expect(initialize(cwd)).rejects.toThrow(
+    'pickle.config.jsonc is no longer supported',
+  )
+  expect(await Bun.file(join(cwd, 'pickle.config.ts')).exists()).toBe(false)
+})
+
+test('keeps an existing pickle.config.js instead of adding a .ts file', async () => {
+  const cwd = await projectDirectory()
+  await Bun.write(
+    join(cwd, 'pickle.config.js'),
+    "export default { schemaVersion: 1, specifications: 'specs/**/*.feature' }\n",
+  )
+
+  const messages = await initialize(cwd)
+
+  expect(messages).toContain('Skipped pickle.config.js: file already exists')
+  expect(await Bun.file(join(cwd, 'pickle.config.ts')).exists()).toBe(false)
 })

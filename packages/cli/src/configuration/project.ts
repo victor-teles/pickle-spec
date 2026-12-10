@@ -10,16 +10,17 @@ import {
 import prompts from 'prompts'
 import { validateExtensions } from '../extensions/extension-validation'
 import {
-  defaultConfigFile,
+  resolveConfigFile,
   defaultExtensionsFile,
   defaultSpecificationGlob,
   hasBuiltInExecutionTarget,
   loadConfig,
   type PickleConfig,
   runConfigurationFrom,
-  saveConfig,
+  migrateLegacyWebConfiguration,
   usesLegacyWebConfiguration,
 } from './config'
+import { validateProjectSessions } from './project-sessions'
 
 interface ProjectCommandOptions {
   cwd?: string
@@ -115,7 +116,10 @@ export async function migrateProject(
   options: ProjectCommandOptions = {},
 ): Promise<void> {
   const cwd = resolve(options.cwd ?? process.cwd())
-  const configPath = resolve(cwd, options.configPath ?? defaultConfigFile)
+  const configPath = resolve(
+    cwd,
+    await resolveConfigFile(cwd, options.configPath),
+  )
   const report = options.report ?? console.log
   if (!(await Bun.file(configPath).exists())) {
     throw new Error(
@@ -131,13 +135,13 @@ export async function migrateProject(
   report(formatMigrationPreview(plan))
   if (legacyWeb) {
     report(
-      `${configFile}\n  move top-level web to executionTargetProfiles.web (comments in this file are not kept)\n`,
+      `${configFile}\n  move top-level web to executionTargetProfiles.web\n`,
     )
   }
   if (plan.changes.length === 0 && !legacyWeb) return
   if (!(await migrationConfirmed(options, report))) return
   if (legacyWeb) {
-    await saveConfig(config, configPath, cwd)
+    await migrateLegacyWebConfiguration(configPath, cwd)
     report(`Updated ${configFile}`)
   }
   if (plan.changes.length === 0) return
@@ -149,7 +153,10 @@ export async function checkProject(
   options: ProjectCommandOptions = {},
 ): Promise<void> {
   const cwd = resolve(options.cwd ?? process.cwd())
-  const configPath = resolve(cwd, options.configPath ?? defaultConfigFile)
+  const configPath = resolve(
+    cwd,
+    await resolveConfigFile(cwd, options.configPath),
+  )
   const extensionsPath = resolve(
     cwd,
     options.extensionsPath ?? defaultExtensionsFile,
@@ -174,10 +181,15 @@ export async function checkProject(
     adapterAvailable,
     fallbackAdapterAvailable: hasBuiltInExecutionTarget(config),
   })
-  validateSpecificationMetadata(
-    await readSpecificationFiles(config, cwd),
-    config.language,
+  const files = await readSpecificationFiles(config, cwd)
+  validateSpecificationMetadata(files, config.language)
+  const warnings = validateProjectSessions(
+    files.map((file) =>
+      parseSpecification({ ...file, language: config.language }),
+    ),
+    config,
   )
+  for (const warning of warnings) options.report?.(`Warning: ${warning}`)
   options.report?.(
     `Project is valid (${relative(cwd, configPath)}${extensionsExists ? `, ${relative(cwd, extensionsPath)}` : ''})`,
   )

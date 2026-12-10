@@ -15,6 +15,7 @@ import {
   liveViewportFor,
 } from './result/live-result-inspection'
 import { ResultInspector } from './result/result-inspector'
+import type { SpecificationEditorLink } from './result/why-it-failed'
 import { RunDetail } from './run-detail'
 import { useActiveRuns } from './use-active-runs'
 
@@ -25,9 +26,12 @@ type RunsAreaProps = {
   route: Extract<StudioRoute, { kind: 'runs' | 'run' | 'result' | 'artifact' }>
   runsBlocked: boolean
   onCancel: (runId: string) => void
+  onPause: (runId: string) => void
+  onResume: (runId: string) => void
   onError: (message: string) => void
   onNavigate: (route: StudioRoute, replace?: boolean) => void
-  onRerun: (request: StudioRunRequest) => Promise<void>
+  /** Starts a test run and resolves to its ID, or undefined when it did not start. */
+  onRerun: (request: StudioRunRequest) => Promise<string | undefined>
   reloadIndex: () => Promise<StudioRunsIndex>
 }
 
@@ -77,6 +81,7 @@ function RunInspectionRoute(
       snapshot={live?.snapshot}
       connection={live?.connection}
       liveViewport={live ? liveViewportFor(live, location) : undefined}
+      specificationEditor={specificationEditorFor(props)}
       onBack={() => props.onNavigate({ kind: 'run', runId: location.runId })}
       onBackToResult={() => props.onNavigate({ kind: 'result', location })}
       onOpenArtifact={(artifactIndex) =>
@@ -106,8 +111,8 @@ function SingleRunRoute(
   if (props.route.kind !== 'run') return null
   const runId = props.route.runId
   const onRerun = async (request: StudioRunRequest) => {
-    await props.onRerun(request)
-    props.onNavigate({ kind: 'runs', filters: {} })
+    const startedRunId = await props.onRerun(request)
+    if (startedRunId) props.onNavigate({ kind: 'run', runId: startedRunId })
   }
   return (
     <RunDetail
@@ -116,8 +121,11 @@ function SingleRunRoute(
       location={props.route.location}
       live={props.inspections.get(runId)}
       runsBlocked={props.runsBlocked}
+      specificationEditor={specificationEditorFor(props)}
       onBack={() => props.onNavigate({ kind: 'runs', filters: {} })}
       onCancel={props.onCancel}
+      onPause={props.onPause}
+      onResume={props.onResume}
       onOpenArtifact={(location, artifactIndex) =>
         props.onNavigate({
           kind: 'artifact',
@@ -128,8 +136,32 @@ function SingleRunRoute(
         props.onNavigate({ kind: 'run', runId, location }, true)
       }
       onRerun={onRerun}
+      explorations={{
+        existingUris: props.project.specifications.map(
+          (specification) => specification.uri,
+        ),
+        proposalsAvailable: props.project.proposalsAvailable ?? false,
+        onOpenRun: (id) => props.onNavigate({ kind: 'run', runId: id }),
+      }}
     />
   )
+}
+
+function specificationEditorFor(props: RunsAreaProps) {
+  return (uri: string): SpecificationEditorLink | undefined => {
+    const specification = props.project.specifications.find(
+      (candidate) => candidate.uri === uri,
+    )
+    if (!specification) return undefined
+    const route = {
+      kind: 'specification-edit',
+      specificationId: specification.id,
+    } as const
+    return {
+      href: studioRouteHref(route),
+      onOpen: () => props.onNavigate(route),
+    }
+  }
 }
 
 export function runsHref(filters: RunsFilters = {}) {

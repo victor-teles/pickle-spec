@@ -30,6 +30,8 @@ function literal(template: WebTemplate): string {
     .map((segment) => {
       if ('variable' in segment)
         throw new Error(`Unexpected variable ${segment.variable}`)
+      if ('secret' in segment)
+        throw new Error(`Unexpected secret ${segment.secret}`)
       return segment.literal
     })
     .join('')

@@ -87,7 +87,7 @@ const live: LiveResultInspection = {
   pinned: false,
 }
 
-test('keeps run actions and selects an attempt on the run page', () => {
+test('lists results failures first and explains the selected failure without changing tabs', () => {
   const markup = renderToStaticMarkup(
     <RunDetail
       api={async (_path, schema) => schema.parse(snapshot)}
@@ -105,7 +105,53 @@ test('keeps run actions and selects an attempt on the run page', () => {
   expect(markup).toContain('Test run run-42')
   expect(markup).toContain('Download report')
   expect(markup).toContain('Rerun failures')
-  expect(markup).toContain('id="run-attempt-select"')
+  expect(markup).not.toContain('id="run-attempt-select"')
+  expect(markup).toContain('aria-label="Test results"')
+  const failedRow = markup.indexOf(
+    'Pay for the order · chrome · Attempt 1 · failed',
+  )
+  const passedRow = markup.indexOf(
+    'Complete a purchase · chrome · Attempt 1 · passed',
+  )
+  expect(failedRow).toBeGreaterThan(-1)
+  expect(passedRow).toBeGreaterThan(failedRow)
+  expect(markup).toContain('Cache outcome')
   expect(markup).toContain('Pay for the order · chrome')
   expect(markup).toContain('Rerun selected result')
+  expect(markup).toContain('Why it failed')
+  expect(markup).toContain('What does this mean?')
+})
+
+test('offers Pause after step beside Cancel only while the run is running', () => {
+  const render = (inspection: LiveResultInspection) =>
+    renderToStaticMarkup(
+      <RunDetail
+        api={async (_path, schema) => schema.parse(snapshot)}
+        runId="run-42"
+        live={inspection}
+        runsBlocked={true}
+        onBack={() => {}}
+        onCancel={() => {}}
+        onPause={() => {}}
+        onResume={() => {}}
+        onOpenArtifact={() => {}}
+        onRerun={async () => {}}
+        onSelectLocation={() => {}}
+      />,
+    )
+  const running = render({
+    ...live,
+    phase: 'running',
+    pause: { paused: true, waitingSteps: 1 },
+  })
+  expect(running).toContain('Resume test run')
+  expect(running).toContain('Paused before the next step')
+  expect(running).toContain('Cancel Test run')
+  expect(running.indexOf('Resume test run')).toBeLessThan(
+    running.indexOf('Cancel Test run'),
+  )
+
+  const finished = render(live)
+  expect(finished).not.toContain('Pause after step')
+  expect(finished).not.toContain('Resume test run')
 })

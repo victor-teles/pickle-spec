@@ -19,6 +19,9 @@ description: Understand the objects and outcomes that appear in Pickle Spec.
 | Execution cache          | Reusable instructions scoped to a Scenario, target configuration, and application revision. |
 | Execution plan           | A readable representation of those instructions, with supported editing operations.         |
 | Evidence                 | Screenshots, diagnostics, activity, and other observations associated with execution.       |
+| Setup Scenario           | The one Scenario tagged `@pickle:setup:<session>` that signs in once per run and target.    |
+| Session                  | Browser state a setup Scenario captured, reused by Scenarios tagged `@pickle:session:`.     |
+| Secret handle            | A `<secret:NAME>` placeholder whose stored value is filled in without reaching the model.   |
 
 Use these terms consistently. In particular, an attempt is part of a Test result, and a Test result is part of a Test run.
 

@@ -172,7 +172,21 @@ function projectResults(input: ProjectLiveSnapshotInput): TestResult[] {
   for (const event of input.events) {
     if (event.type !== 'scenario-started') continue
     if (finishedKeys.has(attemptKey(event.scope))) continue
-    inProgress.push(projectInProgressResult(input, event, liveDiagnostics))
+    const live = projectInProgressResult(input, event, liveDiagnostics)
+    // A later attempt of a finished result, such as a setup that runs again
+    // because its session expired, updates that row instead of adding one.
+    const identity = resultIdentityKey(event.scope)
+    const existing = finished.get(identity)
+    if (existing) {
+      finished.set(identity, {
+        ...existing,
+        attempts: [...existing.attempts, ...live.attempts],
+        state: live.state,
+        finishedAt: live.finishedAt,
+      })
+      continue
+    }
+    inProgress.push(live)
   }
   return [...finished.values(), ...inProgress]
 }

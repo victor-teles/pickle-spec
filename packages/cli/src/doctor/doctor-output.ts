@@ -1,24 +1,56 @@
 import { createColors } from 'picocolors'
 import type { ProjectEnvironmentReport } from './project-environment'
+import {
+  type PackageManager,
+  type UpdateCheck,
+  upgradeCommand,
+  upgradeNotesUrl,
+} from './version-check'
 
 type Colors = ReturnType<typeof createColors>
 
 export interface DoctorReport extends ProjectEnvironmentReport {
   /** Why configuration, extensions, or Specifications failed validation. */
   projectFilesError?: string
+  /** Improvements that are not problems; they never change the exit code. */
+  suggestions?: readonly DoctorSuggestion[]
+}
+
+export interface DoctorSuggestion {
+  title: string
+  detail: string
+}
+
+/** Facts about the running CLI, read without any network request. */
+export interface DoctorRuntime {
+  cliVersion: string
+  bunVersion: string
+  platform: string
+  arch: string
+}
+
+/** What `pickle doctor` prints above the project checks. */
+export interface DoctorAbout {
+  runtime: DoctorRuntime
+  /** Present only when the user passed `--check-updates`. */
+  update?: UpdateCheck
+  packageManager: PackageManager
 }
 
 export interface DoctorReportOptions {
   color: boolean
   verbose: boolean
+  about?: DoctorAbout
 }
 
-type DoctorCheck =
+export type DoctorCheck =
   | {
       kind: 'passed'
       title: string
       detail: string
       profileIds?: readonly string[]
+      /** Shown without `--verbose`: the user asked for this check. */
+      requested?: boolean
     }
   | {
       kind: 'failed'
@@ -36,14 +68,19 @@ type DoctorCheck =
 const diagnosticTitles = new Map(
   Object.entries({
     'web.model-credential': 'Model API key',
+    'web.model-check': 'Model check',
     'web.application': 'Application URL',
     'web.local-browser': 'Local browser',
     'web.browserbase': 'Browserbase configuration',
     'web.cdp': 'CDP configuration',
+    'web.browser-provider': 'Browser provider',
     'mobile.android-emulator': 'Android Emulator',
     'mobile.ios-simulator': 'iOS Simulator',
   }),
 )
+
+/** Checks that run only on request; their results always print. */
+const requestedChecks = new Set(['web.model-check'])
 
 function checkWord(count: number): string {
   return count === 1 ? 'check' : 'checks'
@@ -79,7 +116,7 @@ function projectFilesCheck(report: DoctorReport): DoctorCheck {
   }
 }
 
-function doctorChecks(report: DoctorReport): DoctorCheck[] {
+export function doctorChecks(report: DoctorReport): DoctorCheck[] {
   const checks: DoctorCheck[] = [projectFilesCheck(report)]
   for (const item of report.diagnostics) {
     const title = diagnosticTitle(item.diagnostic.id)
@@ -89,6 +126,7 @@ function doctorChecks(report: DoctorReport): DoctorCheck[] {
         title,
         detail: item.diagnostic.message,
         profileIds: item.profileIds,
+        requested: requestedChecks.has(item.diagnostic.id),
       })
     } else {
       checks.push({
@@ -141,7 +179,7 @@ function checkLines(
   colors: Colors,
 ): string[] {
   if (check.kind === 'passed') {
-    if (!options.verbose) return []
+    if (!options.verbose && !check.requested) return []
     const profiles = check.profileIds
       ? ` ${profileLabel(check.profileIds)}`
       : ''
@@ -165,14 +203,65 @@ function checkLines(
   return lines
 }
 
+function updateLines(
+  update: UpdateCheck,
+  packageManager: PackageManager,
+  colors: Colors,
+): string[] {
+  if (update.kind === 'unavailable') {
+    return [
+      `${colors.yellow('○')} Update check skipped`,
+      `  Could not check for a newer release: ${update.reason}.`,
+    ]
+  }
+  if (update.kind === 'outdated') {
+    return [
+      `${colors.yellow('!')} Pickle Spec CLI ${update.latest} is available (installed ${update.installed}).`,
+      colors.yellow('Advice:'),
+      `  Upgrade: ${upgradeCommand(packageManager, update.latest)}`,
+      `  Read the Upgrading notes of each newer release first: ${upgradeNotesUrl}`,
+    ]
+  }
+  const status =
+    update.kind === 'ahead'
+      ? `${update.installed} is newer than the latest release (${update.latest})`
+      : `is up to date (latest release ${update.latest})`
+  return [`${colors.green('✔')} Pickle Spec CLI ${status}.`]
+}
+
+function aboutLines(about: DoctorAbout, colors: Colors): string[] {
+  const { runtime } = about
+  const lines = [
+    `Pickle Spec CLI ${runtime.cliVersion} · Bun ${runtime.bunVersion} · ${runtime.platform} ${runtime.arch}`,
+  ]
+  if (about.update) {
+    lines.push(...updateLines(about.update, about.packageManager, colors))
+  }
+  return [...lines, '']
+}
+
+function suggestionLines(
+  suggestions: readonly DoctorSuggestion[],
+  colors: Colors,
+): string[] {
+  return suggestions.flatMap((suggestion) => [
+    `${colors.yellow('!')} ${suggestion.title}`,
+    `  ${suggestion.detail}`,
+  ])
+}
+
 export function formatDoctorReport(
   report: DoctorReport,
   options: DoctorReportOptions = { color: false, verbose: false },
 ): string[] {
   const checks = doctorChecks(report)
   const colors = createColors(options.color)
-  const details = checks.flatMap((check) => checkLines(check, options, colors))
+  const details = [
+    ...checks.flatMap((check) => checkLines(check, options, colors)),
+    ...suggestionLines(report.suggestions ?? [], colors),
+  ]
   return [
+    ...(options.about ? aboutLines(options.about, colors) : []),
     ...summaryLines(checks, options),
     ...(details.length ? ['', ...details] : []),
   ]

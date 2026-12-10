@@ -25,7 +25,11 @@ type RunFiltersProps = {
 
 export function RunFilters(props: RunFiltersProps) {
   return (
-    <div className="flex flex-wrap items-end gap-2">
+    <div
+      role="group"
+      aria-label="Run history filters"
+      className="flex flex-wrap items-end gap-2"
+    >
       <div className="min-w-56 flex-1 space-y-1">
         <label htmlFor="run-search" className="text-xs text-muted-foreground">
           Search Runs
@@ -82,11 +86,15 @@ export function RunFilters(props: RunFiltersProps) {
   )
 }
 
-function FilterMenu(props: {
+export function FilterMenu(props: {
   label: string
   value?: string
   options: readonly FilterOption[]
   onValue: (value: string | undefined) => void
+  /** Shows the trigger without a menu, for example when there is nothing to choose. */
+  disabled?: boolean
+  /** Trigger text when no value is selected. Defaults to "All". */
+  emptyLabel?: string
 }) {
   const allValue = '__all__'
   const selected = props.options.find((option) => option.value === props.value)
@@ -94,9 +102,10 @@ function FilterMenu(props: {
     <DropdownMenu>
       <DropdownMenuTrigger
         type="button"
+        disabled={props.disabled}
         className={buttonVariants({ variant: 'outline' })}
       >
-        {props.label}: {selected?.label ?? 'All'}
+        {props.label}: {selected?.label ?? props.emptyLabel ?? 'All'}
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuGroup>

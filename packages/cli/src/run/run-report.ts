@@ -533,7 +533,7 @@ export function interruptionLines(
   ]
 }
 
-function testResultSummary(results: readonly TestResult[]): string {
+export function testResultSummary(results: readonly TestResult[]): string {
   const entries: ResultSummaryPresentation[] = [
     { states: ['failed'], singular: 'failed', plural: 'failed' },
     {
@@ -555,10 +555,14 @@ function testResultSummary(results: readonly TestResult[]): string {
   return `${labels.join(' | ')} (${results.length})`
 }
 
-/** Names the persisted Test run and the commands that continue from it. */
+/**
+ * Names the persisted Test run and the commands that continue from it. When
+ * results failed, `failureTraces` is the folder of their `trace.md` files.
+ */
 export function nextStepLines(
   runId: string,
   exitStatus: TestRunExitStatus,
+  failureTraces?: string,
 ): string[] {
   if (exitStatus.interrupted) return []
   const lines = [
@@ -568,6 +572,7 @@ export function nextStepLines(
   ]
   if (exitStatus.exitCode === 1) {
     lines.push(` Rerun failures  pickle run --rerun ${runId} --failures`)
+    if (failureTraces) lines.push(` Failure traces  ${failureTraces}`)
   }
   return lines
 }

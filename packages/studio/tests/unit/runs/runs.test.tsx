@@ -63,6 +63,8 @@ test('composes the Runs dashboard without duplicating active runs in history', (
       route={{ kind: 'runs', filters: {} }}
       runsBlocked={false}
       onCancel={() => {}}
+      onPause={() => {}}
+      onResume={() => {}}
       onError={() => {}}
       onNavigate={() => {}}
       onRerun={async () => {}}
@@ -72,11 +74,25 @@ test('composes the Runs dashboard without duplicating active runs in history', (
 
   expect(markup).toContain('aria-labelledby="runs-title"')
   expect(markup).toContain('Search Runs')
-  expect(markup).toContain('Compare selected runs')
+  expect(markup).toContain('Run history actions')
+  expect(markup).toContain('aria-label="Import run archive"')
   expect(markup).toContain('Active Runs')
   expect(markup).toContain('run-active')
   expect(markup).toContain('aria-label="Test run history"')
-  expect(markup).toContain('Open run run-failed')
+  expect(markup).toContain('Open run run-failed: Checkout')
+  expect(markup).toContain('Actions for run run-failed')
+  const headers = [...markup.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map((match) =>
+    match[1]?.replace(/<[^>]+>/g, ''),
+  )
+  expect(headers).toEqual([
+    'State',
+    'Specification',
+    'When',
+    'Duration',
+    'Target',
+    'Actions',
+  ])
+  expect(markup).not.toContain('Compare</th>')
   expect(markup.match(/run-active/g)).toHaveLength(1)
   expect(markup).toContain('Local Test run storage')
 })

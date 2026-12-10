@@ -11,6 +11,7 @@ import {
 } from '@pickle-spec/runner'
 import { providerCredentialEnvironmentNames } from '@pickle-spec/runner/benchmarking'
 import { afterEach, expect, test } from 'vitest'
+import { configFileName, configModule } from '../../support/config-file'
 
 const roots: string[] = []
 
@@ -266,7 +267,7 @@ test('keeps runtime values and model credentials out of public cache-only and co
     'concurrent-inference-marker.txt',
   )
   const featureDirectory = join(projectRoot, 'features')
-  const configPath = join(projectRoot, 'pickle.config.jsonc')
+  const configPath = join(projectRoot, configFileName)
   const featurePath = join(featureDirectory, 'confidentiality.feature')
   const extensionsPath = join(projectRoot, 'pickle.extensions.ts')
   const exportPaths = {
@@ -279,7 +280,7 @@ test('keeps runtime values and model credentials out of public cache-only and co
   await mkdir(featureDirectory)
   await Bun.write(
     configPath,
-    JSON.stringify({
+    configModule({
       schemaVersion: 1,
       specifications: 'features/**/*.feature',
       applicationRevision: 'confidentiality-app-1',

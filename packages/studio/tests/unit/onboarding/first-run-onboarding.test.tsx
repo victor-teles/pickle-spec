@@ -66,6 +66,7 @@ test('renders an accessible checklist with structured setup blockers', () => {
   expect(markup).toContain('Local environment ready')
   expect(markup).toContain('Install Chrome or configure Browserbase')
   expect(markup).toContain('Open Settings')
+  expect(markup).toContain('Set up the target')
   expect(markup).toContain('Persist one passed Test run')
   expect(markup).toContain('aria-label="Dismiss first-run guide"')
 })
@@ -95,6 +96,21 @@ test('renders nothing after a persisted passed run', () => {
           pinnedRunIds: [],
         },
       }}
+      onNewSpecification={() => {}}
+      onOpenSettings={() => {}}
+      onRun={async () => {}}
+    />,
+  )
+
+  expect(markup).toBe('')
+})
+
+test('renders nothing while dismissed', () => {
+  const markup = renderToStaticMarkup(
+    <FirstRunOnboarding
+      dismissed
+      project={project}
+      running={false}
       onNewSpecification={() => {}}
       onOpenSettings={() => {}}
       onRun={async () => {}}

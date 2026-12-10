@@ -6,13 +6,13 @@ Studio shows the active device beside the step timeline while the run is live.
 
 ## Configure the app
 
-Edit the `mobile.application` fields in `pickle.config.jsonc`:
+Edit the `mobile.application` fields in `pickle.config.ts`:
 
 - `application.id` with the app bundle identifier, such as
   `com.acme.checkout`.
 - `application.binaryPath` with an absolute path to the built `.app` bundle.
 
-Then edit `applicationRevision` in `pickle.config.jsonc` with a stable build or
+Then edit `applicationRevision` in `pickle.config.ts` with a stable build or
 commit identifier when you want successful runs to use Replay.
 
 Edit `features/onboarding.feature` to match visible text in the app. The example

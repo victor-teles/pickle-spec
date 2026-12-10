@@ -24,6 +24,8 @@ Native steps use a closed vocabulary. Pickle compiles the complete Scenario into
 
 Explicit outcomes support `text`, `visible`, `hidden`, `exists`, `editable`, `selected`, and `focused`.
 
+Native profiles do not support [setup Scenarios, session reuse, or secret handles](/docs/guides/sessions-and-secrets). A native Scenario tagged `@pickle:setup:` or `@pickle:session:`, or one that uses `<secret:NAME>`, is rejected before it runs.
+
 ## Pick a target
 
 <Cards>
@@ -61,18 +63,20 @@ Configure a mobile application by ID. Pickle Spec uses an Android Emulator when
 `executionTarget` is omitted. Add `binaryPath` only when each run should
 reinstall the application before launch.
 
-```jsonc
-{
-  "schemaVersion": 1,
-  "executionTargetProfiles": {
-    "android": {
-      "adapter": "mobile",
-      "mobile": {
-        "application": { "id": "com.example.checkout" },
+```ts
+import type { PickleConfig } from "@pickle-spec/cli";
+
+export default {
+  schemaVersion: 1,
+  executionTargetProfiles: {
+    android: {
+      adapter: "mobile",
+      mobile: {
+        application: { id: "com.example.checkout" },
       },
     },
   },
-}
+} satisfies PickleConfig;
 ```
 
 For iOS, select `ios-simulator` explicitly as shown in the [iOS guide](/docs/native/ios).

@@ -11,6 +11,7 @@ import {
 import type { Scenario, Specification } from '../parsing/specification'
 import { selectShard } from './sharding'
 import { createTagPredicate, validateTagExpression } from './tag-expression'
+import { ignoreTag } from './ignore-tag'
 
 export interface Shard {
   index: number
@@ -34,7 +35,7 @@ export interface ScenarioSelection {
   scenario: Scenario
 }
 
-export const ignoreTag = '@ignore'
+export { ignoreTag }
 
 function positiveInteger(field: string) {
   return z
@@ -121,6 +122,10 @@ export const validateSelectionOptions = configurationParser(
   'Invalid selection',
 )
 
+function isSetup({ scenario }: ScenarioSelection): boolean {
+  return scenario.session?.role === 'setup'
+}
+
 export function selectScenarios(
   specifications: readonly Specification[],
   options: SelectionOptions = {},
@@ -151,13 +156,19 @@ export function selectScenarios(
 
   if (!options.shard) return selected
 
+  // Setup Scenarios are not distributed: each shard adds the setups its
+  // dependents need, and an explicitly selected setup runs only in shard 1.
   const shardable = selected.filter(
-    ({ scenario }) => !scenario.tags.includes(ignoreTag),
+    (selection) =>
+      !selection.scenario.tags.includes(ignoreTag) && !isSetup(selection),
   )
-  return selectShard({
-    selected,
+  const sharded = selectShard({
+    selected: selected.filter((selection) => !isSetup(selection)),
     shardable,
     shard: options.shard,
     historicalDurations: context.historicalDurations,
   })
+  return options.shard.index === 1
+    ? [...selected.filter(isSetup), ...sharded]
+    : sharded
 }

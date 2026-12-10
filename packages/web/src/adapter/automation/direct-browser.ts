@@ -3,6 +3,7 @@ import type { ScenarioVariableBinding } from '@pickle-spec/spec'
 import type {
   WebInstruction,
   WebLocator,
+  WebSecretResolver,
 } from '../../execution-cache/web-execution-cache'
 import { withAbort } from './abort'
 import { comparison, executeLocatorAssertion } from './direct-browser-assertion'
@@ -24,6 +25,7 @@ async function executeLocatorAction(
   locator: Locator,
   bindings: readonly ScenarioVariableBinding[],
   signal?: AbortSignal,
+  secrets?: WebSecretResolver,
 ): Promise<WebDirectExecutionResult | undefined> {
   switch (instruction.kind) {
     case 'click':
@@ -31,13 +33,13 @@ async function executeLocatorAction(
       return { success: true }
     case 'fill':
       await withAbort(
-        locator.fill(boundValue(instruction.value, bindings)),
+        locator.fill(boundValue(instruction.value, bindings, secrets)),
         signal,
       )
       return { success: true }
     case 'type':
       await withAbort(
-        locator.type(boundValue(instruction.value, bindings)),
+        locator.type(boundValue(instruction.value, bindings, secrets)),
         signal,
       )
       return { success: true }
@@ -47,7 +49,9 @@ async function executeLocatorAction(
     case 'select-option':
       await withAbort(
         locator.selectOption(
-          instruction.values.map((value) => boundValue(value, bindings)),
+          instruction.values.map((value) =>
+            boundValue(value, bindings, secrets),
+          ),
         ),
         signal,
       )
@@ -80,6 +84,7 @@ async function executeLocatorInstruction(
   bindings: readonly ScenarioVariableBinding[],
   timeoutMs: number,
   signal?: AbortSignal,
+  secrets?: WebSecretResolver,
 ): Promise<WebDirectExecutionResult> {
   const locator = locatorFor(page, instruction.locator, bindings)
   if (waitsForAttachment(instruction)) {
@@ -104,6 +109,7 @@ async function executeLocatorInstruction(
     locator,
     bindings,
     signal,
+    secrets,
   )
   if (action) return action
   return executeLocatorAssertion(
@@ -138,6 +144,7 @@ export function createDirectBrowser(
       instruction: WebInstruction,
       bindings: readonly ScenarioVariableBinding[],
       signal?: AbortSignal,
+      secrets?: WebSecretResolver,
     ): Promise<WebDirectExecutionResult> {
       const page = await activePage(context)
       if (instruction.kind === 'navigate') {
@@ -149,12 +156,21 @@ export function createDirectBrowser(
         const actual = await page.url()
         return comparison(actual === expected, expected, actual)
       }
+      if (instruction.kind === 'match-screenshot') {
+        // Visual steps run through the visual comparator, never here.
+        throw new Error('Screenshot comparison is not a direct browser action')
+      }
+      if (instruction.kind === 'api-step') {
+        // API steps run in the runner, never here.
+        throw new Error('An API step is not a direct browser action')
+      }
       return executeLocatorInstruction(
         page,
         instruction,
         bindings,
         options.actionTimeoutMs,
         signal,
+        secrets,
       )
     },
   }

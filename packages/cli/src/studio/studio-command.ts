@@ -1,19 +1,40 @@
 import type {
-  StudioAuthoringModel,
+  StudioExplorationGateway,
+  StudioExplorationStart,
+  StudioExplorationStartRequest,
   StudioLiveViewportEvent,
   StudioManagementGateway,
   StudioRunGateway,
+  StudioRunRequest,
 } from '@pickle-spec/studio'
+import {
+  createPauseGate,
+  type PauseGate,
+  type RunEvent,
+} from '@pickle-spec/runner'
 import { createCredentialStore, startStudio } from '@pickle-spec/studio'
-import { defaultModelName } from '@pickle-spec/web'
+import { studioAuthoringGateway } from '../authoring/studio-authoring'
 import type { StudioCommandInput } from '../command-inputs'
 import {
   defaultSpecificationGlob,
   loadConfig,
-  webProfileOptions,
+  type PickleConfig,
 } from '../configuration/config'
-import { resolveConfigSecrets } from '../configuration/secrets'
+import {
+  projectSecretHandleNames,
+  resolveConfigSecrets,
+} from '../configuration/secrets'
+import { browserProviderRegistry } from '../extensions/browser-providers'
 import { diagnoseProjectEnvironment } from '../doctor/project-environment'
+import {
+  readExplorationFindings,
+  readFindingProposalRequest,
+} from '../explore/exploration-history'
+import {
+  ExplorationStartError,
+  startExploration,
+} from '../explore/exploration-start'
+import { findingConfirmationRunOptions } from '../explore/finding-confirmation'
 import {
   loadExtensions,
   loadPersistedRun,
@@ -21,9 +42,11 @@ import {
   type ProjectLiveViewportUpdate,
   startProjectRun,
 } from '../run/execute-run'
+import type { ProjectRunOptions } from '../run/project-run/types'
 import { errorMessage } from '../terminal/command-error'
 import { createStudioExecutionCacheGateway } from './studio-cache'
 import { createStudioExecutionPlanGateway } from './studio-execution-plans'
+import { createStudioVisualBaselineGateway } from './studio-visual-baselines'
 import {
   createStudioPlanValidationService,
   type StudioPlanValidationService,
@@ -44,21 +67,12 @@ import {
   patchStudioConfig,
   saveStudioCredential,
   studioRunReadiness,
+  testStudioCredentials,
   studioRunReadinessWithEnvironment,
   studioRunSelection,
 } from './studio-project'
 
 const dayMs = 24 * 60 * 60 * 1000
-
-function authoringModel(modelName: string | undefined): StudioAuthoringModel {
-  const value = modelName ?? defaultModelName
-  const separator = value.indexOf('/')
-  if (separator <= 0) return { provider: value, name: value }
-  return {
-    provider: value.slice(0, separator),
-    name: value.slice(separator + 1),
-  }
-}
 
 interface StudioCommandContext {
   args: StudioCommandInput
@@ -99,6 +113,7 @@ function studioManagementGateway(
   return {
     saveConfig: (patch) => patchStudioConfig(project, patch),
     saveCredential: (input) => saveStudioCredential(project, input),
+    testCredentials: () => testStudioCredentials(project),
     async discoverMobileTargets() {
       const config = await loadConfig(args.configPath, root)
       return discoverStudioMobileTargets(config, undefined, extensions.adapters)
@@ -120,6 +135,7 @@ function studioManagementGateway(
         profileIds: request?.profiles,
         mobileAdapterFactory: (profileId) =>
           studioMobileEnvironmentAdapterFactory(extensions.adapters, profileId),
+        browserProviders: browserProviderRegistry(extensions, config),
       })
       return studioRunReadinessWithEnvironment(readiness, environment)
     },
@@ -160,11 +176,116 @@ function studioLiveViewportEvent(
   return { type: 'viewport-updated', target, viewport }
 }
 
+/** What Studio needs to start explorations; without it, Studio only reads them. */
+export interface StudioExplorationStarter {
+  /** Configuration with stored credentials resolved, read for each start. */
+  loadConfig(): Promise<PickleConfig>
+  extensionsPath?: string
+  /** Shared with the run gateway, so `POST /api/runs/:id/cancel` cancels explorations. */
+  activeRuns: Map<string, AbortController>
+  /** Aborts every exploration when Studio stops. */
+  signal?: AbortSignal
+}
+
+async function startStudioExploration(
+  root: string,
+  starter: StudioExplorationStarter,
+  request: StudioExplorationStartRequest,
+  onEvent: (event: RunEvent) => void,
+): Promise<StudioExplorationStart> {
+  const runController = new AbortController()
+  const onStop = () => runController.abort()
+  starter.signal?.addEventListener('abort', onStop, { once: true })
+  let started
+  try {
+    started = await startExploration({
+      root,
+      config: await starter.loadConfig(),
+      request,
+      extensionsPath: starter.extensionsPath,
+      signal: runController.signal,
+      onEvent,
+      onRunCreated: (runId) => markStudioRunOwned(root, runId),
+    })
+  } catch (error) {
+    starter.signal?.removeEventListener('abort', onStop)
+    if (error instanceof ExplorationStartError) {
+      return { kind: 'refused', reason: error.reason, message: error.message }
+    }
+    throw error
+  }
+  starter.activeRuns.set(started.id, runController)
+  const done = started.done
+    .catch((error) => console.error(errorMessage(error)))
+    .finally(async () => {
+      await clearStudioRunOwner(root, started.id).catch((error) =>
+        console.error(errorMessage(error)),
+      )
+      starter.activeRuns.delete(started.id)
+      starter.signal?.removeEventListener('abort', onStop)
+    })
+  return { kind: 'started', id: started.id, done }
+}
+
+export function studioExplorationGateway(
+  root: string,
+  starter?: StudioExplorationStarter,
+): StudioExplorationGateway {
+  return {
+    read: (runId) => readExplorationFindings(root, runId),
+    proposalRequest: (runId, findingId) =>
+      readFindingProposalRequest(root, runId, findingId),
+    start: starter
+      ? (request, onEvent) =>
+          startStudioExploration(root, starter, request, onEvent)
+      : undefined,
+  }
+}
+
+export async function studioProjectRunOptions(
+  root: string,
+  args: StudioCommandInput,
+  request: StudioRunRequest | undefined,
+): Promise<ProjectRunOptions> {
+  if (request?.confirmFinding) {
+    return {
+      extensionsPath: args.extensionsPath,
+      ...(await findingConfirmationRunOptions(root, request.confirmFinding)),
+    }
+  }
+  return {
+    extensionsPath: args.extensionsPath,
+    suite: request?.suite,
+    profiles: request?.profiles ? [...request.profiles] : undefined,
+    selection: studioRunSelection(request),
+    rerunId: request?.rerunId,
+    scenarioIds: request?.scenarioId ? [request.scenarioId] : undefined,
+    failures: request?.failures,
+    refreshCache: request?.refreshCache,
+    cacheOnly: request?.cacheOnly,
+  }
+}
+
+/** "Pause after step" for one Studio Test run; each change reaches the browser. */
+function studioPauseGate(
+  onEvent: Parameters<StudioRunGateway['start']>[1],
+): PauseGate {
+  return createPauseGate({
+    onChange: (state) =>
+      onEvent({
+        type: 'run-pause-changed',
+        pause: { paused: state.paused, waitingSteps: state.waiting.length },
+      }),
+  })
+}
+
 function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
   const { activeRuns, context, controller, planValidation } = input
   const { args, credentials, extensions, root } = context
+  const pauseGates = new Map<string, PauseGate>()
   return {
     async start(request, onEvent) {
+      const pauseGate = studioPauseGate(onEvent)
       const runController = new AbortController()
       const onProcessAbort = () => runController.abort()
       controller.signal.addEventListener('abort', onProcessAbort, {
@@ -188,33 +309,27 @@ function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
           )
         } else {
           const config = await loadConfig(args.configPath, root)
+          const options = await studioProjectRunOptions(root, args, request)
           validateStudioMobileTargetCapabilities(
             config,
             await discoverStudioMobileTargets(
               config,
               undefined,
               extensions.adapters,
-              request?.profiles,
+              options.profiles,
             ),
-            request?.profiles,
+            options.profiles,
           )
           started = await startProjectRun({
             ...callbacks,
+            stepGate: pauseGate,
             root,
-            config: await resolveConfigSecrets(config, credentials),
-            options: {
-              extensionsPath: args.extensionsPath,
-              suite: request?.suite,
-              profiles: request?.profiles ? [...request.profiles] : undefined,
-              selection: studioRunSelection(request),
-              rerunId: request?.rerunId,
-              scenarioIds: request?.scenarioId
-                ? [request.scenarioId]
-                : undefined,
-              failures: request?.failures,
-              refreshCache: request?.refreshCache,
-              cacheOnly: request?.cacheOnly,
-            },
+            config: await resolveConfigSecrets(
+              config,
+              credentials,
+              await projectSecretHandleNames(config, root),
+            ),
+            options,
           })
         }
       } catch (error) {
@@ -222,6 +337,7 @@ function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
         throw error
       }
       activeRuns.set(started.id, runController)
+      if (!request?.planValidation) pauseGates.set(started.id, pauseGate)
       void started.done
         .catch((error) => console.error(errorMessage(error)))
         .finally(async () => {
@@ -229,6 +345,7 @@ function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
             console.error(errorMessage(error)),
           )
           activeRuns.delete(started.id)
+          pauseGates.delete(started.id)
           controller.signal.removeEventListener('abort', onProcessAbort)
         })
       return { id: started.id, done: started.done }
@@ -239,6 +356,14 @@ function studioRunGateway(input: StudioRunGatewayInput): StudioRunGateway {
     },
     async cancel(id) {
       activeRuns.get(id)?.abort()
+    },
+    async pause(id) {
+      pauseGates.get(id)?.pause()
+      return pauseGates.has(id)
+    },
+    async resume(id) {
+      pauseGates.get(id)?.resume()
+      return pauseGates.has(id)
     },
   }
 }
@@ -256,9 +381,6 @@ export async function runStudioCommand(
   const config = await loadConfig(args.configPath, root)
   const extensions = await loadExtensions(args.extensionsPath, root)
   const specificationGlobs = config.specifications ?? defaultSpecificationGlob
-  const model = authoringModel(
-    webProfileOptions(config)[0]?.web.browser?.modelName,
-  )
   async function loadProject() {
     return loadStudioProject(project)
   }
@@ -272,31 +394,33 @@ export async function runStudioCommand(
     root,
   }
   await recoverAbandonedStudioRuns(root)
+  async function loadResolvedConfig() {
+    return resolveConfigSecrets(
+      await loadConfig(args.configPath, root),
+      credentials,
+    )
+  }
   const planValidation = createStudioPlanValidationService({
     root,
     configPath: args.configPath,
     extensionsPath: args.extensionsPath,
-    async loadConfig() {
-      return resolveConfigSecrets(
-        await loadConfig(args.configPath, root),
-        credentials,
-      )
-    },
+    loadConfig: loadResolvedConfig,
   })
   const server = await startStudio({
     project: await loadProject(),
     loadProject,
     specificationGlobs,
     language: config.language,
-    authoring: {
-      model,
-      propose: extensions.authorSpecification,
-    },
-    management: studioManagementGateway(context),
-    executionCache: createStudioExecutionCacheGateway(root, async () => {
-      const current = await loadConfig(args.configPath, root)
-      return current.cache ?? {}
+    authoring: studioAuthoringGateway({
+      root,
+      config,
+      extensions,
+      loadConfig: loadResolvedConfig,
     }),
+    management: studioManagementGateway(context),
+    executionCache: createStudioExecutionCacheGateway(root, () =>
+      loadConfig(args.configPath, root),
+    ),
     executionPlans: executionPlanGateway(
       root,
       args,
@@ -311,6 +435,20 @@ export async function runStudioCommand(
           : undefined,
         maxBytes: current.retention?.maxBytes,
       }
+    }),
+    visualBaselines: createStudioVisualBaselineGateway(root),
+    explorations: studioExplorationGateway(root, {
+      async loadConfig() {
+        const current = await loadConfig(args.configPath, root)
+        return resolveConfigSecrets(
+          current,
+          credentials,
+          await projectSecretHandleNames(current, root),
+        )
+      },
+      extensionsPath: args.extensionsPath,
+      activeRuns,
+      signal: controller.signal,
     }),
     gateway: studioRunGateway({
       activeRuns,

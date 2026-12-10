@@ -21,6 +21,7 @@ import {
 import type { PickleConfig } from '../../../src/configuration/config'
 import { createStudioExecutionPlanService } from '../../../src/studio/studio-execution-plans'
 import { createStudioPlanValidationService } from '../../../src/studio/execution-plan-validation/service'
+import { writeConfigFile } from '../../support/config-file'
 import type { WebAutomationFactory } from '@pickle-spec/web'
 import {
   acceptanceBaseUrl,
@@ -167,7 +168,7 @@ export async function createPlanValidationFixture(
   }
   await mkdir(join(root, 'features'))
   await Bun.write(join(root, 'features/checkout.feature'), source)
-  await Bun.write(join(root, 'pickle.config.jsonc'), JSON.stringify(config))
+  await writeConfigFile(root, config)
   validationFactories.set(root, webAutomationFactory)
   const fixtureModule = join(testDirectory, 'plan-validation-fixture.ts')
   await Bun.write(
@@ -197,7 +198,7 @@ export async function createPlanValidationFixture(
   await cache.write(
     serializeExecutionCacheEnvelope(
       {
-        schemaVersion: 1,
+        schemaVersion: 2,
         key,
         requiredVariables: [],
         adapterPayload: payload,

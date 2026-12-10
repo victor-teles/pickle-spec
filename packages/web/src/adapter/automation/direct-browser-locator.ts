@@ -2,7 +2,9 @@ import type { BrowserContext, Locator, Page } from '@browserbasehq/stagehand'
 import type { ScenarioVariableBinding } from '@pickle-spec/spec'
 import {
   bindWebTemplate,
+  templateSecretNames,
   type WebLocator,
+  type WebSecretResolver,
   type WebTemplate,
 } from '../../execution-cache/web-execution-cache'
 import { abortError } from './abort'
@@ -18,12 +20,20 @@ export async function activePage(context: BrowserContext): Promise<Page> {
 export function boundValue(
   template: WebTemplate,
   bindings: readonly ScenarioVariableBinding[],
+  secrets?: WebSecretResolver,
 ): string {
-  const value = bindWebTemplate(template, bindings)
-  if (value === undefined) {
-    throw new Error('A required Replay variable is not bound')
+  const value = bindWebTemplate(template, bindings, secrets)
+  if (value !== undefined) return value
+  const missingSecret = templateSecretNames(template).find(
+    (name) => secrets?.(name) === undefined,
+  )
+  if (missingSecret !== undefined) {
+    // Names the handle only; a secret value never appears in a message.
+    throw new Error(
+      `Secret <secret:${missingSecret}> has no value for this Test run`,
+    )
   }
-  return value
+  throw new Error('A required Replay variable is not bound')
 }
 
 export function locatorFor(

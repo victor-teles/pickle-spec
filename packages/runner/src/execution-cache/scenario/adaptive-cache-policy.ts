@@ -3,13 +3,14 @@ import type {
   ScenarioAttempt,
 } from '../../execution/run-scenario-types'
 import {
-  nonemptyBindings,
+  redactionBindings,
   stringContainsBinding,
 } from '../../execution/scenario/scenario-runtime'
 import { requiredValue } from '../../required-value'
 import type { AttemptCacheUse, CachedStepPrefix } from '../cached-step-prefix'
 import { sealCachedStepPrefix } from '../cached-step-prefix'
 import type {
+  ExecutionCacheEnvelope,
   ExecutionCacheKey,
   ExecutionCacheLease,
   ExecutionCacheUncacheableReason,
@@ -31,6 +32,12 @@ export interface FinalizeAdaptiveRunInput {
   startedFrom: 'entry' | 'miss' | 'refresh'
   forcedUncacheableReason?: ExecutionCacheUncacheableReason
   lease?: ExecutionCacheLease
+  /**
+   * The cache entry this run repairs after Replay stopped inside it. A
+   * repair is never published: it is recorded for review (`unconfirmed`)
+   * or, when it did not pass, the entry is kept.
+   */
+  repairOf?: ExecutionCacheEnvelope
 }
 
 function adaptiveUncacheableReason(
@@ -39,7 +46,7 @@ function adaptiveUncacheableReason(
   forcedReason: ExecutionCacheUncacheableReason | undefined,
 ): ExecutionCacheUncacheableReason | undefined {
   if (forcedReason) return forcedReason
-  const bindings = nonemptyBindings(input.scenario.runtimeBindings)
+  const bindings = redactionBindings(input)
   if (
     run.runtimeValueExposed ||
     (run.completion?.evaluationModel &&

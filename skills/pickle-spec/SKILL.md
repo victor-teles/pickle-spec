@@ -1,0 +1,1 @@
+../../packages/cli/skills/pickle-spec/SKILL.md

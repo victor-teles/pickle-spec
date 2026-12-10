@@ -1,24 +1,40 @@
 import type { OpenSessionInput, StepTargetSession } from '@pickle-spec/runner'
 import { resolveScenarioId } from '@pickle-spec/spec'
-import { createWebStepFinalizer } from '../../evidence/web-step-finalizer'
+import {
+  createWebStepFinalizer,
+  webEvidenceDirectory,
+} from '../../evidence/web-step-finalizer'
+import { defaultWebActionTimeoutMs } from '../../execution-cache/web-execution-cache'
+import type { WebVisualStepRunner } from '../../execution-cache/web-cache-instructions'
+import {
+  runVisualComparison,
+  type WebVisualBehavior,
+} from '../../visual/visual-comparison'
 import { createWebCacheSession } from '../../execution-cache/web-cache-session'
 import { requiredValue } from '../../required-value'
 import { abortError, isAbortError, withAbort } from '../automation/abort'
 import type { WebAutomation } from '../automation/web-automation'
 import type { ResolvedFidelity } from '../configuration/fidelity'
 import type { WebAdapterOptions } from '../configuration/web-options'
+import type { BrowserProviderRegistry } from '../providers/browser-provider'
 import type {
   WebLiveViewport,
   WebLiveViewportTarget,
   WebLiveViewportUpdate,
 } from '../live-viewport'
 import { browserOptionsForSession } from './web-browser-options'
+import { parseWebSessionState } from './web-session-state'
 import { createWebLiveSession } from './web-live-session'
+import { budgetedAutomation, webModelBudget } from './web-model-budget'
 import type { WebProcessPool } from './web-pool'
 
 export interface WebAdapterBehavior {
   navigationPolicy?: 'delayed' | 'eager'
   onLiveViewport?: (update: WebLiveViewportUpdate) => void
+  /** Visual comparison mode and project root for baselines. */
+  visual?: WebVisualBehavior
+  /** Custom browser providers for the built-in Stagehand factory. */
+  browserProviders?: BrowserProviderRegistry
 }
 
 type LogicalWebSession = Awaited<
@@ -135,6 +151,32 @@ interface CreateRuntimeInput {
   input: OpenSessionInput
 }
 
+function visualStepRunner(
+  context: OpenWebSessionContext,
+  input: OpenSessionInput,
+  automation: WebAutomation,
+): WebVisualStepRunner {
+  const capture = automation.captureVisual?.bind(automation)
+  return (instruction, stepIndex, signal) =>
+    runVisualComparison({
+      instruction,
+      stepNumber: stepIndex + 1,
+      specificationUri: input.specification.source.uri,
+      profileId: input.executionTargetProfile.id,
+      mode: context.behavior.visual?.snapshots ?? 'compare',
+      projectRoot: context.behavior.visual?.projectRoot ?? process.cwd(),
+      evidenceDirectory: webEvidenceDirectory(input, context.options),
+      timeoutMs:
+        context.options.browser?.actTimeoutMs ?? defaultWebActionTimeoutMs,
+      capture,
+      signal,
+    })
+}
+
+function hasSecretHandles(input: OpenSessionInput): boolean {
+  return (input.scenario.secretNames?.length ?? 0) > 0
+}
+
 async function createRuntime({
   automation,
   cacheReplay,
@@ -145,6 +187,7 @@ async function createRuntime({
 }: CreateRuntimeInput): Promise<Omit<StepTargetSession, 'close'>> {
   if (
     cacheReplay ||
+    hasSecretHandles(input) ||
     (executionMode === 'adaptive' && automation.executeInstruction)
   ) {
     return createWebCacheSession({
@@ -152,6 +195,7 @@ async function createRuntime({
       options: context.options,
       automation,
       finish,
+      visual: visualStepRunner(context, input, automation),
     })
   }
   const initiallyNavigated = shouldNavigateEagerly(
@@ -183,6 +227,7 @@ export async function openWebSession(
     context.options,
     context.requireProviderApiKey,
   )
+  const budget = webModelBudget(context.options, input)
   const logicalSession = await context.pool.openLogicalSession(
     browserOptions,
     input.signal,
@@ -190,7 +235,7 @@ export async function openWebSession(
     executionMode,
     liveViewportSink(context.behavior, input),
   )
-  const automation = logicalSession.automation
+  const automation = budgetedAutomation(logicalSession.automation, budget)
   const { close, markInterrupted } = sessionCloser(
     input,
     automation,
@@ -199,6 +244,12 @@ export async function openWebSession(
   if (input.signal?.aborted) {
     await close()
     throw abortError()
+  }
+  try {
+    await prepareSessionState(input, automation, logicalSession)
+  } catch (error) {
+    await close()
+    throw error
   }
   let stepIndex = 0
   const finish = createWebStepFinalizer({
@@ -231,5 +282,41 @@ export async function openWebSession(
   if (runtime.complete) {
     session.complete = () => requiredValue(runtime.complete).call(runtime)
   }
+  if (input.sessionState?.capture) {
+    session.captureSessionState = async () => {
+      if (!automation.exportSessionState) {
+        throw new Error(
+          'The web automation factory does not implement exportSessionState',
+        )
+      }
+      return automation.exportSessionState()
+    }
+  }
   return session
+}
+
+/**
+ * Refuses secret handles without deterministic execution and applies restored
+ * session state after the pool verified a clean context, before any step.
+ */
+async function prepareSessionState(
+  input: OpenSessionInput,
+  automation: WebAutomation,
+  logicalSession: LogicalWebSession,
+): Promise<void> {
+  if (hasSecretHandles(input) && !automation.executeInstruction) {
+    throw new Error(
+      'Secret handles require deterministic browser execution; the web automation factory does not implement executeInstruction. ' +
+        'Pickle Spec never sends secret values to the agent.',
+    )
+  }
+  const restore = input.sessionState?.restore
+  if (restore === undefined) return
+  if (!automation.importSessionState) {
+    throw new Error(
+      'The web automation factory does not implement importSessionState',
+    )
+  }
+  logicalSession.markSeeded()
+  await automation.importSessionState(parseWebSessionState(restore))
 }

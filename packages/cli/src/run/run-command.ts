@@ -1,4 +1,9 @@
-import { openTestRunStore } from '@pickle-spec/runner'
+import { join } from 'node:path'
+import {
+  openTestRunStore,
+  resolveLocalProjectStorage,
+  type TestResult,
+} from '@pickle-spec/runner'
 import cliPackage from '../../package.json' with { type: 'json' }
 import type { RunCommandInput } from '../command-inputs'
 import type { PickleConfig } from '../configuration/config'
@@ -7,9 +12,12 @@ import {
   commandErrorFrom,
   withRecoveryFailure,
 } from '../terminal/command-error'
+import { narrowRunInput } from './change-aware-selection'
 import { startProjectRun } from './execute-run'
+import type { ProjectRunOptions } from './project-run/types'
 import {
   finalizeMaterializedEvidence,
+  outputRedactor,
   reportTestRunExportOutcomes,
   testRunExportFailed,
   writeRunOutputs,
@@ -17,12 +25,31 @@ import {
 import { nextStepLines } from './run-report'
 import { createRunReporter, terminalReporterCapabilities } from './run-reporter'
 import {
+  assertStepModeAvailable,
+  createStepPrompter,
+  type StepPrompter,
+  stepModeRunInput,
+} from './step-mode'
+import {
   createRunReportingSession,
   type RunReportingSession,
 } from './run-reporting-session'
 import { evaluateTestRunExitStatus } from './test-run-exit-status'
 
 type RunRecovery = { commandError: Error; exitCode?: number }
+
+/** Run command input plus the Specification files a watch cycle narrows to. */
+export type RunCycleInput = RunCommandInput &
+  Pick<ProjectRunOptions, 'specificationUris'> & {
+    /** Cancels this cycle, including before the Test run starts. */
+    signal?: AbortSignal
+  }
+
+export interface RunCycleOutcome {
+  exitCode: number
+  runId?: string
+  results: TestResult[]
+}
 
 const dayMs = 24 * 60 * 60 * 1000
 
@@ -32,16 +59,19 @@ interface RunCommandState {
 }
 
 interface RunCommandContext {
-  args: RunCommandInput
+  args: RunCycleInput
   config: PickleConfig
   root: string
   controller: AbortController
   reporting: RunReportingSession
   startedAt: number
   state: RunCommandState
+  stepPrompter?: StepPrompter
 }
 
-async function executeRunCommand(context: RunCommandContext): Promise<number> {
+async function executeRunCommand(
+  context: RunCommandContext,
+): Promise<RunCycleOutcome> {
   const runState = context.state
   const started = await startProjectRun({
     root: context.root,
@@ -51,15 +81,17 @@ async function executeRunCommand(context: RunCommandContext): Promise<number> {
     onEvent: (...args) => context.reporting.event(...args),
     onSchedule: (...args) => context.reporting.prepare(...args),
     onResult: (...args) => context.reporting.complete(...args),
+    stepGate: context.stepPrompter?.gate,
   })
   runState.startedRunId = started.id
   context.reporting.start()
-  const { runs } = await started.done
+  const { runs, warnings } = await started.done
   const store = openTestRunStore({ root: context.root })
   const outputOutcomes = await writeRunOutputs(
     context.args,
     context.root,
     started.id,
+    outputRedactor(context.config),
   )
   runState.outputsWritten = true
   reportTestRunExportOutcomes(outputOutcomes, console.error)
@@ -85,10 +117,22 @@ async function executeRunCommand(context: RunCommandContext): Promise<number> {
   )
   const reporterFailure = context.reporting.failure()
   if (reporterFailure) throw reporterFailure.error
+  for (const warning of warnings ?? []) console.error(`WARN ${warning}`)
   if (context.args.reporter !== 'ndjson') {
-    for (const line of nextStepLines(started.id, exitStatus)) console.log(line)
+    const failureTraces = join(
+      resolveLocalProjectStorage(context.root).runsDirectory,
+      started.id,
+      'results',
+    )
+    for (const line of nextStepLines(started.id, exitStatus, failureTraces)) {
+      console.log(line)
+    }
   }
-  return testRunExportFailed(outputOutcomes) ? 2 : exitStatus.exitCode
+  return {
+    exitCode: testRunExportFailed(outputOutcomes) ? 2 : exitStatus.exitCode,
+    runId: started.id,
+    results: runs.map(({ result }) => result),
+  }
 }
 
 async function recoverMaterializedEvidence(
@@ -105,7 +149,7 @@ async function recoverMaterializedEvidence(
       context.args,
       context.root,
       runId,
-      includeEmptyRun ? { includeEmptyRun: true } : undefined,
+      { includeEmptyRun, redact: outputRedactor(context.config) },
     )
     reportTestRunExportOutcomes(outcomes, console.error)
     runState.outputsWritten = true
@@ -156,9 +200,15 @@ async function recoverInterruptedRun(
 async function recoverRunCommand(
   context: RunCommandContext,
   cause: Error,
-): Promise<number> {
+): Promise<RunCycleOutcome> {
   const interrupted = await recoverInterruptedRun(context, cause)
-  if (interrupted.exitCode !== undefined) return interrupted.exitCode
+  if (interrupted.exitCode !== undefined) {
+    return {
+      exitCode: interrupted.exitCode,
+      runId: context.state.startedRunId,
+      results: [],
+    }
+  }
   let commandError = await recoverMaterializedEvidence(
     context,
     interrupted.commandError,
@@ -178,20 +228,40 @@ async function recoverRunCommand(
   throw commandError
 }
 
-export async function runCommand(args: RunCommandInput): Promise<number> {
-  const config = await loadConfigWithStoredSecrets(args.configPath)
+/**
+ * Runs one persisted Test run with terminal reporting. Ctrl-C cancels the
+ * active run through its abort controller.
+ */
+export async function runCycle(input: RunCycleInput): Promise<RunCycleOutcome> {
+  assertStepModeAvailable(input, {
+    interactive: process.stdin.isTTY,
+    env: process.env,
+  })
+  const config = await loadConfigWithStoredSecrets(input.configPath)
+  if (input.signal?.aborted) return { exitCode: 130, results: [] }
   const root = process.cwd()
+  const narrowed = await narrowRunInput(input, config, root)
+  if (narrowed.kind === 'nothing') {
+    console.error(narrowed.message)
+    return { exitCode: 0, results: [] }
+  }
+  for (const reason of narrowed.reasons) console.error(reason)
+  const args = stepModeRunInput(narrowed.args)
   const controller = new AbortController()
   const onSigint = () => controller.abort()
+  args.signal?.addEventListener('abort', onSigint, { once: true })
+  const terminal = terminalReporterCapabilities(
+    process.stdout.isTTY,
+    process.stdout.columns,
+    process.env.NO_COLOR,
+    process.env.TERM,
+  )
   const reporter = createRunReporter(args.reporter ?? 'default', {
     projectRoot: root,
     version: cliPackage.version,
-    ...terminalReporterCapabilities(
-      process.stdout.isTTY,
-      process.stdout.columns,
-      process.env.NO_COLOR,
-      process.env.TERM,
-    ),
+    ...terminal,
+    // Step prompts would be redrawn over by the live progress region.
+    interactive: terminal.interactive && !args.step,
   })
   const reporting = createRunReportingSession(reporter)
   const onResize = () => reporting.refresh()
@@ -204,6 +274,13 @@ export async function runCommand(args: RunCommandInput): Promise<number> {
     reporting,
     startedAt,
     state: { outputsWritten: false },
+    stepPrompter: args.step
+      ? createStepPrompter({
+          input: process.stdin,
+          output: process.stderr,
+          onAbort: onSigint,
+        })
+      : undefined,
   }
   process.on('SIGINT', onSigint)
   if (process.stdout.isTTY) process.on('SIGWINCH', onResize)
@@ -212,7 +289,13 @@ export async function runCommand(args: RunCommandInput): Promise<number> {
   } catch (error) {
     return recoverRunCommand(context, commandErrorFrom(error))
   } finally {
+    context.stepPrompter?.close()
+    args.signal?.removeEventListener('abort', onSigint)
     process.off('SIGINT', onSigint)
     process.off('SIGWINCH', onResize)
   }
+}
+
+export async function runCommand(args: RunCommandInput): Promise<number> {
+  return (await runCycle(args)).exitCode
 }

@@ -6,6 +6,9 @@ export interface WebValueProvenance {
   template: string
 }
 
+/** Resolves a `<secret:NAME>` value at the moment of a deterministic input action. */
+export type WebSecretResolver = (name: string) => string | undefined
+
 function addLiteral(segments: WebTemplate['segments'], literal: string): void {
   if (!literal) return
   const previous = segments.at(-1)
@@ -41,6 +44,7 @@ export function parameterizeWebValue(
 export function bindWebTemplate(
   template: WebTemplate,
   bindings: readonly ScenarioVariableBinding[],
+  secrets?: WebSecretResolver,
 ): string | undefined {
   const values = new Map(
     bindings.map((binding) => [binding.name, binding.value]),
@@ -51,11 +55,21 @@ export function bindWebTemplate(
       result += segment.literal
       continue
     }
-    const value = values.get(segment.variable)
+    const value =
+      'secret' in segment
+        ? secrets?.(segment.secret)
+        : values.get(segment.variable)
     if (value === undefined) return undefined
     result += value
   }
   return result
+}
+
+/** Secret names referenced by a template's `{ secret }` segments. */
+export function templateSecretNames(template: WebTemplate): string[] {
+  return template.segments.flatMap((segment) =>
+    'secret' in segment ? [segment.secret] : [],
+  )
 }
 
 export function appendWebTemplate(

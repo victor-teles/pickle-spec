@@ -4,6 +4,11 @@ import { openTestRunStore, type RunEventPayload } from '@pickle-spec/runner'
 import type { Browser, Page } from 'playwright'
 import { expect, test } from 'vitest'
 import {
+  configFileName,
+  readConfigFile,
+  writeConfigFile,
+} from '../../support/config-file'
+import {
   collectStream,
   type StudioBrowserFixture,
 } from './studio-browser-fixture'
@@ -308,8 +313,16 @@ Feature: Checkout
       expect(await timeline.textContent()).toContain('Then payment is captured')
       expect(await timeline.textContent()).toContain('Click pay on chrome')
       await page.getByRole('button', { name: 'Show Right sidebar' }).click()
+      await page
+        .getByRole('region', { name: 'Why it failed' })
+        .getByText('Payment was declined', { exact: true })
+        .waitFor()
       await page.getByRole('tab', { name: 'Diagnostics' }).click()
-      await page.getByText('Payment was declined', { exact: true }).waitFor()
+      await page
+        .getByRole('tabpanel', { name: 'Diagnostics' })
+        .getByText('Payment was declined', { exact: true })
+        .first()
+        .waitFor()
       const timelineResults = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         .analyze()
@@ -330,7 +343,11 @@ Feature: Checkout
           element.matches(':focus-visible'),
         ),
       ).toBe(true)
-      await page.getByText('Payment was declined', { exact: true }).waitFor()
+      await page
+        .getByRole('tabpanel', { name: 'Diagnostics' })
+        .getByText('Payment was declined', { exact: true })
+        .first()
+        .waitFor()
     } finally {
       await context.close()
       child.kill()
@@ -385,12 +402,8 @@ Feature: Fixture ${suffix}
   test('Studio handles large run collections and attempt selection', async () => {
     const project = await createStudioProject('large-run-history')
     await createLargeHistory(project)
-    const configPath = join(project, 'pickle.config.jsonc')
-    const config = await Bun.file(configPath).json()
-    await Bun.write(
-      configPath,
-      JSON.stringify({ ...config, retention: { days: 1 } }),
-    )
+    const config = await readConfigFile(join(project, configFileName))
+    await writeConfigFile(project, { ...config, retention: { days: 1 } })
     const { child, url } = await startStudio(project)
     const context = await browser.newContext()
     const page = await context.newPage()
@@ -407,26 +420,42 @@ Feature: Fixture ${suffix}
       expect(await history.getByRole('row').count()).toBeLessThan(60)
 
       const filterMenu = page.locator('[data-slot="dropdown-menu-content"]')
-      await history.getByRole('checkbox').first().check()
-      await page.getByRole('button', { name: 'State: All' }).focus()
+      await history
+        .getByRole('button', { name: /^Actions for run / })
+        .first()
+        .click()
+      await page
+        .getByRole('menuitemcheckbox', { name: 'Select for comparison' })
+        .click()
+      await page.keyboard.press('Escape')
+      await page.getByText('1 of 2 runs selected for comparison').waitFor()
+      // Suite health has its own Suite and Target menus on the same page.
+      const runFilters = page.getByRole('group', {
+        name: 'Run history filters',
+      })
+      await runFilters.getByRole('button', { name: 'State: All' }).focus()
       await page.keyboard.press('Enter')
       await filterMenu.getByText('passed', { exact: true }).click()
       expect(new URL(page.url()).searchParams.get('state')).toBe('passed')
+      await page.getByRole('button', { name: 'Run history actions' }).click()
       expect(
         await page
-          .getByRole('button', { name: 'Compare selected runs' })
-          .isDisabled(),
-      ).toBe(true)
+          .getByRole('menuitem', { name: 'Compare selected runs' })
+          .getAttribute('aria-disabled'),
+      ).toBe('true')
+      await page.keyboard.press('Escape')
 
-      await page.getByRole('button', { name: 'Specification: All' }).click()
+      await runFilters
+        .getByRole('button', { name: 'Specification: All' })
+        .click()
       await filterMenu.getByText('Checkout', { exact: true }).click()
       expect(new URL(page.url()).searchParams.get('specification')).toBe(
         'features/checkout.feature',
       )
-      await page.getByRole('button', { name: 'Target: All' }).click()
+      await runFilters.getByRole('button', { name: 'Target: All' }).click()
       await filterMenu.getByText('chrome', { exact: true }).click()
       expect(new URL(page.url()).searchParams.get('profile')).toBe('chrome')
-      await page.getByRole('button', { name: 'Suite: All' }).click()
+      await runFilters.getByRole('button', { name: 'Suite: All' }).click()
       await filterMenu.getByText('large-results', { exact: true }).click()
       expect(new URL(page.url()).searchParams.get('suite')).toBe(
         'large-results',
@@ -467,12 +496,27 @@ Feature: Fixture ${suffix}
       })
       await tabTo(page, openRun)
       await page.keyboard.press('Enter')
-      const attempt = page.getByRole('combobox', { name: 'Attempt' })
-      await attempt.waitFor()
-      await tabTo(page, attempt)
+      const results = page.getByRole('table', { name: 'Test results' })
+      await results.waitFor()
+      expect(await results.getAttribute('aria-rowcount')).toBe('251')
+      expect(await results.getByRole('row').count()).toBeLessThan(60)
+      const resultsScroller = page.getByRole('region', {
+        name: 'Scrollable Test results',
+      })
+      await tabTo(page, resultsScroller)
+      await page.keyboard.press('End')
+      const lastResult = results.getByRole('button', {
+        name: /^Scenario 249 · chrome · Attempt 1 · passed/,
+      })
+      await lastResult.waitFor()
+      await lastResult.focus()
       await page.keyboard.press('Enter')
-      expect(await page.getByRole('option').count()).toBe(250)
-      await page.keyboard.press('Escape')
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get('scenario'))
+        .toBe('scenario-249')
+      expect(
+        await lastResult.evaluate((element) => element.matches(':focus')),
+      ).toBe(true)
       const runResults = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         .analyze()

@@ -1,0 +1,265 @@
+---
+title: GitHub Actions with strict replay and JUnit
+description: Run Specifications in GitHub Actions without model inference, read the JUnit file and job summary, split the run into shards and merge them, and rerun failures locally.
+---
+
+Start from the workflow that `pickle init --ci github` generates.
+[Run in CI](/docs/guides/ci) explains each of its steps, the model key secret,
+and how to share the Execution cache with CI. This recipe covers the results, shards,
+and reruns.
+
+## Generate the workflow
+
+Run this command from your project:
+
+```npm
+npx pickle init --ci github
+```
+
+It writes `.github/workflows/pickle.yml` and never overwrites an existing file.
+The run step of the generated workflow is:
+
+```yaml
+- name: Run Specifications
+  run: |
+    mode=strict
+    if [ "$PICKLE_ADAPTIVE" = "true" ]; then mode=read-write; fi
+    bunx pickle run --cache-mode "$mode" \
+      --output junit=pickle-results/junit.xml \
+      --output html=pickle-results/report.html \
+      --output archive=pickle-results/run.archive.json \
+      --output markdown=pickle-results/summary.md
+```
+
+After the upload step, a report step writes the run summary to the job
+summary page:
+
+```yaml
+- name: Report Pickle Spec results
+  if: always()
+  run: bunx pickle report github --report-url "${{ steps.results.outputs.artifact-url }}"
+```
+
+Pull requests and pushes run with `--cache-mode strict`. They replay the
+committed `.pickle/cache/`, make no model calls, and write no cache entries.
+Record and commit the cache first, as described in
+[Share the Execution cache with CI](/docs/guides/ci#share-the-execution-cache-with-ci).
+A Scenario without a cached entry fails with
+`Execution cache entry was not found` and the run exits with `1`. The output
+files are still written.
+
+## Read the JUnit file
+
+`pickle-results/junit.xml` maps Pickle Spec results to JUnit elements:
+
+| JUnit element        | Pickle Spec value                                                             |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `testsuites`         | One Test run. `id` and `name` are the Test run ID.                            |
+| `testsuite`          | One Specification, named after its Feature.                                   |
+| `testcase name`      | The Scenario name.                                                            |
+| `testcase classname` | The Specification path, for example `features/checkout.feature`.              |
+| `failure`            | A `failed` Test result, with the final attempt's message.                     |
+| `error`              | An `infrastructure-error` or `cancelled` Test result; `type` names the state. |
+| `skipped`            | A `skipped` Test result.                                                      |
+
+Each test case also carries properties from its final attempt:
+`execution-mode`, `cache-outcome`, and `inference-count`, plus
+`cache-uncacheable-reason`, `failure-kind`, and `flaky` when they apply.
+`failure-kind` is `cache-miss` only when Replay could not run the cached
+steps, and `budget-exceeded` when the attempt used up its
+[model budget](/docs/guides/models#budgets). When a complete Replay runs every cached step and an assertion fails,
+the test case has `cache-outcome=hit` and no `failure-kind`: the application
+failed, not the cache. The
+file does not record durations. A Scenario that Replayed in a strict run
+looks like this:
+
+```xml
+<testsuite name="Customer authentication" tests="4" failures="0" errors="0" skipped="0">
+  <testcase name="Standard customer signs in to the product catalog" classname="features/authentication.feature">
+    <properties>
+      <property name="execution-mode" value="replay"/>
+      <property name="cache-outcome" value="hit"/>
+      <property name="inference-count" value="0"/>
+    </properties>
+  </testcase>
+```
+
+The generated workflow uploads `junit.xml` in the `pickle-results` artifact.
+To get test annotations, pass `pickle-results/junit.xml` to the JUnit
+reporting action you already use.
+
+## Read the job summary and pull request comment
+
+`pickle report github` appends a Markdown summary to the job summary: counts
+by state, Replay and Adaptive mode counts, Cache outcomes, and up to 20
+failures with the failing step, the failure kind (`cache miss`,
+`application failure`, or `infrastructure error`), and the message. The link
+at the end opens the uploaded `pickle-results` artifact.
+
+With `--comment`, `GITHUB_TOKEN` in the step environment, and the
+`pull-requests: write` permission, the step also keeps one pull request
+comment per job and updates it on later runs. See
+[Job summary and pull request comment](/docs/guides/ci#job-summary-and-pull-request-comment).
+`--output markdown=<path>` writes the same summary to a file.
+
+## Split the run into shards
+
+This variant replaces the generated workflow. Three shard jobs replay the
+committed Execution cache in strict mode and upload one archive each. A merge
+job combines them into one Test run and reports it. Record new entries with
+the generated workflow or on your computer, and commit `.pickle/cache/`.
+
+```yaml
+name: Pickle Spec
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  specifications:
+    name: Run Specifications (shard ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Run Specifications
+        run: |
+          bunx pickle run --cache-mode strict --shard ${{ matrix.shard }}/3 \
+            --output junit=pickle-results/junit.xml \
+            --output html=pickle-results/report.html \
+            --output archive=pickle-results/run.archive.json
+      - name: Upload Pickle Spec results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pickle-results-${{ matrix.shard }}
+          path: pickle-results/
+          if-no-files-found: ignore
+
+  merge:
+    name: Merge and report results
+    needs: specifications
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pickle-results-*
+          path: shards
+      - name: Merge shard archives
+        run: |
+          bunx pickle merge shards/*/run.archive.json \
+            --output html=pickle-results/report.html \
+            --output archive=pickle-results/run.archive.json \
+            --output junit=pickle-results/junit.xml
+      - name: Upload merged results
+        id: results
+        uses: actions/upload-artifact@v4
+        with:
+          name: pickle-results
+          path: pickle-results/
+      - name: Report Pickle Spec results
+        run: bunx pickle report github --comment --report-url "${{ steps.results.outputs.artifact-url }}"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+```
+
+- `fail-fast: false` keeps the other shards running when one shard fails.
+- The `merge` job runs after every shard, also when a shard failed. It fails
+  only when an archive is missing or the archives do not form one Test run,
+  for example a missing shard. `pickle merge` and `pickle report` do not fail
+  on test results; the shard jobs already did.
+- `pickle report` in the `merge` job reports the merged run, the most recent
+  finished run in that job. Drop `--comment`, the `env`, and
+  `pull-requests: write` to write only the job summary.
+
+Strict shard jobs need no model key. A Scenario changed in the pull request
+fails with a cache miss until its new entry is committed.
+
+### How shards are split
+
+`--shard <index/total>` balances Scenarios by the durations recorded in the
+local Test run history, and by count when there is no history. Hosted runners
+start without run history, because the workflow keeps no Pickle Spec state
+between jobs, so every shard job computes the same split.
+
+Do not cache `~/.pickle`, and do not run several shards one after
+another on one computer and expect a partition. Each run adds history and can
+change the split for the next shard, so shards can overlap or miss Scenarios.
+
+## Exit codes
+
+These are the exit codes of `pickle run`. `pickle merge` and `pickle report`
+exit `0` or `2` and never reflect Test results.
+
+| Code  | Meaning                                                                             |
+| ----- | ----------------------------------------------------------------------------------- |
+| `0`   | Every selected Scenario passed or was skipped.                                      |
+| `1`   | A Test result failed or had an infrastructure error, including strict cache misses. |
+| `2`   | A usage error, or an output that could not be written.                              |
+| `130` | The run was interrupted or a Test result was cancelled.                             |
+
+## Rerun failures locally
+
+Download the `pickle-results` artifact from the failed workflow run. Import the
+archive, then rerun only the failed Scenarios:
+
+```npm
+npx pickle import pickle-results/run.archive.json
+npx pickle run --rerun <run-id> --failures
+```
+
+Import keeps the Test run ID. It prints the ID, and the CI log shows it on the
+`Test run` line. The rerun is a new Test run on your computer. It replays the
+entries in your `.pickle/cache/` and runs Adaptive with your local model key
+for the Scenarios that have no applicable entry. To inspect the failure first, run
+`npx pickle studio` after the import.
+
+## Verification
+
+Checked on 2026-12-08 against unreleased working-tree changes: a unit test
+parses the generated workflow with `Bun.YAML.parse` and checks its
+`--cache-mode` run step and the `pickle-cache` upload. An integration test
+records entries in one checkout, copies `.pickle/cache/` to a second checkout
+with a fresh home directory, and replays every Scenario there with
+`--cache-mode strict` and no model calls. The shard variant on this page was
+not rerun after the change to `--cache-mode strict`.
+
+Checked on 2026-12-06 against revision `ad625b9` plus unreleased working-tree
+changes (after `@pickle-spec/cli` 1.5.3): the workflow was generated with
+`pickle init --ci github`, both workflows were parsed with `Bun.YAML.parse`,
+and their `pickle` commands ran locally with a scripted adapter in place of a
+browser and model. A cache-only run before the fill exited `1` with 11 cache
+misses. The Adaptive fill passed, and the next cache-only run Replayed 11 of
+11 Scenarios with 0 inferences. Three shard jobs, each with a restored cache and
+no run history, ran 4, 4, and 3 Scenarios without overlap. An archive import
+followed by `--rerun <id> --failures` reran the one failed Scenario. The hosted
+GitHub Actions workflows were not run.
+
+The job summary, pull request comment, and shard merge were checked on
+2026-12-06 against revision `9f4d54c` plus unreleased working-tree changes:
+an integration test ran three shard archives of a 7-Scenario project (one
+`@ignore`, one failing) through `pickle merge` and got the same Test results,
+states, and run state as one unsharded run; `pickle report github --comment`
+against a local stub of the GitHub REST API created one comment, then updated
+it, and appended to an existing job summary file. The generated workflow was
+parsed with `Bun.YAML.parse`. The hosted GitHub Actions run, the real GitHub
+API, `actions/download-artifact`, and the `artifact-url` output were not run.

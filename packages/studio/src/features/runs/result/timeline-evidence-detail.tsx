@@ -132,6 +132,12 @@ export function TimelineEvidenceDetail(props: TimelineEvidenceDetailProps) {
           {entry.context}
         </p>
       ) : null}
+      {entry.message ? (
+        <p className="mt-2 whitespace-pre-wrap break-words text-sm">
+          <span className="text-muted-foreground">Step message: </span>
+          {entry.message}
+        </p>
+      ) : null}
       {entry.action ? (
         <ActionEvidenceDetail
           action={entry.action}

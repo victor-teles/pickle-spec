@@ -9,6 +9,7 @@ import {
 } from '@pickle-spec/runner/schemas'
 import { z } from 'zod'
 import { planValidationRequestSchema } from '../execution-plans/validation.schemas'
+import { findingConfirmationRequestSchema } from '../explorations/exploration.schemas'
 import type {
   StudioRunRequest,
   StudioRunSnapshot,
@@ -17,9 +18,11 @@ import type {
 
 export const studioRunRequestSchema: z.ZodType<StudioRunRequest> = z.union([
   z.strictObject({ planValidation: planValidationRequestSchema }),
+  z.strictObject({ confirmFinding: findingConfirmationRequestSchema }),
   z
     .object({
       planValidation: z.never().optional(),
+      confirmFinding: z.never().optional(),
       suite: z.string().optional(),
       profiles: z.array(z.string()).optional(),
       paths: z.array(z.string()).optional(),
@@ -40,11 +43,16 @@ const scheduledResultSchema = z.object({
   scenario: scenarioIdentitySchema,
   executionTargetProfile: executionTargetProfileSchema,
 })
+const runPauseStateSchema = z.object({
+  paused: z.boolean(),
+  waitingSteps: z.number().int().nonnegative(),
+})
 export const studioRunSnapshotSchema: z.ZodType<StudioRunSnapshot> = z.object({
   id: z.string(),
   events: z.array(runEventSchema),
   manifest: testRunManifestSchema.optional(),
   schedule: z.array(scheduledResultSchema).optional(),
+  pause: runPauseStateSchema.optional(),
 })
 const viewportTargetSchema = z.object({
   scenarioId: z.string(),
@@ -96,6 +104,10 @@ export const studioRunStreamEventSchema: z.ZodType<StudioRunStreamEvent> =
       z.object({
         type: z.literal('run-scheduled'),
         schedule: z.array(scheduledResultSchema),
+      }),
+      z.object({
+        type: z.literal('run-pause-changed'),
+        pause: runPauseStateSchema,
       }),
       z.object({
         type: z.literal('run-finished'),

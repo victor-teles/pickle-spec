@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import { loadConfig } from '../../../src/configuration/config'
+import { writeConfigFile } from '../../support/config-file'
 
 const directories: string[] = []
 
@@ -18,15 +19,12 @@ afterEach(async () => {
 async function loadMobileConfig(mobile: Record<string, z.core.util.JSONType>) {
   const root = await mkdtemp(join(tmpdir(), 'pickle-mobile-config-'))
   directories.push(root)
-  await Bun.write(
-    join(root, 'pickle.config.jsonc'),
-    JSON.stringify({
-      schemaVersion: 1,
-      executionTargetProfiles: {
-        android: { adapter: 'mobile', mobile },
-      },
-    }),
-  )
+  await writeConfigFile(root, {
+    schemaVersion: 1,
+    executionTargetProfiles: {
+      android: { adapter: 'mobile', mobile },
+    },
+  })
   return loadConfig(undefined, root)
 }
 

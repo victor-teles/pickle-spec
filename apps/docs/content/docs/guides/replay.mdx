@@ -9,15 +9,37 @@ An applicable complete prefix runs in Replay mode without model inference. A sho
 
 ## Cache identity
 
-Entries apply to one project, Scenario revision, execution target profile and configuration fingerprint, application revision, adapter, and adapter cache schema version. Set `applicationRevision` in `pickle.config.jsonc` or pass `--application-revision`; a run without it remains Adaptive and does not read or write the cache.
+Entries apply to one project, Scenario revision, execution target profile and configuration fingerprint, application revision, adapter, and adapter cache schema version.
 
-Use `"applicationRevision": "git:HEAD"` when the application under test is versioned by the current repository. Pickle Spec resolves it to the current commit before selecting a cache entry. For externally deployed applications, provide a release or deployment identifier instead.
+The project is the `projectId` in `pickle.config.ts`, which `pickle init` generates. Every checkout, computer, and CI run with the same `projectId` shares entries. Without a `projectId`, the project is the checkout's Git repository, so entries never leave that checkout and two applications never share them. Give each application its own `projectId`.
+
+The application revision is optional. Without `applicationRevision`, entries are keyed to the revision `any` and replay on every application revision. Set `applicationRevision` in `pickle.config.ts` or pass `--application-revision` only when entries must be recorded again for each revision. `"git:HEAD"` resolves to the current commit, so every commit misses the cache; for externally deployed applications, provide a release or deployment identifier instead.
 
 Entries store placeholders and variable names instead of bound runtime values. An execution remains `uncacheable` when its adapter cannot separate reusable structure from runtime values.
 
 ## Replay divergence
 
-If Replay diverges before any instruction ran, prefer-cache reseats Adaptive on that step in the same session. If Replay of a step already executed instructions and then failed, the attempt fails and the stored prefix shrinks to the sealed head. A successful mixed run returns `passed`. Execution mode, Cache outcome, and inference count remain separate from the Scenario result.
+When a cached interaction step no longer matches the application, Replay stops at that step and hands it to Adaptive mode. Steps before it stay replayed; the model resolves the step again and the Scenario continues in Adaptive mode. Cached assertions never hand off: a failing `Then` step fails the Scenario, so a changed outcome is never healed.
+
+Each stop records a reason on the attempt and on the `replay-diverged` event:
+
+| Reason               | Meaning                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| `target-not-found`   | The cached element is not on the page.                                                           |
+| `ambiguous-target`   | The cached locator matches more than one element.                                                |
+| `action-failed`      | The cached action ran and failed. Adapters that do not classify a divergence report this reason. |
+| `end-state-mismatch` | The page did not reach a state that the cached step waits for.                                   |
+| `invalid-entry`      | The cached path cannot be used for this step or Scenario.                                        |
+| `missing-entry`      | No cached path exists yet.                                                                       |
+| `gap`                | Replay reached the end of a shorter cached path.                                                 |
+| `retry`              | An Adaptive attempt that re-ran the Scenario after Replay stopped.                               |
+| `viewport-changed`   | Reserved for adapters that detect a viewport change. No adapter reports it yet.                  |
+
+The hand-off is `resumed`, `restarted`, or `none`. Web resumes the step on the current page when repeating it cannot repeat an application change: no click or type already ran in that step. Otherwise the attempt ends and a new attempt restarts the Scenario in Adaptive mode. Mobile always restarts. The agent that resumes a step receives the text of the steps Replay already completed, with secret handles shown by name only. `--cache-only` never hands off; the attempt fails with the reason.
+
+A run that repaired a cached path does not replace it. The attempt records the Cache write `unconfirmed` and a readable diff of the cached and repaired operations. Studio shows both. Until you accept the repair, Replay stops at the same step. To accept it, run `pickle run --refresh-cache` or edit the locator in the Scenario's **Plan** view. When the repair does not pass, the Cache write is `kept` and the cached path stays as it was.
+
+The other Cache write values are `saved` (this run stored a path), `unchanged` (a complete Replay hit), `evicted` (an invalid entry was removed), `would-update` (a read-only run produced a path that it did not store), and `not-written`. JUnit output reports `cache-write` and `replay-stop-reason` properties. Execution mode, Cache outcome, and inference count remain separate from the Scenario result.
 
 ## Cache controls
 
@@ -26,17 +48,28 @@ Use the cache controls explicitly:
 ```npm
 npx pickle run --refresh-cache
 npx pickle run --cache-only
+npx pickle run --cache-mode read-only
+npx pickle cache ls
+npx pickle cache stats
 npx pickle cache inspect
 npx pickle cache clear
 ```
 
-`--refresh-cache` bypasses the current entry and replaces it after Adaptive evaluation. `--cache-only` never calls a model and fails on a miss, a short prefix, or divergence. CI that requires zero inference must use `--cache-only`.
+`--refresh-cache` bypasses the current entry and replaces it after Adaptive evaluation. `--cache-only` never calls a model and fails on a miss, a short prefix, or divergence. CI that requires zero inference must use `--cache-only` or `--cache-mode strict`.
+
+`--cache-mode` sets whether a run writes entries: `read-write` stores and replaces entries, `read-only` replays and may call the model but stores nothing (a cacheable result reports `would-update`), and `strict` is `--cache-only` that also stores nothing. Without the option, a run is `read-write`, except in CI (the `CI` environment variable is set) for a project with a `projectId`, where it is `read-only`. See [Run in CI](/docs/guides/ci#cache-modes-in-ci).
 
 ## Storage and inspection
 
-Pickle Spec stores one shared cache database at `~/.pickle/execution-cache.sqlite` and scopes every entry to its project. Git worktrees from the same repository share a project identity instead of creating another database. SQLite is the only cache tier. Each project's entries retain multiple Scenario and application revisions without a fixed TTL. The default configurable limit is 100 MiB per project, with least-recently-used eviction by `lastUsedAt`. Studio shows cache behavior with results, offers Cache refresh beside Run, and keeps cache inspection and clearing under Settings.
+Pickle Spec keeps a working copy of the cache in one database at `~/.pickle/execution-cache.sqlite` (or under `PICKLE_CACHE_ROOT`) and scopes every entry to its project. Git worktrees from the same repository share a project identity instead of creating another database. Each project's entries retain multiple Scenario and application revisions without a fixed TTL. The default configurable limit is 100 MiB per project, with least-recently-used eviction by `lastUsedAt`.
 
-CLI cache inspection shows operational metadata. Studio also exposes a readable cached execution plan for a selected Scenario and profile, with editing controls for supported operations. Cache refresh and clearing manage cache entries.
+With a `projectId`, every stored entry is also written to the shared directory `.pickle/cache/` in the project (or `PICKLE_CACHE_DIR`), one readable JSON file per Scenario and execution target profile. Commit it, or share it between machines, to replay the entries elsewhere. A newer entry for the same Scenario and profile replaces the file; recording an unchanged entry leaves the file as it was. When the working copy has no entry for a key, Pickle Spec reads it from the shared directory. Files hold the cached actions, the key, and how the entry was recorded (source run, model, inference count, time). They never hold usage counters, runtime values, secret values, or text typed from a secret handle. The shared directory has no size limit; `pickle cache clear` removes this project's files and database entries.
+
+`pickle cache ls` prints one line per entry, and `pickle cache stats` prints the project identity, the shared directory, the default mode, and entry counts. `pickle cache inspect` prints the same metadata as JSON. Studio shows cache behavior with results, offers Cache refresh beside Run, and keeps cache inspection and clearing under Settings, with the project identity and shared directory. Studio also exposes a readable cached execution plan for a selected Scenario and profile, with editing controls for supported operations.
+
+### Upgrading to the shared cache
+
+The cache entry format changed when the shared cache was introduced (envelope schema version 2). Every entry recorded by an earlier version is invalid once: the first run reports `invalid-entry` with the Cache write `evicted`, evaluates the Scenario in Adaptive mode, and records it again. Adding a `projectId` to an existing project also starts a new set of entries, because the project identity changes; authored plans recorded for the old identity no longer apply.
 
 See [Replay performance gate](https://github.com/victor-teles/pickle-spec/blob/main/docs/replay-performance.md) for the controlled
 web/mobile benchmark, budgets, and rerun protocol.

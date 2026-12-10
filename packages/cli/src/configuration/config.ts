@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
   optionalPositiveInteger,
@@ -17,15 +18,33 @@ import {
 import {
   type SelectionOptions,
   selectionOptionsSchema,
+  sessionNamePattern,
 } from '@pickle-spec/spec'
 import {
   type WebAdapterOptions,
   webAdapterOptionsSchema,
 } from '@pickle-spec/web'
 import { z } from 'zod'
-import { requiredValue } from '../required-value'
+import { type ConfigValue, configChanges } from './config-changes'
+import { applyConfigSourceEdits } from './config-source-edit'
+import {
+  hooksSchema,
+  type ProjectHooks,
+  type ServiceConfig,
+  servicesSchema,
+} from './services-config'
 
-export const defaultConfigFile = 'pickle.config.jsonc'
+/** Configuration file names Pickle Spec looks for, in order. */
+export const configFileNames = [
+  'pickle.config.ts',
+  'pickle.config.mts',
+  'pickle.config.js',
+  'pickle.config.mjs',
+] as const
+/** The configuration file Pickle Spec creates when a project has none. */
+export const defaultConfigFile = 'pickle.config.ts'
+const configFileExtensions = ['.ts', '.mts', '.js', '.mjs']
+const unsupportedConfigFiles = ['pickle.config.jsonc', 'pickle.config.json']
 export const defaultExtensionsFile = 'pickle.extensions.ts'
 export const defaultSpecificationGlob = 'features/**/*.feature'
 
@@ -76,8 +95,23 @@ export interface ProjectSecretRef {
   keychain: string
 }
 
+/** Per-session settings keyed by the name in `@pickle:setup:<name>`. */
+export interface ProjectSessionSettings {
+  /** Minutes before captured session state expires and setup runs again. */
+  maxAgeMinutes?: number
+}
+
+export const maxSessionAgeMinutes = 1440
+
+export const projectIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/
+
 export interface PickleConfig {
   schemaVersion: 1
+  /**
+   * Stable identity of this application's Execution cache. Checkouts and CI
+   * runs with the same id share entries; without one they stay per checkout.
+   */
+  projectId?: string
   language?: string
   specifications?: string | string[]
   suites?: Record<string, SelectionOptions>
@@ -89,12 +123,17 @@ export interface PickleConfig {
   execution?: ExecutionSettings
   concurrency?: number
   server?: ServerConfig
+  /** Supporting processes started in order before the server. */
+  services?: Record<string, ServiceConfig>
+  /** Shell commands run around Features and Scenarios. */
+  hooks?: ProjectHooks
   retention?: ProjectRetention
   cache?: ProjectCache
   evidence?: ProjectEvidence
   artifacts?: ProjectArtifacts
   links?: Record<string, string>
   secrets?: Record<string, ProjectSecretRef>
+  sessions?: Record<string, ProjectSessionSettings>
 }
 
 function toExecutionTargetProfile(
@@ -323,6 +362,13 @@ const pickleConfigSchema = strictObject('configuration', {
       })
     })
     .transform(() => 1 as const),
+  projectId: z
+    .string({ error: 'projectId must be a string' })
+    .regex(projectIdPattern, {
+      error:
+        'projectId must be 3 to 128 letters, digits, dots, underscores, or hyphens, starting with a letter or digit',
+    })
+    .optional(),
   language: optionalString('language'),
   specifications: z
     .union([
@@ -412,6 +458,8 @@ const pickleConfigSchema = strictObject('configuration', {
       }
     })
     .optional(),
+  services: servicesSchema,
+  hooks: hooksSchema,
   retention: strictObject('retention', {
     days: optionalPositiveInteger('retention.days'),
     maxBytes: optionalPositiveInteger('retention.maxBytes'),
@@ -454,6 +502,28 @@ const pickleConfigSchema = strictObject('configuration', {
           }),
       }),
     )
+    .optional(),
+  sessions: z
+    .record(
+      z.string(),
+      strictObject('sessions', {
+        maxAgeMinutes: optionalPositiveInteger('sessions.maxAgeMinutes').refine(
+          (value) => value === undefined || value <= maxSessionAgeMinutes,
+          {
+            error: `sessions.maxAgeMinutes must be less than or equal to ${maxSessionAgeMinutes}`,
+          },
+        ),
+      }),
+    )
+    .superRefine((sessions, context) => {
+      for (const name of Object.keys(sessions)) {
+        if (sessionNamePattern.test(name)) continue
+        context.addIssue({
+          code: 'custom',
+          message: `sessions key "${name}" must be a session name made of letters, digits, _ or -`,
+        })
+      }
+    })
     .optional(),
 })
 
@@ -503,58 +573,87 @@ export function normalizeWebConfiguration(
   }
 }
 
-function quotedJsonEnd(source: string, start: number): number {
-  let escaped = false
-  for (let index = start + 1; index < source.length; index++) {
-    const character = requiredValue(source[index])
-    if (escaped) escaped = false
-    else if (character === '\\') escaped = true
-    else if (character === '"') return index
+/**
+ * Gives a typed configuration in `pickle.config.js` or `.mjs`. In TypeScript,
+ * `export default { ... } satisfies PickleConfig` does the same without a
+ * runtime import.
+ */
+export function defineConfig(config: PickleConfig): PickleConfig {
+  return config
+}
+
+function unsupportedConfigError(file: string): Error {
+  return new Error(
+    `${file} is no longer supported. Pickle Spec reads pickle.config.ts, .mts, .js, or .mjs. ` +
+      'Rename the file to pickle.config.ts and put export default before its object, then run pickle check.',
+  )
+}
+
+function assertConfigFileType(selectedPath: string): void {
+  if (selectedPath.endsWith('.jsonc') || selectedPath.endsWith('.json')) {
+    throw unsupportedConfigError(selectedPath)
   }
-  return source.length - 1
-}
-
-function lineCommentEnd(source: string, start: number): number {
-  const newline = source.indexOf('\n', start + 2)
-  return newline === -1 ? source.length : newline
-}
-
-function blockCommentEnd(source: string, start: number): number {
-  const closing = source.indexOf('*/', start + 2)
-  return closing === -1 ? source.length : closing + 2
-}
-
-function removeJsonComments(source: string): string {
-  let result = ''
-  for (let index = 0; index < source.length; index++) {
-    const character = requiredValue(source[index])
-    if (character === '"') {
-      const end = quotedJsonEnd(source, index)
-      result += source.slice(index, end + 1)
-      index = end
-      continue
-    }
-    if (source.startsWith('//', index)) {
-      index = lineCommentEnd(source, index)
-      if (index < source.length) result += '\n'
-      continue
-    }
-    if (source.startsWith('/*', index)) {
-      index = blockCommentEnd(source, index) - 1
-      continue
-    }
-    result += character
-  }
-
-  return result
-}
-
-function parseJsonc(source: string) {
-  return z
-    .json()
-    .parse(
-      JSON.parse(removeJsonComments(source).replaceAll(/,(\s*[}\]])/g, '$1')),
+  if (
+    !configFileExtensions.some((extension) => selectedPath.endsWith(extension))
+  ) {
+    throw new Error(
+      `Configuration ${selectedPath} must be a .ts, .mts, .js, or .mjs file`,
     )
+  }
+}
+
+async function firstExistingFile(
+  root: string,
+  names: readonly string[],
+): Promise<string | undefined> {
+  for (const name of names) {
+    if (await Bun.file(join(root, name)).exists()) return name
+  }
+  return undefined
+}
+
+/**
+ * The configuration file for a project, relative to `root`: `configPath` when
+ * given, else the first of {@link configFileNames} that exists, else
+ * {@link defaultConfigFile}.
+ */
+export async function resolveConfigFile(
+  root: string,
+  configPath?: string,
+): Promise<string> {
+  return (
+    configPath ??
+    (await firstExistingFile(root, configFileNames)) ??
+    defaultConfigFile
+  )
+}
+
+const configModuleSchema = z.object({ default: z.unknown() })
+
+/**
+ * Runs a configuration module and returns its default export as plain data.
+ * The module cache entry is dropped first, so a changed file is read again.
+ */
+async function evaluateConfigFile(absolutePath: string): Promise<ConfigValue> {
+  const path = await realpath(absolutePath)
+  delete require.cache[path]
+  const { default: exported } = configModuleSchema.parse(await import(path))
+  if (exported === undefined) {
+    throw new Error('the file has no default export')
+  }
+  return z.json().parse(JSON.parse(JSON.stringify(exported)))
+}
+
+/**
+ * Throws when a project still has only a `pickle.config.jsonc` (or `.json`),
+ * so no command quietly runs without its settings or writes a second file.
+ */
+export async function assertNoUnsupportedConfigFile(
+  root: string,
+): Promise<void> {
+  if (await firstExistingFile(root, configFileNames)) return
+  const unsupported = await firstExistingFile(root, unsupportedConfigFiles)
+  if (unsupported) throw unsupportedConfigError(unsupported)
 }
 
 export async function loadConfig(
@@ -562,14 +661,12 @@ export async function loadConfig(
   root = process.cwd(),
 ): Promise<PickleConfig> {
   const selectedPath =
-    configPath ??
-    ((await Bun.file(join(root, defaultConfigFile)).exists())
-      ? defaultConfigFile
-      : undefined)
-  if (!selectedPath) return { schemaVersion: 1 }
-  if (!selectedPath.endsWith('.jsonc') && !selectedPath.endsWith('.json')) {
-    throw new Error('Configuration must use pickle.config.jsonc')
+    configPath ?? (await firstExistingFile(root, configFileNames))
+  if (!selectedPath) {
+    await assertNoUnsupportedConfigFile(root)
+    return { schemaVersion: 1 }
   }
+  assertConfigFileType(selectedPath)
   const absolutePath = resolve(root, selectedPath)
   if (!(await Bun.file(absolutePath).exists())) {
     throw new Error(`Configuration file not found: ${selectedPath}`)
@@ -577,7 +674,7 @@ export async function loadConfig(
 
   try {
     return normalizeWebConfiguration(
-      validateConfigInput(parseJsonc(await Bun.file(absolutePath).text())),
+      validateConfigInput(await evaluateConfigFile(absolutePath)),
     )
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
@@ -594,22 +691,155 @@ export async function usesLegacyWebConfiguration(
 ): Promise<boolean> {
   const source = z
     .record(z.string(), z.json())
-    .safeParse(parseJsonc(await Bun.file(absolutePath).text()))
+    .safeParse(await evaluateConfigFile(absolutePath))
   return source.success && Object.hasOwn(source.data, 'web')
 }
 
-export async function saveConfig(
-  config: PickleConfig,
-  configPath = defaultConfigFile,
+function emptyConfigSource(selectedPath: string): string {
+  if (selectedPath.endsWith('.ts') || selectedPath.endsWith('.mts')) {
+    return "import type { PickleConfig } from '@pickle-spec/cli'\n\nexport default {\n  schemaVersion: 1,\n} satisfies PickleConfig\n"
+  }
+  return "/** @type {import('@pickle-spec/cli').PickleConfig} */\nexport default {\n  schemaVersion: 1,\n}\n"
+}
+
+/** Identifies one version of the configuration file text. */
+export function configRevision(source: string): string {
+  return new Bun.CryptoHasher('sha256').update(source).digest('hex')
+}
+
+async function configFilePath(configPath: string | undefined, root: string) {
+  const selectedPath = await resolveConfigFile(root, configPath)
+  assertConfigFileType(selectedPath)
+  return { selectedPath, absolutePath: resolve(root, selectedPath) }
+}
+
+/** The configuration file text, or an empty string when it does not exist. */
+export async function readConfigSource(
+  configPath: string | undefined,
+  root = process.cwd(),
+): Promise<string> {
+  const file = Bun.file((await configFilePath(configPath, root)).absolutePath)
+  return (await file.exists()) ? file.text() : ''
+}
+
+function jsonValue(config: PickleConfig): ConfigValue {
+  return z.json().parse(JSON.parse(JSON.stringify(config)))
+}
+
+export class ConfigRevisionConflictError extends Error {
+  constructor(selectedPath: string) {
+    super(`${selectedPath} changed on disk after it was read`)
+    this.name = 'ConfigRevisionConflictError'
+  }
+}
+
+/**
+ * Writes `next` into the configuration file by editing only the properties
+ * that differ from `current`. The written file is run again to confirm it
+ * yields `next`; when it does not, the previous text is restored.
+ */
+async function writeConfigChanges(input: {
+  selectedPath: string
+  absolutePath: string
+  existing: string
+  current: ConfigValue
+  next: PickleConfig
+}): Promise<void> {
+  const source = input.existing || emptyConfigSource(input.selectedPath)
+  const text = applyConfigSourceEdits(
+    source,
+    configChanges(input.current, jsonValue(input.next)),
+    input.selectedPath,
+  )
+  if (text === input.existing) return
+  await Bun.write(input.absolutePath, text)
+  const notWritten = new Error(
+    `Pickle Spec could not update ${input.selectedPath} without changing other settings. No changes were written.`,
+  )
+  try {
+    const written = normalizeWebConfiguration(
+      validateConfigInput(await evaluateConfigFile(input.absolutePath)),
+    )
+    if (configChanges(jsonValue(written), jsonValue(input.next)).length > 0) {
+      throw notWritten
+    }
+  } catch (error) {
+    if (input.existing) await Bun.write(input.absolutePath, input.existing)
+    else await Bun.file(input.absolutePath).delete()
+    throw error === notWritten
+      ? error
+      : new Error(notWritten.message, { cause: error })
+  }
+}
+
+/**
+ * Moves a legacy top-level `web` block into `executionTargetProfiles` in the
+ * configuration file. Other settings and comments stay as written.
+ */
+export async function migrateLegacyWebConfiguration(
+  configPath: string | undefined,
   root = process.cwd(),
 ): Promise<void> {
-  const selectedPath = configPath
-  if (!selectedPath.endsWith('.jsonc') && !selectedPath.endsWith('.json')) {
-    throw new Error('Configuration must use pickle.config.jsonc')
-  }
-  validateConfigInput(config)
-  await Bun.write(
-    resolve(root, selectedPath),
-    `${JSON.stringify(config, null, 2)}\n`,
+  const { selectedPath, absolutePath } = await configFilePath(configPath, root)
+  const raw = await evaluateConfigFile(absolutePath)
+  await writeConfigChanges({
+    selectedPath,
+    absolutePath,
+    existing: await Bun.file(absolutePath).text(),
+    current: raw,
+    next: normalizeWebConfiguration(validateConfigInput(raw)),
+  })
+}
+
+export interface UpdateConfigFileInput {
+  configPath?: string
+  root?: string
+  /** Rejects the write when the file no longer has this revision. */
+  expectedRevision?: string
+  update(config: PickleConfig): PickleConfig
+}
+
+/**
+ * Writes configuration changes into the existing file text. Only changed values
+ * are rewritten, so comments, formatting, and untouched settings stay as written.
+ */
+export async function updateConfigFile(
+  input: UpdateConfigFileInput,
+): Promise<void> {
+  const root = input.root ?? process.cwd()
+  const { selectedPath, absolutePath } = await configFilePath(
+    input.configPath,
+    root,
   )
+  const existing = await readConfigSource(input.configPath, root)
+  if (
+    input.expectedRevision !== undefined &&
+    configRevision(existing) !== input.expectedRevision
+  ) {
+    throw new ConfigRevisionConflictError(selectedPath)
+  }
+  if (!existing && input.configPath === undefined) {
+    await assertNoUnsupportedConfigFile(root)
+  }
+  const raw = z
+    .record(z.string(), z.json())
+    .parse(
+      existing ? await evaluateConfigFile(absolutePath) : { schemaVersion: 1 },
+    )
+  if (Object.hasOwn(raw, 'web')) {
+    throw new Error(
+      `${selectedPath} uses the legacy top-level "web" block. Run pickle migrate to move it to executionTargetProfiles.<id>.web, then save again.`,
+    )
+  }
+  const current = normalizeWebConfiguration(validateConfigInput(raw))
+  const next = normalizeWebConfiguration(
+    validateConfigInput(input.update(current)),
+  )
+  await writeConfigChanges({
+    selectedPath,
+    absolutePath,
+    existing,
+    current: jsonValue(current),
+    next,
+  })
 }

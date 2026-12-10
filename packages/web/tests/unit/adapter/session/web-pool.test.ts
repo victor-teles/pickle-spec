@@ -286,4 +286,30 @@ describe('WebProcessPool', () => {
 
     expect(process.close).toHaveBeenCalledTimes(1)
   })
+
+  test('never returns a session seeded with restored state to the pool', async () => {
+    const processes: ReturnType<typeof mockProcess>[] = []
+    const launch = vi.fn(async () => {
+      const process = mockProcess(isolatedAutomation())
+      processes.push(process)
+      return process
+    })
+    const pool = new WebProcessPool({
+      factory: { launch },
+      idleTimeoutMs: 60_000,
+    })
+
+    const seeded = await pool.openLogicalSession({})
+    seeded.markSeeded()
+    await seeded.automation.close()
+    await seeded.release()
+
+    const next = await pool.openLogicalSession({})
+    await next.automation.close()
+    await next.release()
+    await pool.dispose()
+
+    expect(launch).toHaveBeenCalledTimes(2)
+    expect(processes[0]?.close).toHaveBeenCalledTimes(1)
+  })
 })

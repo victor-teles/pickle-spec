@@ -3,6 +3,7 @@ import type {
   DiagnosticEntry,
   ScenarioAttemptInput,
 } from '../run-scenario-types'
+import { findModelBudgetExceeded } from '../model-budget'
 import { errorMessage, isCancellation } from './scenario-deadlines'
 import type { AttemptProgress } from './scenario-execution-context'
 import {
@@ -68,9 +69,16 @@ export function recordExecutionError(
     rawMessage,
     bindings,
   )
-  attemptProgress.state = isCancellation(cause, signal)
-    ? 'cancelled'
-    : 'infrastructure-error'
+  const budgetExceeded = findModelBudgetExceeded(cause)
+  if (budgetExceeded) {
+    // A budget limit is a policy outcome, not an environment failure.
+    attemptProgress.state = 'failed'
+    attemptProgress.failureKind = 'budget-exceeded'
+  } else {
+    attemptProgress.state = isCancellation(cause, signal)
+      ? 'cancelled'
+      : 'infrastructure-error'
+  }
   attemptProgress.message = redactString(rawMessage, bindings)
   attemptProgress.diagnostics.push(
     runnerDiagnostic(

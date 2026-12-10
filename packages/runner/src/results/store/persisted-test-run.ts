@@ -1,10 +1,12 @@
-import { appendFile, rm } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { appendFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { RunEvent, RunEventPayload } from '../../execution/run-scenario'
 import {
   authoredPlanRunSchemaVersion,
   testRunSchemaVersion,
 } from '../../execution/run-scenario'
+import { writeFailureTraces } from '../failure-trace'
 import { recordableRunEventPayloadData } from '../public-results'
 import { parseRunEvent, parseTestRunManifest } from '../test-run-schema'
 import {
@@ -35,6 +37,7 @@ interface PersistedRunState {
   onMaterialize: (manifest: TestRunManifest) => Promise<void>
   metadata: CreateTestRunOptions
   incompatibleSchema: (version: string) => never
+  directory: string
   eventsPath: string
   manifestPath: string
   artifactsDirectory: string
@@ -139,7 +142,26 @@ async function materializePersistedRun(
   if (state.metadata.applicationRevision) {
     manifest.applicationRevision = state.metadata.applicationRevision
   }
-  await Bun.write(state.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  if (state.metadata.shard) manifest.shard = state.metadata.shard
+  if (state.metadata.mergedFrom) {
+    manifest.mergedFrom = state.metadata.mergedFrom
+  }
+  if (state.metadata.exploration) {
+    manifest.exploration = state.metadata.exploration
+  }
+  // Traces are part of the finished run, so they exist before the manifest
+  // says it is finished.
+  if (manifest.finishedAt) await writeFailureTraces(state.directory, manifest)
+  // Write then rename so concurrent readers (Studio, `pickle mcp`) never see a
+  // truncated manifest while a run is still materializing.
+  const stagedPath = `${state.manifestPath}.${randomUUID()}.tmp`
+  await Bun.write(stagedPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  try {
+    await rename(stagedPath, state.manifestPath)
+  } catch (error) {
+    await rm(stagedPath, { force: true })
+    throw error
+  }
   await state.onMaterialize(manifest)
   return manifest
 }
@@ -155,6 +177,7 @@ export function createPersistedTestRun(
     onMaterialize: options.onMaterialize,
     metadata: options.metadata,
     incompatibleSchema: options.incompatibleSchema,
+    directory: options.directory,
     eventsPath: join(options.directory, 'events.ndjson'),
     manifestPath: join(options.directory, 'manifest.json'),
     artifactsDirectory: join(options.directory, 'artifacts'),

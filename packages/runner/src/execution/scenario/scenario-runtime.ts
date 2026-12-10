@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import {
   resolveScenarioId,
+  secretBindingPrefix,
   type Scenario,
   type ScenarioStep,
   type ScenarioVariableBinding,
@@ -12,6 +13,7 @@ import type {
   ActionEvidenceInput,
   DiagnosticEntry,
   ScenarioIdentity,
+  SecretValues,
   StepExecution,
   TestArtifact,
   TraceEntry,
@@ -78,6 +80,35 @@ export function nonemptyBindings(
   bindings: readonly ScenarioVariableBinding[] | undefined,
 ): readonly ScenarioVariableBinding[] {
   return (bindings ?? []).filter((binding) => binding.value.length > 0)
+}
+
+/**
+ * Bindings for every resolved secret value of the Test run, named
+ * `secret:NAME` so that redaction renders `<secret:NAME>`.
+ */
+export function secretBindings(
+  secrets: SecretValues | undefined,
+): ScenarioVariableBinding[] {
+  if (!secrets) return []
+  return secrets.names.flatMap((name) => {
+    const value = secrets.value(name)
+    return value ? [{ name: `${secretBindingPrefix}${name}`, value }] : []
+  })
+}
+
+/**
+ * Values that must never appear in evidence or cache entries: Scenario
+ * Outline bindings and resolved secret values. Use only for redaction and
+ * exposure checks, never for template binding.
+ */
+export function redactionBindings(input: {
+  scenario: Pick<Scenario, 'runtimeBindings'>
+  secrets?: SecretValues
+}): readonly ScenarioVariableBinding[] {
+  return [
+    ...nonemptyBindings(input.scenario.runtimeBindings),
+    ...secretBindings(input.secrets),
+  ]
 }
 
 export function stringContainsBinding(
@@ -154,6 +185,19 @@ function publicArtifacts(
       : undefined,
     name: artifact.name ? redactString(artifact.name, bindings) : undefined,
   }))
+}
+
+function publicVisual(
+  visual: StepExecution['visual'],
+  bindings: readonly ScenarioVariableBinding[],
+): StepExecution['visual'] {
+  if (!visual) return undefined
+  return {
+    ...visual,
+    name: redactString(visual.name, bindings),
+    baseline: redactString(visual.baseline, bindings),
+    reason: visual.reason ? redactString(visual.reason, bindings) : undefined,
+  }
 }
 
 function bounded(value: string, limit: number): string {
@@ -312,6 +356,7 @@ export function publicStepExecution(
         publicDiagnostic(diagnostic, bindings),
       ),
       trace: execution.trace?.map((entry) => publicTrace(entry, bindings)),
+      visual: publicVisual(execution.visual, bindings),
       evidenceAvailability: execution.evidenceAvailability?.map(
         (availability) => ({
           ...availability,

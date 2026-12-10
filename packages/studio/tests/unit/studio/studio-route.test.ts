@@ -181,6 +181,26 @@ describe('Studio route contract', () => {
     expect(parseStudioRoute('/settings#unknown')).toEqual({ kind: 'settings' })
   })
 
+  test('links Settings fields with their section', () => {
+    expect(parseStudioRoute('/settings#credential-key')).toEqual({
+      kind: 'settings',
+      section: 'credentials',
+      field: 'credential-key',
+    })
+    expect(parseStudioRoute('/settings#web-base-url')).toEqual({
+      kind: 'settings',
+      section: 'profiles',
+      field: 'web-base-url',
+    })
+    expect(
+      studioRouteHref({
+        kind: 'settings',
+        section: 'credentials',
+        field: 'credential-key',
+      }),
+    ).toBe('/settings#credential-key')
+  })
+
   test('ignores unsupported Runs filters and result tabs', () => {
     expect(parseStudioRoute('/runs?state=unknown')).toEqual({
       kind: 'runs',

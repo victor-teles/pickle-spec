@@ -1,0 +1,123 @@
+---
+title: Exploration
+description: Let the model explore the running application, review what it found, and turn each finding into a Specification only after you accept it.
+---
+
+`pickle explore` drives the running web application with the model, without a Specification. It records what looked wrong as **findings** in a normal persisted Test run. It never writes to the project. You review each finding in Studio, ask for a proposed Specification, run the proposal, and accept it only if it is useful.
+
+## Explore the application
+
+Start the application on your computer, then run:
+
+```npm
+npx pickle explore "Add a product to the cart and check out"
+```
+
+The goal is optional. Without a goal, the explorer looks at the main flows it can reach from the base URL.
+
+The command prints each action, then the findings:
+
+```text
+ Exploring       Add a product to the cart and check out
+   ✓ Open /
+   ✓ Click the Add to cart button for the notebook
+   ✓ Click the Add to cart button for the notebook
+   ✓ Open the cart
+
+ Findings        1 (unconfirmed)
+   f1 [high] Cart shows 1 item after adding the notebook twice
+      Expected  The cart shows "2 items"
+      Actual    The cart shows "1 item"
+ Model calls     7
+ Stopped         agent-done
+ Test run        5f1c…
+ Next            pickle studio → Runs → this run → Findings
+                 to propose a Specification for each finding.
+                 Nothing was written to the project.
+```
+
+| Option                  | Default              | Meaning                                                                                       |
+| ----------------------- | -------------------- | --------------------------------------------------------------------------------------------- |
+| `--profile <id>`        | the only web profile | Web execution target profile to explore. Required when the project has several web profiles.  |
+| `--session <name>`      | none                 | Run the setup Scenario of this session first, then explore signed in.                         |
+| `--max-steps <n>`       | `20`                 | Maximum explorer turns. Each turn makes at most two model calls.                              |
+| `--timeout <ms>`        | `300000`             | Time limit for the whole exploration.                                                         |
+| `--allow-remote`        | off                  | Explore a base URL that is not `localhost` or `127.0.0.1`. Form submissions are then blocked. |
+| `--changed-since <ref>` | none                 | Give the explorer the names of files changed since this git ref as a focus hint. See below.   |
+| `--headed`              | off                  | Show the browser window.                                                                      |
+
+A finding has a title, a severity (`critical`, `high`, `medium`, or `low`), the expected and actual behavior, the steps to reproduce, the page URL, and the screenshot of the step where the explorer saw it.
+
+Exit codes:
+
+- `0`: the exploration ran, with or without findings.
+- `1`: the exploration could not run, for example the browser did not start or the session setup failed.
+- `2`: a usage or configuration error, such as a non-local base URL without `--allow-remote`, or a `--changed-since` ref that git cannot resolve.
+- `130`: you interrupted the exploration.
+
+## Focus on recent changes
+
+`--changed-since <ref>` tells the explorer which files changed, so it can look at related screens first:
+
+```npm
+npx pickle explore "Check out" --changed-since main
+```
+
+Pickle lists the changed files with git and passes their **names** to the model with every turn. It never reads or sends file content. The changed files are:
+
+- files changed in commits since the merge base of `<ref>` and `HEAD` (`git diff --name-only <ref>...HEAD`), and
+- uncommitted changes: staged and unstaged edits plus new files that git does not ignore.
+
+Paths are relative to the repository root and sorted. At most **50** are sent; the rest are counted but not sent.
+
+This is a **hint, never a limit**. Pickle has no map from source files to screens, so the model may still explore anywhere, and a change it cannot connect to a screen is ignored.
+
+The exploration record keeps only the ref and the number of changed paths (`changedSince: { ref, pathCount }`), not the paths. The command prints the count:
+
+```text
+ Focus hint      12 changed paths since main
+```
+
+`--changed-since` exits `2` before anything runs when the ref starts with `-`, is not a valid ref, does not name a commit, the project is not inside a git repository, or git fails.
+
+## Explore from Studio
+
+In `pickle studio`, open **Runs** and select **Explore…**. The dialog asks for the goal, the web profile, an optional session, the maximum steps, the time limit, and an optional **Changed since** ref.
+
+Before you start, the dialog states how many model calls the exploration can make: up to **two per step**, so 20 steps can make up to 40 calls. **Start exploration** stays disabled until you tick the confirmation. Studio then runs the same code as `pickle explore`, shows the run's progress like any Test run, lets you cancel it, and shows the **Findings** section when it finishes.
+
+Studio explores **local addresses only**. A profile whose base URL is not a loopback address cannot be selected, and the server refuses it with no override; use `pickle explore --allow-remote` from a terminal for that. Studio starts one Test run at a time, so **Explore…** is unavailable while another run is active, and only one exploration runs per project at a time, also across Studio and `pickle mcp`.
+
+## Review findings in Studio
+
+Open `pickle studio`, then **Runs**. Exploration runs show an **Exploration** badge. Open the run to see the **Findings** section.
+
+A finding is **unconfirmed** until a Scenario shows it. For each finding:
+
+1. Select **Propose Specification**. AI assistance writes a Scenario that should fail while the problem exists. Studio shows the diff and the path. Nothing is written.
+2. Select **Run to confirm**. Studio runs the unsaved proposal on the current application as a normal Test run with a **Finding confirmation** badge.
+3. Read the status in the Findings section:
+   - **Confirmed**: the proposed Scenario failed, so the problem is real.
+   - **Not reproduced**: the proposed Scenario passed. Review the proposal or the finding.
+   - **Inconclusive**: the run did not finish cleanly (for example a setup Scenario failed), so it proves nothing.
+4. Select **Accept proposal** to write the Specification as a draft. This is the only step that writes a file.
+
+Proposals need AI assistance (a model key in **Settings → Credentials**). Without it, the findings are still listed, with their steps to reproduce.
+
+## How exploration runs differ
+
+Exploration and confirmation runs are ordinary Test runs in local history, so `pickle export`, archives, and the MCP `list_runs` tool include them. They are marked with `exploration.role` in the manifest and the run index (`explore` or `confirm`). Pickle keeps them out of the latest results of your Specifications, the GitHub report of the latest run, and the durations used for sharding. **Rerun failures** is not offered for them.
+
+Coding agents can start an exploration with the MCP tool `start_exploration` and read its findings with `get_exploration_findings`. `start_exploration` calls the model, so it requires `confirm: true`; it explores local addresses only, with no remote override, and returns the run id at once. Poll `get_run` and cancel with `cancel_run`. Proposing Specifications stays in Studio.
+
+## Cost and safety
+
+- **Model calls.** Each turn makes one call to read the page and at most one to find the next element. The run records the count; `--max-steps` and `--timeout` bound it.
+- **Explicit start.** Studio shows the maximum number of model calls and needs a confirmation; MCP needs `confirm: true`.
+- **Local by default.** Exploration clicks through the application and can change its data. A base URL that is not a loopback address is refused unless you pass `--allow-remote`. `--allow-remote` exists only in the CLI: Studio and MCP always refuse a non-local base URL.
+- **Changed file names.** With `--changed-since`, the names of up to 50 changed files reach the model. Their content never does.
+- **Guarded actions.** The explorer does not run actions that look irreversible, such as delete, pay, purchase, transfer, unsubscribe, or sign out. With `--allow-remote`, it also does not submit forms or press Enter. A blocked action is recorded as a skipped step with the reason.
+- **Same origin.** When an action leaves the application's origin, the explorer goes back to the base URL.
+- **Redaction.** Secret values are replaced with their `<secret:NAME>` handle, and model keys and session cookie and storage values with `<redacted>`, before anything is saved. The model sees the base URL without credentials, query, or fragment.
+
+See [Sessions and secrets](/docs/guides/sessions-and-secrets) for `--session`, and [Studio](/docs/guides/studio) for the review flow.

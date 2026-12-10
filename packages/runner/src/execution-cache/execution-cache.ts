@@ -1,4 +1,10 @@
+import type { ScenarioStep } from '@pickle-spec/spec'
 import { z } from 'zod'
+import {
+  type ScenarioFailureKind,
+  scenarioFailureKinds,
+} from '../execution/contracts/test-result-types'
+import type { ExecutionPlanStepDisplay } from '../execution-plans/execution-plan-display'
 
 type JsonCachePayload = z.core.util.JSONType
 
@@ -17,8 +23,20 @@ export interface ExecutionCacheKey extends ExecutionCacheKeyInput {
   applicationRevision: string
 }
 
+/**
+ * Version 2 (plan 012) re-keyed the cache on project identity and made the
+ * application revision optional; every version 1 entry is invalidated once.
+ */
+export const executionCacheEnvelopeSchemaVersion = 2
+
+/**
+ * The application revision of a key when the project does not opt in to
+ * revision invalidation: the entry replays on any application revision.
+ */
+export const anyApplicationRevision = 'any'
+
 export interface ExecutionCacheEnvelope<AdapterPayload = JsonCachePayload> {
-  schemaVersion: 1
+  schemaVersion: typeof executionCacheEnvelopeSchemaVersion
   key: ExecutionCacheKey
   requiredVariables: string[]
   adapterPayload: AdapterPayload
@@ -45,7 +63,55 @@ export interface ExecutionCacheAdapter<
 > extends ExecutionCachePayloadValidator<AdapterPayload> {
   targetConfigurationFingerprint: string
   prefixPolicy?: ExecutionCachePrefixPolicy
+  /**
+   * Readable, value-free operations per cached step. The runner uses it to
+   * show a repair as a diff between the cached and the repaired payload.
+   * Must never return a secret value or a bound runtime value.
+   */
+  describeSteps?(
+    payload: AdapterPayload,
+    steps: readonly ScenarioStep[],
+  ): readonly ExecutionPlanStepDisplay[]
 }
+
+/**
+ * Why Replay stopped, or was not used, for a Scenario attempt. A closed set:
+ * adding a value is a contract change for every reader of run evidence.
+ */
+export const replayStopReasons = [
+  'target-not-found',
+  'ambiguous-target',
+  'action-failed',
+  'end-state-mismatch',
+  'viewport-changed',
+  'missing-entry',
+  'invalid-entry',
+  'gap',
+  'retry',
+] as const
+
+export type ReplayStopReason = (typeof replayStopReasons)[number]
+
+/** How Adaptive mode took over after Replay stopped. */
+export const replayHandoffs = ['resumed', 'restarted', 'none'] as const
+
+export type ReplayHandoff = (typeof replayHandoffs)[number]
+
+/**
+ * What a Scenario's run did to its Execution cache entry. `would-update`: a
+ * read-only run produced a cacheable entry that it did not write.
+ */
+export const cacheWriteOutcomes = [
+  'saved',
+  'kept',
+  'unconfirmed',
+  'evicted',
+  'unchanged',
+  'not-written',
+  'would-update',
+] as const
+
+export type CacheWriteOutcome = (typeof cacheWriteOutcomes)[number]
 
 export function prefixPolicyOf(
   adapter: ExecutionCacheAdapter,
@@ -78,7 +144,7 @@ export type ExecutionCacheTerminalOutcome = {
   state: 'passed' | 'failed' | 'skipped' | 'infrastructure-error'
   cacheOutcome: TerminalCacheOutcome
   cacheUncacheableReason?: ExecutionCacheUncacheableReason
-  failureKind?: 'cache-miss'
+  failureKind?: ScenarioFailureKind
 }
 
 export type SerializedExecutionCacheTerminalOutcome = {
@@ -143,6 +209,11 @@ export interface ExecutionCacheCoordination {
 }
 
 export interface ExecutionCacheStore {
+  /**
+   * A read-only store never writes, publishes, or deletes. The runner checks
+   * it and reports a cacheable result as `would-update` instead of writing.
+   */
+  readOnly?: boolean
   read(key: ExecutionCacheKey): Promise<string | undefined>
   write(
     serializedEnvelope: SerializedExecutionCacheEnvelope,
@@ -221,12 +292,12 @@ const executionCacheKeyInputSchema = z.strictObject({
   adapterCacheSchemaVersion: nonemptyString,
 })
 
-const executionCacheKeySchema = executionCacheKeyInputSchema.extend({
+export const executionCacheKeySchema = executionCacheKeyInputSchema.extend({
   applicationRevision: nonemptyString,
 })
 
 const executionCacheEnvelopeSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(executionCacheEnvelopeSchemaVersion),
   key: executionCacheKeySchema,
   requiredVariables: z.array(variableName),
   adapterPayload: z.json(),
@@ -238,7 +309,7 @@ const executionCacheTerminalOutcomeSchema = z.strictObject({
   cacheUncacheableReason: z
     .enum(executionCacheUncacheableReasonValues)
     .optional(),
-  failureKind: z.literal('cache-miss').optional(),
+  failureKind: z.enum(scenarioFailureKinds).optional(),
 })
 
 export function serializeExecutionCacheTerminalOutcome(
@@ -275,15 +346,25 @@ function invalidKeyMessage(error: z.ZodError): string {
   return 'Execution cache key fields must be non-empty strings'
 }
 
+/** The key's application revision: the configured one, or `any`. */
+export function executionCacheApplicationRevision(
+  applicationRevision: string | undefined,
+): string {
+  return applicationRevision?.trim()
+    ? applicationRevision
+    : anyApplicationRevision
+}
+
 export function resolveExecutionCacheKey(
   input: ExecutionCacheKeyInput,
-): ExecutionCacheKey | undefined {
+): ExecutionCacheKey {
   const parsed = executionCacheKeyInputSchema.safeParse(input)
   if (!parsed.success) throw new Error(invalidKeyMessage(parsed.error))
-  if (!parsed.data.applicationRevision?.trim()) return undefined
   return {
     ...parsed.data,
-    applicationRevision: parsed.data.applicationRevision,
+    applicationRevision: executionCacheApplicationRevision(
+      parsed.data.applicationRevision,
+    ),
   }
 }
 
@@ -347,6 +428,37 @@ export function serializeExecutionCacheEnvelope<AdapterPayload>(
   return Object.freeze({
     key: Object.freeze({ ...validated.key }),
     source: JSON.stringify(validated),
+    [serializedExecutionCacheEnvelope]: true as const,
+  })
+}
+
+/**
+ * Re-serializes an entry read from another store, such as a shared cache
+ * directory. It checks the envelope shape and key but not the adapter payload:
+ * the runner validates the payload on every read and deletes an entry that
+ * fails, exactly as for an entry it wrote itself.
+ */
+export function serializeStoredExecutionCacheEnvelope(
+  source: string,
+  expectedKey: ExecutionCacheKey,
+): SerializedExecutionCacheEnvelope | undefined {
+  let value: unknown
+  try {
+    value = JSON.parse(source)
+  } catch {
+    return undefined
+  }
+  const parsed = executionCacheEnvelopeSchema.safeParse(value).data
+  if (
+    !parsed ||
+    !hasUniqueVariables(parsed.requiredVariables) ||
+    !keysEqual(parsed.key, expectedKey)
+  ) {
+    return undefined
+  }
+  return Object.freeze({
+    key: Object.freeze({ ...parsed.key }),
+    source: JSON.stringify(parsed),
     [serializedExecutionCacheEnvelope]: true as const,
   })
 }

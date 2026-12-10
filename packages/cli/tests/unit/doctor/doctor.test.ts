@@ -7,6 +7,7 @@ import {
 
 const customConfig: PickleConfig = {
   schemaVersion: 1,
+  projectId: 'device-lab-app',
   executionTargetProfiles: {
     custom: { adapter: 'company-device-lab' },
   },
@@ -18,11 +19,33 @@ const silentProgress = {
   stop() {},
 }
 
+const runtime = {
+  cliVersion: '1.5.3',
+  bunVersion: '1.4.2',
+  platform: 'linux',
+  arch: 'x64',
+}
+const runtimeLine = 'Pickle Spec CLI 1.5.3 · Bun 1.4.2 · linux x64'
+
+/** Doctor without --check-updates: any registry lookup fails the test. */
+const offlineAbout = {
+  runtime,
+  async checkForUpdate(): Promise<never> {
+    throw new Error('doctor must not check for updates without the flag')
+  },
+  async packageManager(): Promise<never> {
+    throw new Error('doctor must not detect the package manager')
+  },
+  async checkModels(): Promise<never> {
+    throw new Error('doctor must not call a model without --check-model')
+  },
+}
+
 test('validates statically before diagnosing and reports unchecked custom adapters', async () => {
   const calls: string[] = []
   const output: string[] = []
   const exitCode = await runDoctorCommand(
-    { verbose: false },
+    { verbose: false, checkUpdates: false, checkModel: false },
     {
       cwd: '/project',
       async check() {
@@ -44,6 +67,7 @@ test('validates statically before diagnosing and reports unchecked custom adapte
           uncheckedProfileIds: ['custom'],
         }
       },
+      ...offlineAbout,
       color: false,
       progress: {
         start() {
@@ -73,6 +97,8 @@ test('validates statically before diagnosing and reports unchecked custom adapte
     'progress:stop',
   ])
   expect(output).toEqual([
+    runtimeLine,
+    '',
     '1/1 check passed. No issues detected.',
     '1 automatic check skipped because no probe is available.',
     'Use the --verbose flag to see details about passed checks.',
@@ -100,7 +126,7 @@ test('renders remediation and returns 2 for blocked environments', async () => {
   }
   const output: string[] = []
   const exitCode = await runDoctorCommand(
-    { verbose: false },
+    { verbose: false, checkUpdates: false, checkModel: false },
     {
       cwd: '/project',
       async check() {},
@@ -113,6 +139,7 @@ test('renders remediation and returns 2 for blocked environments', async () => {
       async diagnose() {
         return report
       },
+      ...offlineAbout,
       color: false,
       progress: silentProgress,
       report(message) {
@@ -122,7 +149,13 @@ test('renders remediation and returns 2 for blocked environments', async () => {
   )
 
   expect(exitCode).toBe(2)
-  expect(output).toEqual(formatDoctorReport(report))
+  expect(output).toEqual(
+    formatDoctorReport(report, {
+      color: false,
+      verbose: false,
+      about: { runtime, packageManager: 'npm' },
+    }),
+  )
   expect(output).toContain('Advice:')
   expect(output).toContain('  Boot an Android Emulator')
 })
@@ -158,7 +191,7 @@ test('reports invalid project files together with setup and environment checks',
   const output: string[] = []
 
   const exitCode = await runDoctorCommand(
-    { verbose: false },
+    { verbose: false, checkUpdates: false, checkModel: false },
     {
       cwd: '/project',
       async check() {
@@ -185,6 +218,7 @@ test('reports invalid project files together with setup and environment checks',
       async diagnose() {
         return { ready: true, diagnostics: [], uncheckedProfileIds: [] }
       },
+      ...offlineAbout,
       color: false,
       progress: {
         start() {},
@@ -202,6 +236,8 @@ test('reports invalid project files together with setup and environment checks',
   expect(exitCode).toBe(2)
   expect(stopped).toBe(true)
   expect(output).toEqual([
+    runtimeLine,
+    '',
     '0/2 checks passed. 2 checks failed. Possible issues detected:',
     '',
     '✖ Project files',
@@ -219,14 +255,14 @@ test('skips environment checks when the configuration cannot load', async () => 
   const output: string[] = []
 
   const exitCode = await runDoctorCommand(
-    { verbose: false },
+    { verbose: false, checkUpdates: false, checkModel: false },
     {
       cwd: '/project',
       async check() {
-        throw new Error('Invalid configuration pickle.config.jsonc')
+        throw new Error('Invalid configuration pickle.config.ts')
       },
       async load() {
-        throw new Error('Invalid configuration pickle.config.jsonc')
+        throw new Error('Invalid configuration pickle.config.ts')
       },
       async setup() {
         throw new Error('Setup checks must not run')
@@ -234,6 +270,7 @@ test('skips environment checks when the configuration cannot load', async () => 
       async diagnose() {
         throw new Error('Environment checks must not run')
       },
+      ...offlineAbout,
       color: false,
       progress: silentProgress,
       report(message) {
@@ -243,8 +280,41 @@ test('skips environment checks when the configuration cannot load', async () => 
   )
 
   expect(exitCode).toBe(2)
-  expect(output[0]).toBe(
+  expect(output[0]).toBe(runtimeLine)
+  expect(output[2]).toBe(
     '0/1 check passed. 1 check failed. Possible issue detected:',
   )
-  expect(output).toContain('  Invalid configuration pickle.config.jsonc')
+  expect(output).toContain('  Invalid configuration pickle.config.ts')
+})
+
+test('suggests a project id without failing the project', async () => {
+  const output: string[] = []
+  const { projectId: _projectId, ...checkoutConfig } = customConfig
+
+  const exitCode = await runDoctorCommand(
+    { verbose: false, checkUpdates: false, checkModel: false },
+    {
+      cwd: '/project',
+      async check() {},
+      async load() {
+        return checkoutConfig
+      },
+      async setup() {
+        return []
+      },
+      async diagnose() {
+        return { ready: true, diagnostics: [], uncheckedProfileIds: [] }
+      },
+      ...offlineAbout,
+      color: false,
+      progress: silentProgress,
+      report(message) {
+        output.push(message)
+      },
+    },
+  )
+
+  expect(exitCode).toBe(0)
+  expect(output).toContain('! Execution cache is kept per checkout')
+  expect(output.join('\n')).toContain('Add a unique "projectId"')
 })

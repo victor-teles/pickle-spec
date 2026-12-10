@@ -1,0 +1,149 @@
+---
+title: Run against preview deployments
+description: Point a run at a preview URL that changes per deployment, and understand how that affects the Execution cache.
+---
+
+A preview deployment has its own URL, usually one per pull request or commit.
+Pickle Spec has no command-line option for the base URL. `pickle.config.ts` is
+code, so read the URL from an environment variable there.
+
+## Read the preview URL in the configuration
+
+Set `baseUrl` from `PREVIEW_URL` and keep a local default:
+
+```ts
+import type { PickleConfig } from "@pickle-spec/cli";
+
+export default {
+  schemaVersion: 1,
+  specifications: "features/**/*.feature",
+  executionTargetProfiles: {
+    web: {
+      adapter: "web",
+      web: {
+        // CI sets PREVIEW_URL. Local runs use the dev server.
+        baseUrl: process.env.PREVIEW_URL ?? "http://localhost:3000",
+        browser: {
+          environment: "local",
+          modelName: "anthropic/claude-sonnet-4-6",
+          headless: true,
+        },
+      },
+    },
+  },
+} satisfies PickleConfig;
+```
+
+Without `PREVIEW_URL`, every command uses `http://localhost:3000`. Bun loads
+`.env`, so do not put `PREVIEW_URL` there, or local runs use the preview too.
+When `PREVIEW_URL` is empty or is not a URL, `pickle check` exits with `2` and
+reports `web.baseUrl must not be empty` or `web.baseUrl must be a valid URL`.
+
+Studio cannot change a value that is computed by code. Edit `baseUrl` in
+`pickle.config.ts` directly.
+
+## Run against a preview
+
+With the preview URL and the deployed commit in environment variables:
+
+```sh
+export PREVIEW_URL=https://shop-git-checkout.example.app
+npx pickle doctor
+npx pickle run \
+  --application-revision "$DEPLOYMENT_SHA" \
+  --output junit=pickle-results/junit.xml
+```
+
+`pickle doctor` checks the model key, that the local browser launches, and that
+the preview URL responds. It exits with `2` when a check fails, so a preview
+that is not reachable stops the job before the run starts.
+
+## Run on GitHub deployment statuses
+
+When your hosting provider reports deployments to GitHub, a
+`deployment_status` event carries the preview URL. This workflow runs after
+each successful deployment:
+
+```yaml
+name: Pickle Spec preview
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    name: Run Specifications against the preview
+    if: github.event.deployment_status.state == 'success' && github.event.deployment_status.environment_url != ''
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PREVIEW_URL: ${{ github.event.deployment_status.environment_url }}
+      DEPLOYMENT_SHA: ${{ github.event.deployment.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+
+      - name: Check the preview
+        run: bunx pickle doctor
+
+      - name: Run Specifications
+        run: |
+          bunx pickle run \
+            --application-revision "$DEPLOYMENT_SHA" \
+            --output junit=pickle-results/junit.xml \
+            --output html=pickle-results/report.html \
+            --output archive=pickle-results/run.archive.json
+
+      - name: Upload Pickle Spec results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pickle-preview-results
+          path: pickle-results/
+          if-no-files-found: ignore
+```
+
+The job `env` block sets `PREVIEW_URL` for every step, and
+`pickle.config.ts` reads it. Pass the URL through `env`, not through an
+expression inside `run`. If your provider does not create GitHub deployments, pass the URL from
+the job that deploys the preview.
+
+## Preview runs are Adaptive
+
+The web `baseUrl` is part of the Execution cache identity. A new preview URL
+has no cache entries, so its first run is Adaptive: it needs the model key and
+makes model calls. A cache-only run against a new preview URL fails with a
+cache miss.
+
+Repeated runs against the same deployment can Replay. With the same URL and the
+same `--application-revision`, a rerun uses the entries that the first run
+stored. A different revision misses the cache, even at the same URL.
+
+## Limits
+
+- The browser must reach the preview without a sign-in wall. Pickle Spec has no
+  setting for extra request headers or cookies, so it cannot pass a preview
+  protection bypass token.
+- A Scenario starts signed out unless it reuses a session from a setup
+  Scenario. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
+- `pickle init --ci github` does not generate this workflow.
+
+## Verification
+
+Checked on 2026-12-09 against revision `eeaf834` plus unreleased working-tree
+changes: the workflow was parsed with `Bun.YAML.parse`. With the configuration
+above, `pickle check` passed with `PREVIEW_URL` unset and set to a preview URL,
+and exited `2` with `PREVIEW_URL` empty or set to a value that is not a URL.
+`pickle doctor` exited `2` for an unreachable preview URL, a missing model key,
+and a missing browser, and named the URL from `PREVIEW_URL`. The run step and
+the cache behavior were checked on 2026-12-06 against revision `ad625b9`, with
+a scripted adapter in place of a browser and model. No real preview deployment,
+browser, or model was used, and the hosted workflow was not run.

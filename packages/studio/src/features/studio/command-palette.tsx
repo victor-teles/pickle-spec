@@ -43,6 +43,9 @@ type CommandPaletteProps = {
   onReplayOnly: () => void
   onRunFailedOnly: () => void
   onShowShortcuts: () => void
+  /** True when the first-run guide was dismissed before it was complete. */
+  firstRunGuideHidden?: boolean
+  onShowFirstRunGuide?: () => void
   onJumpSpecification: (
     specification: StudioSpecification,
     scenario?: StudioScenario,
@@ -362,6 +365,15 @@ function contextualActions(props: CommandPaletteProps): PaletteAction[] {
     searchValue: 'Keyboard shortcuts keys help ?',
     onSelect: props.onShowShortcuts,
   })
+  if (props.onShowFirstRunGuide) {
+    actions.push({
+      label: 'Show first-run guide',
+      searchValue:
+        'Show reopen first-run guide onboarding setup checklist getting started',
+      disabled: !props.firstRunGuideHidden,
+      onSelect: props.onShowFirstRunGuide,
+    })
+  }
 
   if (props.currentSpecification) {
     const specification = props.currentSpecification

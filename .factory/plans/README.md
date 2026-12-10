@@ -6,15 +6,32 @@ honor its STOP conditions, and update your row when done.
 
 ## Execution order & status
 
-| Plan         | Title                                                                           | Priority | Effort | Depends on            | Status  |
-| ------------ | ------------------------------------------------------------------------------- | -------- | ------ | --------------------- | ------- |
-| 001 · Step 1 | Rewrite `ROADMAP.md` around UX-first milestones                                 | P1       | S      | —                     | DONE    |
-| 001 · UX1    | First green in five minutes (init, config shape, secrets, doctor, errors)       | P0       | M      | Step 1                | DONE    |
-| 001 · UX2    | Studio as the QA home → detailed in 002                                         | P1       | L      | UX1                   | See 002 |
-| 002          | Make Studio the QA home (UX2): routes, overview, Run control, New Specification | P1       | L      | 001 UX1               | DONE    |
-| 001 · UX3    | Failure to fix on one screen                                                    | P1       | M      | — (parallel with UX2) | TODO    |
-| 001 · UX4    | Configure without editing files                                                 | P1       | M      | UX1, UX2              | TODO    |
-| 001 · UX5    | Platform interaction: watch, CI, built-in authoring, MCP                        | P2       | L      | UX1                   | TODO    |
+| Plan         | Title                                                                                 | Priority | Effort | Depends on            | Status                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------- | -------- | ------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 001 · Step 1 | Rewrite `ROADMAP.md` around UX-first milestones                                       | P1       | S      | —                     | DONE                                                                                                                          |
+| 001 · UX1    | First green in five minutes (init, config shape, secrets, doctor, errors)             | P0       | M      | Step 1                | DONE                                                                                                                          |
+| 001 · UX2    | Studio as the QA home → detailed in 002                                               | P1       | L      | UX1                   | See 002                                                                                                                       |
+| 002          | Make Studio the QA home (UX2): routes, overview, Run control, New Specification       | P1       | L      | 001 UX1               | DONE                                                                                                                          |
+| 001 · UX3    | Failure to fix on one screen                                                          | P1       | M      | — (parallel with UX2) | DONE (gaps in ROADMAP)                                                                                                        |
+| 001 · UX4    | Configure without editing files                                                       | P1       | M      | UX1, UX2              | DONE (gaps in ROADMAP)                                                                                                        |
+| 001 · UX5    | Platform interaction: watch, CI, built-in authoring, MCP                              | P2       | L      | UX1                   | DONE (gaps in ROADMAP)                                                                                                        |
+| 003          | Professional product: landing page, trust, docs depth, feature gaps vs e2e            | P1       | L      | 001 UX3–UX5 (P0)      | P0, P1 (006), P2 (007), P3, P4 (008), P5 (009), P6 (010), P7 (011), R1, A1, T1, T2 DONE; M1, M2 built (copy draft); rest TODO |
+| 004          | Core gaps vs e2e: portable cache, hand-off reasons, sessions, agent loop, CI, explore | P1       | L      | 003 P0 landed         | DONE (C1–C15 built via 006–019; exit code 3 deferred; device providers deferred)                                              |
+| 005          | Studio UI on Uai registry (Radix new-york, lucide, Pickle tokens)                     | P1       | L      | 003 P0 landed         | TODO                                                                                                                          |
+| 006          | 004 C3: Setup Scenarios, session reuse, secret handles (replaces 003 P1)              | P0       | L      | 003 P0 landed         | DONE (cross-run reuse cut)                                                                                                    |
+| 007          | 004 C6: CI reporting, markdown summary, shard merge, GitLab init (replaces 003 P2)    | P1       | M–L    | 003 P0 landed         | DONE (exit code 3 deferred to C14)                                                                                            |
+| 008          | 004 C2: Step-level hand-off with named reasons (replaces 003 P4)                      | P0       | M–L    | 007 landed            | DONE (D3, D4 deferred)                                                                                                        |
+| 009          | 004 C9: Visual comparison (replaces 003 P5)                                           | P1       | M      | 006 landed            | DONE (web only)                                                                                                               |
+| 010          | 003 P6: Suite health in Studio (roadmap F6)                                           | P2       | M      | 007, 008 landed       | DONE (time window not built)                                                                                                  |
+| 011          | 004 C7: `pickle explore` with reviewed proposals (replaces 003 P7)                    | P1       | L      | 006 landed            | DONE (bug-bash D6 not built)                                                                                                  |
+| 012          | 004 C1: Portable Execution cache, `projectId`, cache modes                            | P0       | L      | 004 owner decisions   | DONE                                                                                                                          |
+| 013          | 004 C4: MCP live sessions, trace.md, `init --agent`, `pickle guide`                   | P0       | M      | —                     | DONE (web only)                                                                                                               |
+| 014          | 004 C5 + C14: change-aware run selection, flake controls, `pickle upgrade`            | P1       | S–M    | —                     | DONE (exit code 3 deferred)                                                                                                   |
+| 015          | 004 C8: OpenAI-compatible endpoints, model budgets, real key checks                   | P1       | M      | 014 landed            | DONE (budgets web only)                                                                                                       |
+| 016          | 004 C10: API checks in Gherkin                                                        | P2       | M      | 013 landed            | DONE                                                                                                                          |
+| 017          | 004 C12: `run --step` and Studio pause after step                                     | P2       | M      | 012 landed            | DONE (mobile worker does not pause)                                                                                           |
+| 018          | 004 C11: services and hooks                                                           | P2       | M      | 016 landed            | DONE                                                                                                                          |
+| 019          | 004 C13: browser provider contract                                                    | P2       | M      | 017 landed            | DONE (device providers deferred)                                                                                              |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
@@ -43,13 +60,573 @@ real application with a real model key. It is recorded as open in `ROADMAP.md`.
 - UX4 extends the Settings IA introduced in UX2.
 - Pilot (old U1/U2 real-target items, L1–L5) is gated on UX1–UX3.
 
+- 003 sequences site (M0–M2), assets (A1), trust (T1–T2), and product (P0–P7, R1) work.
+  Its P0 is plan 001 UX3–UX5; A1 screenshots wait for UX3. P1, P2, P4–P7 each get their own plan.
+
 ## Owner decisions (2026-09-24)
 
 - Pilot after UX1–UX3; UX4 config-write and UX5 MCP contracts approved; no bundled demo;
   merge web config shapes (profile shape canonical, one-time cache invalidation accepted).
+
+## Owner decisions (2026-12-05, plan 003)
+
+- D1: open source and local-first now; hosted "Pickle Cloud" later. The site shows only a
+  labelled planned card with a waitlist link (GitHub Discussions by default). H1 defines the
+  tier in its own plan.
+- D2: the home page leads with developers and coding agents. The agent surface (003 P3, which
+  includes the 001 UX5 MCP slice) is P0 and gates the landing page (M1).
+
+## 003 P0 results (2026-12-05)
+
+Delivered UX3, UX4, and UX5 in one uncommitted change set. Evidence: root lint,
+typecheck, and tests; CLI integration (41 files, 240 tests); CLI/Studio browser E2E
+(44 files, 240 passed, 2 mobile smokes skipped) against cached Chrome for Testing
+because Google Chrome is not installed locally. An independent review found no
+critical issues; its five findings were fixed (atomic manifest writes, watch stop
+signal, watcher error handling, truncated-artifact redaction, artifact identity check).
+
+Open gaps, recorded in `ROADMAP.md`: expected outcome and divergence reason are not
+in run events; watch runs are not live in Studio; `applicationRevision: git:HEAD`
+defeats cache-only CI across commits; built-in authoring and `pickle mcp` are not yet
+exercised against a real model or real agent clients; MCP implements the
+`initialize`-era protocol (up to 2025-11-25).
+
+## 003 M1 results (2026-12-05)
+
+The landing page is at `/` in `apps/docs` (`src/app/(home)/`: `page.tsx`, a `.ph`-scoped
+`home.css`, and `home-motion.tsx` for scroll reveals and the copy button). The docs stay at
+`/docs`. The hero illustration is `assets/brand/pickle-hero.webp`. The copy is a draft
+because the M0 positioning and hero have not been approved yet.
+
+The page has these sections: a hero; Built for agents (agent writes, people review, runs
+locally); a readable Gherkin Specification; review without reading test code; a run log and
+failure evidence ("Runs on its own"); a tooling grid (CLI, Specs, Init, Cloud, MCP, Review,
+Replay, Adapters); Pickle Cloud as a Planned card that points to GitHub releases; and
+"Ask your agent" with a copyable prompt.
+
+Deviations from Step 3:
+
+- The prompt installs the CLI, runs `init --yes`, and registers `pickle mcp`. It does not
+  install an agent skill, because the skill has not shipped (P3).
+- "Releases" in the nav and footer points to GitHub releases until a CHANGELOG exists (T1).
+- Step 3 parts not on this page yet: the comparison and "When to keep your current tool",
+  the FAQ, the npm/pnpm/bun/yarn install tabs, and the feature list (exports, shard,
+  compare, doctor, watch). The Studio screenshots in `assets/product/` are not used now.
+- Pickle Cloud has no prices and is described as planned and opt-in (D1). There is no
+  waitlist yet: GitHub Discussions is off for the repository, so the card points to the
+  releases page. Change the link when a waitlist exists.
+
+Several grey tokens were darkened to meet WCAG AA contrast. The page also has a skip link
+a visible focus ring, an announced "Copied" status for the prompt button, and a
+`<noscript>` style that shows all content when JavaScript is off. Lighthouse 12.8.2 on the local production build (Chrome for
+Testing): desktop scores 100 in performance, accessibility, best practices, and SEO; mobile
+scores 94 in performance (LCP 3.1 s) and 100 in the other three categories.
+
+## 003 M2 results (2026-12-05)
+
+The marketing pages share one shell in `apps/docs/src/app/(home)/layout.tsx`, which holds the
+header, the footer, and the fonts. Pages:
+
+- `/compare`: a table comparing Pickle Spec with code-first runners and hybrid agent
+  runners; "when to keep your current tool" for those two and for agent-only browsing; and
+  a "not yet" list of planned gaps taken from plan 004. Facts about other tools are dated
+  2026-12-05.
+- `/security`: what stays local, what an Adaptive run sends to the model, remote browsers,
+  what is and is not redacted, the Studio server, and outbound requests. Each claim was
+  checked against the source; the page says that step text and Outline values reach the
+  model unredacted.
+- `/changelog`: GitHub release notes (`body_html`, sanitized by GitHub), fetched at build
+  time and revalidated hourly. When GitHub cannot be reached, the page links to GitHub
+  releases instead. There is no `CHANGELOG.md` yet (T1).
+
+SEO: `sitemap.ts` (four site pages and every docs page), `robots.ts`, canonical URLs, and
+Open Graph images for the home page, the docs, and each new page (`src/lib/og-card.tsx`,
+`next/og`). `metadataBase` comes from `SITE_URL`, which falls back to localhost; set it
+where the site is deployed.
+
+`apps/docs` now declares `zod` (`catalog:`, already a root dependency) to parse the GitHub
+response, as the lint rules require.
+
+Lighthouse 12.8.2 on the local production build: `/compare`, `/security`, and `/changelog`
+score 100 in all four categories on desktop and 96–97 performance with 100 in the rest on
+mobile. A Codex (`gpt-6.2-sol`) review checked every `/security` and `/compare` claim
+against the source. It narrowed the wording about CI uploads, the scope of MCP redaction,
+outbound connections (CDP, `gh pr create --web`), which steps reach the model, and mobile
+redaction. It also nested the release-note headings under each version. All findings were
+fixed. Still open: `/docs` has no skip link, and the home entrance animation does not replay
+after client-side navigation.
+
+Found while checking claims (not fixed in M2):
+
+- GitHub private vulnerability reporting is off, so `/security` asks reporters to open an
+  issue requesting a private contact. Enable it, or add `SECURITY.md` (T1).
+- Stagehand 4.0.1 sets up an OTLP trace exporter with a placeholder endpoint that Pickle
+  Spec does not configure. It is not yet confirmed whether spans are sent. Until that is
+  confirmed, the page limits "no telemetry" to Pickle Spec's own code.
+- `guides/results.mdx` says Pickle Spec creates no runtime folders in the project, but
+  Execution plans are written under `<project>/.pickle/`.
+- Studio's non-macOS credential files are written without a restrictive file mode, and on
+  macOS the key is passed to `security` as a command-line argument.
+
+## 003 A1 results (2026-12-05)
+
+`bun run --cwd packages/cli capture:product` (source in
+`packages/cli/scripts/product-media/`) writes four Studio screenshots (1440×900 at
+2×), two CLI frames in dark and light, and a 54 s walkthrough
+(`demo-walkthrough.webm`: Gherkin → run → failure → fix → rerun → Replay only) to
+`assets/product/`. `assets/product/README.md` records how each file is made and
+what it does not prove. Two full runs produced the same file set. Before each
+screenshot and recorded scene, the script fails if the page or CLI text contains
+the temporary workspace, repository path, home directory, or user name.
+
+Deviations from Step 2:
+
+- No real Adaptive execution. The `apps/example` Specifications run through a
+  scripted fixture adapter (no model, no browser) in a temporary project. The
+  runner, Execution cache, run store, and Studio are real, so modes, cache
+  outcomes, Needs attention, and evidence are product behavior. Inference counts
+  are simulated (one per step in Adaptive). The recording has a caption overlay
+  saying so.
+- The Plan tab reads web Execution plans only, so `studio-plan.webp` uses a
+  separate web-profile project with a seeded cache entry, as the Studio E2E plan
+  fixtures do.
+- Studio is dark-only (`DESIGN.md`), so only the CLI frames have a light version.
+- The live-run screenshot shows an empty browser preview, because the fixture has
+  no browser. The queue and live Execution timeline carry the view.
+- Output is WebP (Chromium's canvas encoder) and WebM (Playwright video). No new
+  dependency. A local run needs `bunx playwright install chromium` once.
+
+The earlier hand-made `studio-specification.webp` was replaced by the generated file
+of the same name. `studio-why-it-failed.webp` is still the hand-made capture; it is
+superseded by `studio-failure.webp` and can be deleted.
+
+## 003 T1 results (2026-12-06)
+
+Added `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, three issue forms with
+`config.yml` under `.github/ISSUE_TEMPLATE/`, and `.github/pull_request_template.md`.
+`CHANGELOG.md` imports all ten GitHub releases (`v0.0.1`–`v1.5.3`, 87 entries,
+PR titles kept verbatim). GitHub private vulnerability reporting is off (checked
+with the API), so `SECURITY.md` asks reporters to open an issue that requests a
+private contact. Owner follow-ups on
+2026-12-06: `CODE_OF_CONDUCT.md` added (Contributor Covenant 2.1; reports go
+through a details-free issue or GitHub's report-content feature, since there is
+no conduct email). Release-please added in simple mode
+(`release-please-config.json`, `.release-please-manifest.json` at 1.5.3,
+`.github/workflows/release-please.yml`). Merging its release pull request creates
+the `v<x.y.z>` tag and GitHub release, then dispatches `publish.yml` on the tag,
+so publishing stays tag-driven and needs no extra token. `package.json` versions
+are still set from the tag at publish time. Still open: owner check of how GitHub
+renders the forms, and setting squash merges to use the pull request title.
+
+## 003 T2 results (2026-12-06)
+
+New docs pages: `recipes/` (test data isolation, GitHub Actions with
+`--cache-only` and JUnit, GitLab CI, preview deployments), `migration/` (from
+Cucumber.js + Playwright, Playwright Test, Cypress), `examples.mdx`, and
+`reference/support-matrix.mdx` (transcribed from `docs/capability-status.md` at
+`05540f1`; every target Unverified). The authenticated-journey recipe waits for
+sign-in reuse (004 C3). Each recipe's commands ran locally with the scripted
+product-media adapter, and each page's "Checked on" line says that hosted CI, a
+real browser, and a model were not used.
+
+Gaps found while checking recipes (documented, not fixed):
+
+- No per-run base URL option, and config does not expand environment variables;
+  preview runs need a generated config passed with `--config`.
+- The web `baseUrl` is part of the cache identity, so preview URLs always miss
+  the cache.
+- No setting for request headers or cookies (for example a preview-protection
+  bypass token).
+- `--shard` balances by local run history; shards run one after another on one
+  machine overlapped and missed Scenarios. Fresh CI runners split correctly.
+- A Replay assertion failure under `--cache-only` reported
+  `failure-kind=cache-miss` with `cache-outcome=hit` in JUnit (likely runner bug).
+- Features without a lifecycle tag still run, although `concepts/syntax.mdx`
+  says every Feature has exactly one.
+
+## Owner decisions (2026-12-05, plans 004–005)
+
+- 004 supersedes 003 product milestones P1, P2, P4, P5, P7 (mapping table in 004).
+  P0 capabilities: C1 portable cache, C2 step-level hand-off with reasons, C3 sessions,
+  C4 agent-native loop.
+- 005: Studio moves from `base-mira`/Base UI/Hugeicons to `new-york`/Radix/lucide so Uai
+  items install unchanged; keep Pickle tokens (green, dark, compact); Studio only, not
+  `apps/docs`. Dependency swap (`radix-ui`, `lucide-react` in; Base UI and Hugeicons out) approved.
 
 ## Findings considered and rejected
 
 - Durable authored plan revisions (old F4): deferred until the pilot shows cache eviction losing edits.
 - Mobile/remote-target UX: out of this plan; certification (L3) remains separate.
 - Credential-free bundled demo: superseded by `init` generating a runnable Feature against the user's own app.
+
+## 007 results (2026-12-06)
+
+Plan 007 (004 C6, replaces 003 P2) is built. It ships five changes:
+
+- `pickle report github`: writes the job summary. With `--comment` it also creates or updates one PR comment, found by a hidden marker. It skips quietly on fork PRs, missing tokens and non-PR events, and always exits 0. The `GITHUB_TOKEN` is read only by this command, never by `pickle run`.
+- `--output markdown=<path>` on `run`, `export` and `merge`. Studio's export menu has the format too.
+- `pickle merge <archive...>`: produces one run whose totals equal an unsharded run. It rejects bad input with named errors. Shard runs now record `shard`, and merged runs record `mergedFrom`. `@ignore` Scenarios now go to shard 1.
+- `pickle init --ci gitlab`. The GitHub workflow gains a job-summary step, with the PR comment step left commented out and permissions still `contents: read`.
+- Runner fix: under `--cache-only`, a clean Replay whose assertion fails is now a cache `hit` with no `failure-kind=cache-miss` and no `replay-diverged` event.
+
+Evidence (local):
+
+- Root lint, typecheck and test all pass.
+- CLI unit tests: 210 pass. CLI integration tests: 275 pass. These include `ci-reporting.test.ts`: three shard archives merge to the unsharded totals, and the stub GitHub API receives GET, POST, GET, PATCH.
+
+Not run: hosted GitHub Actions, the real GitHub API, and GitLab.
+
+Not done:
+
+- Exit code 3 waits on C14 owner approval.
+- The compare page "no PR comment" row is unchanged until this merges.
+- Merge de-duplicates a setup result that appears in several shards. It uses `isSetupAttempt` on the attempt `session` field from 006, keeps the worst state, and combines the attempts.
+
+## 006 results (2026-12-06)
+
+Plan 006 (004 C3, replaces 003 P1) is built for web execution targets, using decisions D1–D4.
+
+What it adds:
+
+- `@pickle:setup:<session>` marks one setup Scenario. `@pickle:session:<session>` marks the Scenarios that depend on it.
+  - Selecting a dependent brings in its setup.
+  - If the setup fails, its dependents are `skipped` with a message naming the setup.
+  - `--rerun --failures` picks up those skipped dependents.
+- Setups are not part of shard distribution. A setup runs in every shard that has a selected dependent.
+- Sign-in state is cookies plus localStorage. It is encrypted with AES-256-GCM under a key that lives only in memory, and lasts for one run. `sessions.<name>.maxAgeMinutes` sets an expiry; an expired session re-runs its setup.
+- Each attempt has an optional `session` field: `{name, role, outcome, trigger?}`. There is no new result state, event type, or schema version.
+- `<secret:NAME>` resolves from the environment first, then the keychain. The model sees only `%NAME%`, never through `act`, and the cache stores the name.
+- `pickle check` rejects Outline header collisions.
+- Two existing leaks are closed:
+  - MCP output now redacts secrets that are stored only in the keychain.
+  - A secret referenced by a step can no longer be used as the model API key.
+
+Evidence (local):
+
+- Root lint, typecheck and test pass.
+- CLI integration: 296 tests pass. They cover:
+  - one sign-in for three dependents, at concurrency 1 and 3;
+  - an expired session re-running its setup;
+  - a failed setup skipping its dependents, followed by a passing rerun;
+  - the canary secret absent from stdout and stderr, all six exports, import, cache entries and leases, MCP output, Studio APIs, and every file under PICKLE_HOME.
+- Web integration: the real Stagehand test on bundled Chromium confirms the model requests never contain the canary.
+
+Integration with 007:
+
+- `isFlakyResult` now means "passed after a non-passing attempt that was not a session refresh".
+- Shard merge uses `isSetupAttempt`.
+- The shard test now expects `@ignore` Scenarios in shard 1.
+
+Not done:
+
+- Step 12, sessions reused across runs. The config rejects `reuseAcrossRuns`.
+- The Studio browser test, and the E2E suite (it needs Google Chrome).
+- Generated CI workflows do not add `env:` entries for `<secret:NAME>`. The docs tell users to add them.
+- Doctor and Studio still count a step secret as a present model key.
+- A secret typed into a field that is not a password field can appear in screenshots.
+- sessionStorage and IndexedDB are not captured. Mobile is unsupported.
+
+## 003 P3 results (2026-12-06)
+
+The agent surface is built:
+
+- **MCP setup snippets for Claude Code, Cursor and Codex.** Cursor's config has no working-directory field, so its snippet uses a `sh -c 'cd …'` wrapper (POSIX shells only).
+- **`pickle init --yes`** was already non-interactive. A new integration test runs it with stdin closed and confirms it names a missing key without printing a value.
+- **Agent skill** at `skills/pickle-spec/SKILL.md`.
+- **Docs as Markdown:** `/llms.txt`, `/llms-full.txt`, and `/docs/<page>.md` for all 35 pages, built on the installed Fumadocs helpers with no new dependency.
+- **Docs page** "Use Pickle Spec with coding agents", rewritten.
+
+Evidence (local):
+
+- `mcp-example-project.test.ts` drives `pickle mcp` over stdio on a copy of `apps/example` with the scripted adapter: it lists the tools, runs, reruns failures, and replays cache-only.
+- `next build` and `next start` serve all 35 `.md` pages.
+- The skill's commands were followed by hand on a scripted fixture.
+
+Not verified:
+
+- No real agent session was recorded.
+- The client snippets were not run inside the clients themselves.
+
+Follow-ups that need owner approval:
+
+- `pickle mcp` serves only the directory it starts in. Accepting a project path or reading `CLAUDE_PROJECT_DIR` would make every client reliable, but it changes the CLI.
+- Sequential `--shard` runs on one machine can overlap, because history-based balancing shifts between shards. `pickle merge` then rejects them with `duplicate-result`. Parallel CI jobs are not affected.
+- In a fresh checkout, `bun run lint` needs `next typegen` first: run `bun run typecheck` or `docs:build` before it.
+
+## 008 results (2026-12-06)
+
+Plan 008 (004 C2, replaces 003 P4) is built using decisions D1 and D2.
+
+What it does:
+
+- **Hand-off at the failing step.** When a cached web interaction step no longer matches, Replay stops there. The earlier steps stay replayed. The model re-resolves that step and continues; it is told which steps Replay already did, and sees secret handles as names only.
+- **Never hands off:** failing assertions and `--cache-only` runs.
+- **Resume or restart (D2).** Web resumes on the current page only when no click or type already ran in that step. Otherwise it restarts in a new attempt. Mobile always restarts.
+- **Named reasons** on the attempt and on `replay-diverged`: `target-not-found`, `ambiguous-target`, `action-failed`, `end-state-mismatch`, `invalid-entry`, `missing-entry`, `gap` and `retry`.
+- **Cache write outcome** per Scenario: `saved`, `kept`, `unconfirmed`, `evicted`, `unchanged` or `not-written`. It shows in results, JUnit properties, MCP and Studio.
+- **Repairs need review (D1).** A passing repair is `unconfirmed`, with a diff, and the existing entry stays. Accept it with `--refresh-cache` or by editing in Studio's Plan view. A failing repair is `kept`, so an application regression is never healed.
+- **Studio** shows Replay stopped, the reason, the diff, and the expected outcomes the attempt did not reach.
+
+Evidence (local):
+
+- Runner and web unit tests cover each reason.
+- `step-handoff.test.ts`: in a 5-step Scenario, steps 1–2 replay, step 3 (whose selector changed) is handed off, and steps 4–5 continue. The reason is `target-not-found`, inferences are above 0, the cache write is `unconfirmed`, and the stored digest is unchanged.
+
+Deferred:
+
+- D3: one-click "accept repair" in Studio. It needs a storage change.
+- D4: a `viewport-changed` reason. It needs a cache schema bump, so bundle it with C1.
+- Not run in a browser end to end, because Chrome is not installed.
+
+## 009 results (2026-12-06)
+
+Plan 009 (004 C9, replaces 003 P5) is built using decisions D1–D4.
+
+What it does:
+
+- **Visual steps, recognized without the model:**
+  - `Then the page matches the "x" screenshot`
+  - `Then the full page matches the "x" screenshot`
+  - `Then the "<css>" element matches the "x" screenshot`
+
+  A data table sets `mask`, `threshold` and `max diff pixels`.
+
+- **Baselines** are stored at `<feature>-snapshots/<name>-<profile>.png`.
+- **`pickle run --update-snapshots` and `--ignore-snapshots`.** Using both exits 2.
+- **Comparison** is done by a built-in PNG decoder and pixel diff, with no new dependency.
+- **Incompatible baselines** are explained: a different size, device scale or platform. A different browser version only adds a note.
+- **A missing baseline** fails the step and keeps the actual image.
+- **Studio** has a diff card with "Accept new baseline". The accept API writes only inside the project, only from that run's artifacts, and only PNG files.
+- **MCP** exposes visual failures.
+- **Replay** caches the visual step as `match-screenshot` with no model calls. A mismatch never falls back to Adaptive.
+
+Evidence (local):
+
+- Real bundled-Chromium tests cover: identical, changed region (diff artifact), masked region, update, ignore, and incompatible.
+- A CLI subprocess test covers the flow end to end, including Studio accept.
+- Studio API tests cover the path-safety refusals.
+
+Limits:
+
+- Web only. Mobile and custom adapters refuse visual steps.
+- English wording only.
+- No anti-aliasing detection.
+- Screenshots over 40 megapixels are refused.
+- The Studio card has not been checked visually in a browser.
+
+## Combined check after merging 003 P3, 008, 009 (2026-12-06)
+
+On the merged branch:
+
+- Root lint, typecheck and test pass: spec 71, runner 318, web 173, cli 234, studio 242, mobile 50.
+- CLI integration: 310 pass, plus confidentiality 1.
+- Web integration: 15 pass, 2 skipped guard tests.
+- Docs `verify:content` passes.
+
+## 010 results (2026-12-06)
+
+Plan 010 (003 P6) adds a **Suite health** section to the Studio Runs page, built with decisions D1–D4.
+
+It shows:
+
+- Pass rate, by results and by runs.
+- Flake rate, using the shared `isFlakyResult` rule.
+- Median and p95 duration, per run and per Scenario.
+- Cache hit rate. It counts lookups only, and lists the excluded attempts by kind.
+- Inferences.
+- Measured cost, which is always "Not recorded": runs store no token or cost data.
+
+How it counts:
+
+- Every figure states its denominator. Missing data shows as "—" with a reason, never 0.
+- Window: the last 10, 20 or 50 finished runs.
+- Filters: Suite and Target.
+- A shard run listed in a merged run's `mergedFrom` is folded into that merged run, so it is not counted twice.
+- Exploration and finding confirmation runs (011) are excluded.
+- Details list the slowest, flakiest and highest-inference Scenarios.
+
+It is served by `GET /api/history/health`.
+
+Limits:
+
+- The store writes `inferenceCount: 0` and `uncacheable` when an adapter reports nothing. For current runs, "not recorded" therefore cannot be told apart from a real 0. Fixing that needs a schema change.
+- D5 (a read-only MCP `suite_health` tool, recommended) and D6 (a revision filter) are not built.
+
+## 011 results (2026-12-06)
+
+Plan 011 (004 C7, replaces 003 P7) adds `pickle explore [goal] --profile <p> [--session] [--max-steps] [--timeout] [--allow-remote]`.
+
+What it does:
+
+- Runs the agent against the app without a Specification.
+- Records each finding (severity, reproduction steps, screenshot) on a persisted run, marked `exploration: {role}`.
+- In Studio's Findings view, each finding can be proposed as a Scenario. The proposal is only written to the project through the existing reviewed document save.
+- A confirmation run marks the finding `confirmed` or `not-reproduced`.
+- MCP has a read-only tool, `get_exploration_findings`.
+
+Safety:
+
+- A base URL that is not local exits 2 unless `--allow-remote` is given.
+- Irreversible-looking actions are always blocked.
+- With `--allow-remote`, form submits are blocked too.
+- If an action leaves the app's origin, exploration returns to the base URL.
+
+Storage:
+
+- The run index schema went from 5 to 6; it is rebuilt automatically.
+- The new `exploration` field is optional on runs, manifests and summaries.
+- Exploration runs are excluded from latest results, `report github`, shard durations and suite health.
+
+Evidence (local, with no model and no network):
+
+- `explore.test.ts` uses a local shop with a planted bug. The finding is saved and `features/` is unchanged.
+- The proposal writes nothing.
+- The confirmation run fails, so the finding is `confirmed`. After the bug is fixed it is `not-reproduced`.
+- Only the reviewed save writes the file.
+- A remote URL exits 2.
+
+Not done:
+
+- `--changed-since` (D1).
+- Starting exploration from MCP or Studio (D4).
+- Bug-bash mode (D6).
+- A run of the real Stagehand `exploreTurn` against a live model.
+
+## Combined check after merging 010 and 011 (2026-12-06)
+
+- Root lint, typecheck and test pass: runner 340, cli 240, studio 267, web 181, spec 71, mobile 50.
+- Web integration: 15 pass, 2 skipped.
+- `verify:content` passes.
+- CLI integration: 322 of 323 passed in the full run. The failure was a 15 s timeout in `workspace.test.ts`, at a host load average of about 11.
+  - Rerunning that file alone: the first rerun hit 2 timeouts; the second passed all 52 tests.
+  - The tests time out under load. Re-check on an idle machine or in CI.
+
+## 010 and 011 follow-ups (2026-12-06, owner approved)
+
+- **010 D5:** a read-only MCP tool, `suite_health`. It takes `runs` (10/20/50) and optional `suite`, `profile` and `revision`, and returns the same denominators as Studio. Its output goes through MCP redaction.
+- **010 D6:** a revision filter in the runner query, `GET /api/history/health?revision=`, the Studio "Revision" menu and the MCP tool.
+  - It matches `applicationRevision` exactly.
+  - Runs with no recorded revision are excluded.
+  - The menu is disabled with "None recorded" when no run has a revision.
+  - Without the filter, the figures are unchanged.
+  - The time-range window was not built.
+- **011 D1:** `pickle explore --changed-since <ref>`.
+  - It collects `git diff --name-only <ref>...HEAD` plus uncommitted and untracked files.
+  - Up to 50 names (never file content) go to the model as a focus hint, not a limit.
+  - Option-like or invalid refs exit 2.
+  - The run records only `changedSince: {ref, pathCount}`.
+  - It is listed on `/security`.
+- **011 D4:** an "Explore…" dialog in Studio, and a `start_exploration` MCP tool. Both go through one shared start path.
+  - The run starts only after an explicit confirmation (`confirm: true`).
+  - The model-call budget is shown.
+  - Local URLs only, with no remote override; `--allow-remote` is CLI-only.
+  - One exploration at a time per project, enforced by a lock that is taken over when its owning process is gone.
+  - In Studio, starting fails with 409 while another run is active.
+- **Evidence:** on the merged branch, root lint, typecheck and test pass (runner 348, cli 251, studio 281, web 182). CLI integration passes all 60 files, with no timeouts at load ~5.
+- **Limits:**
+  - A plain CLI `pickle explore` does not take the lock.
+  - `POST /api/runs` still has no server-side guard against concurrent runs.
+  - The Findings view does not show `changedSince`.
+  - The Studio UI is covered by static-render and route tests only.
+
+## 003 R1 results (2026-12-08)
+
+R1 is built. Owner decision applied by the coordinator: no network call unless the user opts in.
+
+What changed:
+
+- **`pickle doctor`** now always prints the CLI version, the Bun version and the platform offline, as its first line.
+- **`pickle doctor --check-updates`** sends one GET to the npm registry for the `@pickle-spec/cli` `latest` tag.
+  - It honors `npm_config_registry`, has a 3 s timeout and never retries.
+  - It never changes the exit code. An outdated version is a warning with the install command and a link to the CHANGELOG; any failure shows as "skipped" with a reason.
+  - MCP `check_readiness` cannot opt in.
+  - The request is listed on `/security`.
+- **Release notes.** `release-please-config.json` gains an `upgrade` type, so an "Upgrading" section comes after ⚠ BREAKING CHANGES and before Added/Changed/Fixed.
+  - Authors write `upgrade:` lines in a `BEGIN_COMMIT_OVERRIDE` block in the PR body. CONTRIBUTING, the PR template and `docs/releasing.md` explain how.
+  - The release manager adds "No upgrade steps." when a release has none.
+  - The PR template must not contain the literal marker, because release-please reads it anywhere in the PR body.
+- **CHANGELOG.** Every past release now has an Upgrading section, derived from tag diffs:
+  - 0.0.2: rename to the `pickle` binary, new default model.
+  - 1.0.0: `stagehand` became `browser`, concurrency 3.
+  - 1.1.0: the `@pickle-spec/cli` package, `pickle.config.jsonc`, and Feature state tags (`pickle migrate`).
+  - 1.5.0: Bun 1.4.2 or newer.
+  - Every other release says "No upgrade steps."
+- **Draft upgrade notes for the next release** (plans 006–011) are in `docs/releasing.md`. Two items there are marked "confirm before release".
+
+Evidence (local):
+
+- Doctor unit tests: 41 pass.
+- `doctor-update-check.test.ts`: 3 pass, against a local registry stub. Without the flag it makes zero requests.
+- The release notes were rendered with release-please 17.12.0 in a scratch directory, and the config validates against its schema.
+- Nothing ran against GitHub or npm.
+
+Limits:
+
+- The baseline commits are not Conventional Commits, so the next release entry needs a Conventional PR that carries the draft `upgrade:` lines.
+- `packages/cli/package.json` says 1.0.2, so a dev checkout reports itself as outdated.
+
+### Blocker found while verifying R1 (commit `513ede6`)
+
+`513ede6` bumped `next` 16.3.3 → 16.4.5 and `@tanstack/react-start` 1.168.49 → 1.168.60. Re-resolving the lockfile broke HEAD in two ways. This was reproduced on a clean checkout of `513ede6` without R1.
+
+1. **zod `^4` resolved to 4.6.6**, while Stagehand 4.0.1 pins zod 4.4.3. This causes 9 type errors in `packages/web`, at `stagehand-automation.ts` and `web-authoring-model.ts`. Pinning the catalog zod to `4.4.3` fixes all 9 (checked in a scratch worktree).
+2. **The Studio build fails.** `@tanstack/router-core` gets a nested `seroval-plugins@1.9.0`, which imports `seroval/validator` and `seroval/shared`. The hoisted `seroval` is 1.6.11, which has neither.
+   - It fails 3 `built-in-author` unit tests, and 11 integration tests (explore and secret-handle confidentiality) that start Studio.
+
+Not fixed: this is a dependency decision for the owner.
+
+**Resolved (2026-12-08, owner: "fix zod, without vulnerabilities").**
+
+- **zod:** pinning zod to 4.4.3 was rejected, because zod <4.6.6 has GHSA-mrhx-c7xc-m3w5 (high). Instead, the root `package.json` now sets the catalog `zod` to `^4.6.6` and adds `"overrides": { "zod": "^4.6.6" }`. The lockfile now holds a single zod 4.6.6, including Stagehand's copy.
+- **Studio:** the Studio failures came from the commit bumping `@tanstack/react-start` to 1.168.60 without its matching `@tanstack/react-router`. Two router copies meant `router` was null in `HeadContent`, nested `seroval-plugins@1.9.0` came in, and server functions had type errors. `packages/studio` now uses `@tanstack/react-router` 1.170.41. That leaves one router, one router-core, and `seroval` with `seroval-plugins` at 1.9.0, with no seroval override.
+- **Checks after the fix:**
+  - root lint, typecheck and test pass;
+  - CLI integration: 361 tests plus confidentiality 1;
+  - web integration: 15 pass, 2 skipped, including real Stagehand on bundled Chromium with zod 4.6.6;
+  - Studio build and docs `verify:content` pass.
+- **`bun audit`:** nothing flagged for zod, seroval, TanStack or Next. 47 advisories remain, all already present at `9f4d54c`:
+  - `oxfmt` 0.60.0 → `tinypool` 2.1.0 (2 critical; first listed under vitest by mistake) and `vitest` 5.0.0 → `@vitest/mocker`;
+  - `monaco-editor` → `dompurify` 3.4.8;
+  - `agent-device` → `@limrun/api` → `undici` 7.24/7.29;
+  - `@cucumber/messages` → `uuid` 9/10;
+  - `minimatch` 10.2.6.
+
+**Vitest and tinypool fixed (2026-12-08, owner: "fix vitest").**
+
+- **Vitest.** The catalog `vitest` goes from 5.0.0 to 5.0.5, the latest patch on 5.0. This fixes GHSA-qxg6-89mg-rqv8 and GHSA-xp26-3454-mjgp in `@vitest/mocker`. It stays on 5.0 because the test scripts use experimental vitest flags. The guard in `scripts/verify-vitest-migration.ts` now expects 5.0.5. The runner peer range `^5.0.0` is unchanged.
+- **tinypool.** The 2 critical advisories (GHSA-5gmw-xhrv-c9v3 and GHSA-85c8-ppgw-ccpr) come from `oxfmt` 0.60.0, which pins `tinypool` 2.1.0. A root override, `"tinypool": "^2.2.0"`, replaces it. Upgrading `oxfmt` to 0.70 or later instead would risk reformatting the repo. The formatter still passes `--check` on all files.
+- **Checks:**
+  - root lint, typecheck and test pass;
+  - CLI integration: 361 tests plus confidentiality 1;
+  - web integration: 15 passed, 2 skipped;
+  - mobile integration: 10;
+  - docs `verify:content` passes.
+- **`bun audit`:** 43 advisories remain (11 high, 21 moderate, 11 low), none critical:
+  - `undici`, through `agent-device` → `@limrun/api`;
+  - `dompurify`, through `monaco-editor`;
+  - `uuid`, through `@cucumber/messages`;
+  - `minimatch`.
+
+## Owner decisions (2026-12-08, plan 004 build)
+
+- Build every remaining 004 capability, including P2 (C10–C14).
+- C1 cache key: an explicit `projectId` in config. `init` writes one; projects
+  without it keep the per-checkout key, so different applications never share entries.
+- C14: exit code 3 for infrastructure-only failures stays deferred.
+- No new dependencies; C8 OpenAI-compatible endpoints needed none.
+
+## 004 build results (2026-12-09)
+
+Eight executors built 012–019 in separate worktrees (at most three at a time); each
+branch was merged into `t3/plan-product-maturity` in turn, with the full check
+suite rerun after each merge. Integration fixes made during merging:
+
+- C8 × C4: the budgeted automation forwards `accessibilitySnapshot` (no model call).
+- C8 × C13: model key rules keep C8's OpenAI-compatible handling and select
+  Browserbase by provider id; doctor runs both provider and model checks; Studio
+  authoring launches through the provider registry with C8's model client.
+- C1 × C5, C10 × C1, C12 × C10, C11 × C12: additive conflicts in run options,
+  the runner input, and the CLI reference, resolved by keeping both sides.
+
+Not run anywhere: Google Chrome E2E (no Chrome on the build machine), hosted CI,
+real model providers, real Browserbase, physical devices.

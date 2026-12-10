@@ -95,7 +95,7 @@ function TimelineLabelEntry(
       <Button
         type="button"
         variant="ghost"
-        aria-label={`${props.entry.kind} ${props.entry.title}, ${relativeTimeLabel(props.entry.startedAt, props.attemptStartedAt)}`}
+        aria-label={`${props.entry.kind} ${props.entry.title}${props.entry.message ? `: ${props.entry.message}` : ''}, ${relativeTimeLabel(props.entry.startedAt, props.attemptStartedAt)}`}
         aria-pressed={selected}
         data-timeline-entry-id={props.entry.id}
         data-timeline-index={props.entryIndex}
@@ -121,11 +121,19 @@ function TimelineLabelEntry(
             {props.entry.title}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-[0.625rem] text-muted-foreground">
-            <span className="truncate">{props.entry.kind}</span>
+            <span className="shrink-0">{props.entry.kind}</span>
             <span aria-hidden="true">·</span>
             <span className="shrink-0 font-mono tabular-nums">
               {relativeTimeLabel(props.entry.startedAt, props.attemptStartedAt)}
             </span>
+            {props.entry.message ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="min-w-0 truncate text-foreground">
+                  {props.entry.message}
+                </span>
+              </>
+            ) : null}
           </span>
         </span>
         {props.entry.causal ? (

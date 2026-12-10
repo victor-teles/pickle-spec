@@ -22,9 +22,27 @@ a trusted network.
 
 Studio shows the setup checks blocking the first run and starts one Scenario at a time. Complete the [web quick start](/docs/web/quick-start) or [native setup](/docs/native) to configure a target and add a meaningful assertion.
 
+Each blocked check links to the Settings field that fixes it. For example, **Add a model key** opens **Settings → Credentials** with the key field focused. If you dismiss the first-run card, select **Show first-run guide** in the command palette to bring it back.
+
+## Configure the project in Settings
+
+Settings edits `pickle.config.ts` in place. Studio changes only the values you save and keeps comments, blank lines, and the rest of the file as written. It can change a value only when the value is a plain literal, such as `'http://localhost:3000'`, in the object that the file exports by default. If a value is computed by code, such as `process.env.PREVIEW_URL ?? 'http://localhost:3000'`, or its object uses a spread, Studio does not save the change and tells you to edit `pickle.config.ts` directly. The sections appear in this order:
+
+| Section         | What you can change                                                                                                                                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Target & app    | Each execution target profile's id, adapter, and capabilities. For a web profile: **Base URL** (`web.baseUrl`) and **Model** (`web.browser.modelName`). The top-level `server` start command, ready URL, and reuse setting. |
+| Credentials     | Model keys. Pick the provider, enter the key, and select **Save key**. **Test key** sends one short request to each configured model, like `pickle doctor --check-model`, and your provider bills it.                       |
+| Suites          | Named selections for `pickle run --suite` and the Run menu.                                                                                                                                                                 |
+| Repository      | Stage and commit local changes. Studio never pushes.                                                                                                                                                                        |
+| Execution cache | Inspect local cache revisions and clear them after confirmation.                                                                                                                                                            |
+
+Studio stores a key in the macOS Keychain, or in `~/.pickle/credentials` on other platforms, under the variable the provider reads, such as `ANTHROPIC_API_KEY`. `pickle.config.ts` stores only a `secrets` reference. Studio shows whether a key is present and never displays or logs its value. `pickle run` and `pickle doctor` use the stored key.
+
+If `pickle.config.ts` changes on disk after Studio loaded it, Studio does not overwrite it. It reloads the current settings and asks you to review them and save again. A configuration that still uses a top-level `web` block must be converted with `pickle migrate` before Studio can edit the web target.
+
 ## Create a Specification
 
-Select **New Specification** in the Specifications sidebar, in the command palette, or on the first-run card of an empty project. Enter a name, choose a template, and confirm the path. Studio writes the Feature file to your project. The path must match the `specifications` setting in `pickle.config.jsonc`.
+Select **New Specification** in the Specifications sidebar, in the command palette, or on the first-run card of an empty project. Enter a name, choose a template, and confirm the path. Studio writes the Feature file to your project. The path must match the `specifications` setting in `pickle.config.ts`.
 
 | Template      | Starts with                                                                               |
 | ------------- | ----------------------------------------------------------------------------------------- |
@@ -32,7 +50,33 @@ Select **New Specification** in the Specifications sidebar, in the command palet
 | Sign-in check | Sign in with credentials that environment variables name, then check the signed-in state. |
 | Blank         | One Scenario without steps. Add an outcome before you run it.                             |
 
-When the project configures AI authoring, **Describe it** proposes Gherkin from a prompt. Studio shows the proposal as a diff and writes it as a draft only after you accept it.
+### Propose a Specification with AI
+
+**Describe it** in **New Specification** proposes a new Specification from a request. **Propose change** in the editor proposes a change to the open Specification. Both work without project extensions: Studio uses the model of the first web execution target profile in `pickle.config.ts` (`web.browser.modelName`) and the same API key as web runs (`web.browser.modelApiKey`, the provider environment variable, or a key saved in **Settings → Credentials**).
+
+Proposals are review-before-write:
+
+- Studio shows every proposal as a diff. Nothing is written until you select **Accept proposal**. A new Specification is written in the `draft` state.
+- The built-in author checks the proposal with the same parsing and metadata rules as `pickle check`. If the model returns Gherkin that does not pass, the proposal fails with the parse error and nothing is written.
+- With the built-in author, a proposed change must keep every existing `Then` step and its arguments. A proposal that removes or rewrites an assertion fails. Edit those steps in the editor yourself if the change is intended.
+
+If the model has no API key, the proposal fails and names the key to add. **New Specification** also links to **Settings → Credentials**. Run `pickle doctor` to check the setup.
+
+The built-in author sends only the following to the model provider:
+
+| Data                   | Source                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Request                | The text you enter in Studio.                                                                                      |
+| Gherkin language       | `language` in `pickle.config.ts` (default `en`).                                                                   |
+| Application base URL   | `web.baseUrl` of the profile, origin and path only. User name, password, query, and fragment are removed.          |
+| Existing titles        | Feature titles of up to 100 project Specifications.                                                                |
+| Existing step phrasing | Up to 300 distinct step lines (keyword and text) from project Specifications, so the proposal reuses your wording. |
+| Current Specification  | The editor source, only for **Propose change**.                                                                    |
+| Fixed instructions     | Rules for Gherkin output: one Feature, no `@pickle:id` tags, keep existing tags and assertions.                    |
+
+Studio never sends API keys, stored credentials, `.env` contents, other configuration values, or application pages. The model runs through Stagehand, as in Adaptive web runs, on an empty headless browser page. With `web.browser.environment: "browserbase"`, that browser runs in Browserbase.
+
+To use a different author, provide `authorSpecification` in `pickle.extensions.ts`. It takes precedence over the built-in author. See [Custom adapters](/docs/extending/custom-adapters#custom-specification-authoring).
 
 ## Read and run a Specification
 
@@ -43,9 +87,25 @@ The Run control stays in the action bar. Its main button runs the selected Scena
 - **Run failed only** reruns the failures from the last Test run.
 - **Replay only** replays cached steps without the model. Scenarios without a usable cache fail.
 - **Refresh cache and run** runs with the model and saves a fresh cache.
-- **Run suite** runs a suite from `pickle.config.jsonc`.
+- **Run suite** runs a suite from `pickle.config.ts`.
 
 When a run is blocked, the Run button is disabled and the reason appears below it, with a link to the Settings section that fixes it.
+
+## Pause a running Test run
+
+While a run is active, **Pause after step** appears next to **Cancel test run**
+in the Specification header and on the run page. Studio lets the steps that are
+running finish, then holds every Scenario before its next step, so you can look
+at the application. The status next to the button changes from "Pausing after
+the current step" to "Paused before the next step". Select **Resume test run**
+to continue. Paused time does not count toward timeouts and does not change
+results.
+
+Pause controls the run itself. **Follow** only controls whether the evidence
+view jumps to the newest step; turning it off does not stop the run. Adapters
+that run a whole Scenario at once, such as the mobile adapters, finish the
+Scenario before they pause. In the terminal, use
+[`pickle run --step`](/docs/guides/running-tests#step-through-a-run).
 
 ## Edit a Specification
 
@@ -67,3 +127,37 @@ Press `?` to show this list in Studio.
 Use a Scenario's **Plan** view to inspect cached operations and edit supported web action locators. Read [Execution plans](/docs/guides/execution-plans) before saving a change.
 
 Studio reads your local project and run history. It shows execution mode and cache outcomes with results, offers Cache refresh and Replay only in the Run menu, and keeps cache inspection and clearing under Settings. Read [Adaptive execution and Replay](/docs/guides/replay) for cache behavior and [Test runs and exports](/docs/guides/results) for storage and retention.
+
+## Suite health
+
+The **Runs** page shows **Suite health** between the active runs and the run history. Suite health reads the newest finished Test runs in local history: the last 10, 20 (the default), or 50. Use **Suite** and **Target** to measure one suite or one execution target profile. Runs that are still in progress are not counted. Exploration and finding confirmation runs are not counted either.
+
+Each figure names its denominator. A figure without data shows **—** and a reason. Studio never shows missing data as 0.
+
+| Figure            | Measures                                                                                       | Denominator                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Pass rate         | Test results that passed, flaky passes included. Also shows how many runs passed.              | Executed Test results: passed, failed, and infrastructure error.                    |
+| Flake rate        | Test results that passed only after a retry. A session refresh is not a retry.                 | Executed Test results.                                                              |
+| Run duration      | Median and p95 time from run start to run finish.                                              | Counted runs.                                                                       |
+| Scenario duration | Median and p95 Test result duration, from the first attempt start to the final attempt finish. | Executed Test results.                                                              |
+| Cache hit rate    | Attempts that replayed a complete cached path. Partial hits are shown next to it.              | Cache lookups: attempts with a `hit`, `partial-hit`, `miss`, or `fallback` outcome. |
+| Inferences        | Model inferences over all attempts, retries included, and the mean per run.                    | Runs that record an inference count.                                                |
+| Measured cost     | Not recorded. Test runs do not record token usage or cost.                                     | None.                                                                               |
+
+Skipped and cancelled Test results are counted, listed, and left out of the rates. A cache lookup excludes `refresh` attempts (the run bypassed the cache on purpose) and `uncacheable` attempts. A common uncacheable reason is a step whose action or assertion Pickle cannot repeat deterministically. Studio lists each exclusion with its count. A complete Replay records 0 inferences, and Studio shows that 0.
+
+A merged run from `pickle merge` replaces its shard runs, so each Test result counts once. A shard run without a merged run counts as its own run, and Studio says how many such runs the window holds. An imported run counts like a run made on this machine.
+
+Select **Scenario and run details** for the slowest Scenarios, the flakiest Scenarios, the Scenarios with the most inferences, and one row per counted run.
+
+The Runs table counts inferences from each result's final attempt. Suite health counts every attempt, so the two can differ for runs with retries.
+
+### Filter by application revision
+
+Use **Revision** to measure one build of the application under test. The menu lists the `applicationRevision` values that runs in the window record, newest first. Studio shows a commit hash as its first 7 characters and other revisions in full.
+
+- With a revision selected, Suite health reads the newest 10, 20, or 50 finished runs that recorded that exact revision. Runs that recorded no revision are left out.
+- The menu is disabled and reads **None recorded** when no run in the window records a revision.
+- A merged run from `pickle merge` uses its own `applicationRevision`. `pickle merge` accepts only shard runs that share one revision, so a merged run and its shard runs always match.
+
+Coding agents can read the same figures with the [MCP tool](/docs/guides/coding-agents#what-the-server-exposes) `suite_health`.

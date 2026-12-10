@@ -11,6 +11,7 @@ import {
   unavailable,
 } from '../../server/http'
 import type { StudioAuthoringGateway } from '../project/project.contracts'
+import { isAuthoringSetupError } from './authoring-setup-error'
 import { DocumentConflictError, type SpecificationWorkspace } from './documents'
 import { gherkinDiagnostics } from './gherkin-diagnostics'
 
@@ -115,6 +116,12 @@ async function proposeDocument(
       }),
     )
   } catch (error) {
+    if (isAuthoringSetupError(error)) {
+      return Response.json(
+        { code: error.code, message: error.message },
+        { status: 412 },
+      )
+    }
     return requestError(error)
   }
 }

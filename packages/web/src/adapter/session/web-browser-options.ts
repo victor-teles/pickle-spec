@@ -2,8 +2,9 @@ import type { OpenSessionInput } from '@pickle-spec/runner'
 import { requiredValue } from '../../required-value'
 import {
   type BrowserOptions,
+  browserProviderId,
   defaultModelName,
-  resolveBrowserConnection,
+  openAICompatibleModelPrefix,
   type WebAdapterOptions,
 } from '../configuration/web-options'
 
@@ -21,31 +22,72 @@ const providerApiKeyEnvNames = new Map(
   }),
 )
 
+/** Model providers with known API key variables, in display order. */
+export function modelApiKeyProviders(): { id: string; variables: string[] }[] {
+  return [...providerApiKeyEnvNames].map(([id, variables]) => ({
+    id,
+    variables: [...variables],
+  }))
+}
+
 /** Environment variables that can hold the API key for a `provider/model` name. */
 export function modelApiKeyEnvNames(modelName: string | undefined): string[] {
   const provider = requiredValue((modelName ?? defaultModelName).split('/')[0])
   return providerApiKeyEnvNames.get(provider) ?? []
 }
 
-function missingModelApiKeyMessage(modelName: string | undefined): string {
-  const envNames = modelApiKeyEnvNames(modelName)
-  const model = modelName ?? defaultModelName
+/**
+ * The model a profile uses, as people see it: the `provider/model` name, or
+ * `openai-compatible/<name>` for `web.browser.model`. Never includes a URL.
+ */
+export function browserModelLabel(browser: BrowserOptions | undefined): string {
+  if (browser?.model)
+    return `${openAICompatibleModelPrefix}${browser.model.name}`
+  return browser?.modelName ?? defaultModelName
+}
+
+/**
+ * Variables that can hold the profile's model key. An OpenAI-compatible
+ * endpoint names its own variable with `apiKeyEnv`.
+ */
+export function browserModelApiKeyEnvNames(
+  browser: BrowserOptions | undefined,
+): string[] {
+  if (browser?.model) {
+    return browser.model.apiKeyEnv ? [browser.model.apiKeyEnv] : []
+  }
+  return modelApiKeyEnvNames(browser?.modelName)
+}
+
+/** False for an OpenAI-compatible endpoint without `apiKeyEnv`, such as local Ollama. */
+export function browserModelNeedsApiKey(
+  browser: BrowserOptions | undefined,
+): boolean {
+  return !browser?.model || browser.model.apiKeyEnv !== undefined
+}
+
+function missingModelApiKeyMessage(browser: BrowserOptions): string {
+  const envNames = browserModelApiKeyEnvNames(browser)
+  const model = browserModelLabel(browser)
   if (envNames.length === 0) {
     return (
       `Model "${model}" requires an API key. ` +
       'Set web.browser.modelApiKey, or store the key with pickle studio → Settings → Credentials.'
     )
   }
+  const alternative = browser.model
+    ? 'or store the key under that name with pickle studio → Settings → Credentials.'
+    : 'or set web.browser.modelApiKey.'
   return (
     `Model "${model}" requires an API key. ` +
-    `Set ${envNames.join(' or ')} in the environment or .env, or set web.browser.modelApiKey.`
+    `Set ${envNames.join(' or ')} in the environment or .env, ${alternative}`
   )
 }
 
 function modelApiKey(browser: BrowserOptions | undefined): string | undefined {
   const configured = browser?.modelApiKey?.trim()
   if (configured) return configured
-  for (const name of modelApiKeyEnvNames(browser?.modelName)) {
+  for (const name of browserModelApiKeyEnvNames(browser)) {
     const value = process.env[name]?.trim()
     if (value) return value
   }
@@ -58,7 +100,7 @@ interface ResolveBrowserOptionsInput {
   requiresInference: boolean
 }
 
-function resolveBrowserOptions({
+export function resolveBrowserOptions({
   browser,
   requireProviderApiKey,
   requiresInference,
@@ -70,10 +112,12 @@ function resolveBrowserOptions({
   if (
     requireProviderApiKey &&
     requiresInference &&
-    resolveBrowserConnection(resolvedBrowser).kind !== 'browserbase' &&
+    browserModelNeedsApiKey(resolvedBrowser) &&
+    (resolvedBrowser.model !== undefined ||
+      browserProviderId(resolvedBrowser) !== 'browserbase') &&
     !resolvedBrowser.modelApiKey
   ) {
-    throw new Error(missingModelApiKeyMessage(resolvedBrowser.modelName))
+    throw new Error(missingModelApiKeyMessage(resolvedBrowser))
   }
   return resolvedBrowser
 }

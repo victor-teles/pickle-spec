@@ -22,6 +22,8 @@ const requiredPages = [
   'content/docs/guides/running-tests.mdx',
   'content/docs/guides/replay.mdx',
   'content/docs/guides/results.mdx',
+  'content/docs/guides/ci.mdx',
+  'content/docs/guides/coding-agents.mdx',
   'content/docs/extending/custom-adapters.mdx',
   'content/docs/contributing/development.mdx',
   'content/docs/contributing/packages.mdx',
@@ -33,12 +35,23 @@ for (const page of requiredPages) {
   }
 }
 
+// Site routes that docs pages may link to, outside the docs content.
+const siteRoutes = new Map([
+  ['/llms.txt', 'src/app/llms.txt/route.ts'],
+  ['/llms-full.txt', 'src/app/llms-full.txt/route.ts'],
+])
+for (const routeFile of siteRoutes.values()) {
+  if (!(await Bun.file(resolve(docsRoot, routeFile)).exists())) {
+    throw new Error(`Missing site route: ${routeFile}`)
+  }
+}
+
 const contentRoot = resolve(docsRoot, 'content/docs')
 for await (const page of new Bun.Glob('**/*.mdx').scan(contentRoot)) {
   const content = await Bun.file(resolve(contentRoot, page)).text()
   for (const match of content.matchAll(/\]\(([^)]+)\)|href="([^"]+)"/g)) {
     const href = (match[1] ?? match[2])?.split('#')[0]
-    if (!href || /^https?:/.test(href)) continue
+    if (!href || /^https?:/.test(href) || siteRoutes.has(href)) continue
     const target = href.startsWith('/docs')
       ? resolve(contentRoot, `.${href.slice(5)}`)
       : resolve(contentRoot, dirname(page), href)
@@ -69,7 +82,7 @@ const quickStart = await Bun.file(
 ).text()
 for (const requiredText of [
   'pickle init',
-  'examples/web-quick-start/pickle.config.jsonc',
+  'examples/web-quick-start/pickle.config.ts',
   'examples/web-quick-start/features/example.feature',
   'npx pickle doctor',
   'npx pickle run',
@@ -81,9 +94,9 @@ for (const requiredText of [
 }
 
 const exampleConfig = await Bun.file(
-  resolve(docsRoot, 'examples/web-quick-start/pickle.config.jsonc'),
+  resolve(docsRoot, 'examples/web-quick-start/pickle.config.ts'),
 ).text()
-if (!exampleConfig.includes('"executionTargetProfiles"')) {
+if (!exampleConfig.includes('executionTargetProfiles:')) {
   throw new Error(
     'Web quick-start config must use named execution target profiles',
   )

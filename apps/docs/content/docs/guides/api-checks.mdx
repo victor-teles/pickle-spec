@@ -1,0 +1,144 @@
+---
+title: API checks
+description: Send HTTP requests and check status codes, JSON values, and JSON Schemas in the same Test run, with no model call and no browser.
+---
+
+API steps send HTTP requests and check the responses from a Specification. Pickle Spec runs them itself: they never call a model, never count inference, and never open a browser. A Scenario made only of API steps runs without launching a browser or a device. A web Scenario can mix API steps with browser steps, for example to create data over HTTP and then check it in the page.
+
+## Write API steps
+
+Requests and request headers are `Given` or `When` steps. Response checks are `Then` steps (or `And`/`But` after them). All phrasings are English.
+
+```gherkin
+Scenario: The catalog lists items
+  Given the request header "Authorization" is "Bearer <secret:API_TOKEN>"
+  When I send a GET request to "/api/items"
+  Then the response status is 200
+  And the response body matches the "item-list" schema
+  And the response JSON at "items[0].name" is "Pickle"
+  And the response JSON at "count" is 1
+  And the response body contains "Pickle"
+```
+
+### Requests
+
+```gherkin
+When I send a GET request to "/api/items"
+When I send a POST request to "/api/items"
+  """
+  { "name": "Pickle", "price": 3 }
+  """
+```
+
+- Methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS`.
+- The doc string is the request body. A body that is valid JSON is sent with `content-type: application/json` unless a header step sets another type. `GET` and `HEAD` requests cannot have a body.
+- Each request replaces the previous response. Checks always read the latest response.
+- Redirects are not followed: a `3xx` response is the response. Check it with `Then the response status is 302`.
+- A request that gets no answer within 30 seconds, or a response body larger than 5 MB, fails the step. The step and Scenario timeouts also apply.
+
+### Request headers
+
+```gherkin
+Given the request header "Accept" is "application/json"
+And the request header "Authorization" is "Bearer <secret:API_TOKEN>"
+```
+
+A header step applies to every following request of the Scenario. A later step with the same header name replaces the value.
+
+### Response checks
+
+| Step                                               | Passes when                                                  |
+| -------------------------------------------------- | ------------------------------------------------------------ |
+| `the response status is 200`                       | The status code is exactly 200.                              |
+| `the response status is 2xx`                       | The status code is from 200 to 299 (any class from 1xx–5xx). |
+| `the response JSON at "items[0].name" is "Pickle"` | The JSON value at the path is the string `Pickle`.           |
+| `the response JSON at "count" is 3`                | The value is the number 3. Also `true`, `false`, and `null`. |
+| `the response body matches the "item-list" schema` | The JSON body is valid against the schema file.              |
+| `the response body contains "Pickle"`              | The body text contains the string.                           |
+
+JSON paths use property names and array indexes: `count`, `items[0].name`, `[0].id`. A quoted expected value is compared as a JSON string; an unquoted one must be a JSON number, `true`, `false`, or `null`.
+
+## Base URL
+
+A relative request URL such as `/api/items` resolves against the execution target profile:
+
+1. `executionTargetProfiles.<profile>.web.baseUrl` for a web profile;
+2. otherwise `server.url` from the [application server](/docs/guides/application-server) configuration.
+
+An absolute `http://` or `https://` URL is used as written. A relative URL with no base URL fails the step with a message that names both settings.
+
+## JSON Schemas
+
+Schema files live in a `schemas` folder next to the Specification and are committed with it:
+
+```text
+features/api/items.feature
+features/api/schemas/item-list.schema.json
+```
+
+`the response body matches the "item-list" schema` reads `schemas/item-list.schema.json`. A schema name uses letters, digits, `.`, `_`, and `-`.
+
+```json
+{
+  "type": "object",
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "price"],
+        "properties": {
+          "name": { "type": "string" },
+          "price": { "type": "number", "minimum": 0 }
+        }
+      }
+    }
+  }
+}
+```
+
+Pickle Spec validates with the JSON Schema support built into zod. It reads draft 2020-12, draft 7, and draft 4 schemas with these keywords: `type`, `properties`, `required`, `additionalProperties`, `items`, `prefixItems`, `enum`, `const`, `allOf`, `anyOf`, `oneOf`, numeric and string limits, `pattern`, `format`, and local `$ref` to `$defs` or `definitions`. A schema with `properties` or `required` is treated as an object schema. Conditional schemas (`if`/`then`/`else`), `not`, `dependentSchemas`, `unevaluatedProperties`, and references to other files are not supported; a schema that uses them fails the step and names the keyword.
+
+A failed schema check lists up to five problems with their JSON paths:
+
+```text
+The response body does not match the "item-list" schema (features/api/schemas/item-list.schema.json): at items[0].price: Invalid input: expected number, received string (GET http://localhost:3000/api/items). Response body: {"items":[{"name":"Pickle","price":"3"}]}
+```
+
+## Secrets
+
+`<secret:NAME>` works in request header values and request bodies. Pickle Spec reads the value from the `secrets` configuration when it sends the request, exactly like [secret handles](/docs/guides/sessions-and-secrets) in browser steps. Handles are refused in request URLs (by `pickle check`) and in response checks.
+
+Results never hold the value. Evidence lists header names only, never header values. When a response echoes a secret, the failure message, run events, exports, MCP output, and `trace.md` show `<secret:NAME>` instead.
+
+## Results and evidence
+
+Each request step records one action, for example `GET http://localhost:3000/api/items → 200 OK (12 ms)`, with a request summary (method, URL, header names, body size) and a response summary (status, content type, body size). The Studio result timeline shows them with the other actions. A failed check names the expected and actual values and includes the first 1,000 characters of the response body.
+
+A Scenario made only of API steps records no execution mode, no Cache outcome, and an inference count of 0. It runs under every cache policy, including `--cache-only`, because it needs no model.
+
+## Mixed Scenarios and the Execution cache
+
+On web profiles, API steps can appear anywhere in a Scenario with browser steps:
+
+```gherkin
+Scenario: A created item appears in the catalog
+  Given I send a POST request to "/api/items"
+    """
+    { "name": "Pickle" }
+    """
+  When I am on "/catalog"
+  Then the response status is 201
+  And I see "Pickle" in the list
+```
+
+The browser steps are cached and replayed as usual ([Replay](/docs/guides/replay)). API steps always run live, in Adaptive mode and in Replay, and the cache entry keeps only a marker in their place, never a request or a response. Changing an API step changes the Scenario revision.
+
+## Limitations
+
+- Steps are recognized in English only.
+- Mixed Scenarios need a web profile. Mobile and custom adapters run Scenarios made only of API steps, and refuse Scenarios that mix them with other steps during run validation.
+- A setup Scenario (`@pickle:setup:<name>`) needs at least one browser step, because session reuse saves browser state.
+- Redirects are not followed, and cookies are not kept between requests. Send credentials with a header step.
+- Response bodies are read as text; binary responses can be checked by status only.

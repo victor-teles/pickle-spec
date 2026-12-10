@@ -2,8 +2,10 @@ import type { ScenarioStep } from '@pickle-spec/spec'
 import type {
   ExecutionCacheKey,
   ExecutionCacheUncacheableReason,
+  ReplayStopReason,
 } from '../../execution-cache/execution-cache'
 import type { ExecutionTargetProfile } from './execution-target-types'
+import type { TestRunExploration } from './exploration-types'
 import type { PlanUse } from '../../execution-plans/execution-plan-revision'
 import type {
   ActionEvidence,
@@ -20,6 +22,12 @@ interface RunEventEnvelope {
   schemaVersion: TestRunSchemaVersion
   sequence: number
   occurredAt: string
+}
+
+/** One shard of a sharded Test run: `index` of `total`, both 1-based. */
+export interface TestRunShard {
+  index: number
+  total: number
 }
 
 export interface RunEventScope {
@@ -44,6 +52,10 @@ export type RunEventPayload =
         suite?: string
         applicationRevision?: string
         evidencePersistence?: 'off' | 'on-failure' | 'always'
+        shard?: TestRunShard
+        mergedFrom?: string[]
+        /** Set on exploration and finding confirmation runs. */
+        exploration?: TestRunExploration
       }
     }>
   | RunEventWithObservations<{
@@ -93,6 +105,8 @@ export type RunEventPayload =
       type: 'replay-diverged'
       cacheKey: ExecutionCacheKey
       scope: RunEventScope
+      /** Absent in runs recorded before reasons existed. */
+      reason?: ReplayStopReason
     }>
   | RunEventWithObservations<{
       type: 'adaptive-fallback-started'

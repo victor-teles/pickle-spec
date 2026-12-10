@@ -1,0 +1,114 @@
+---
+title: From Cucumber.js and Playwright
+description: Move Gherkin Specifications from Cucumber.js step definitions driven by Playwright to Pickle Spec.
+---
+
+Cucumber.js with Playwright runs your feature files through step definitions:
+JavaScript or TypeScript functions, matched by Cucumber Expressions or regular
+expressions, that drive a Playwright page. Pickle Spec reads the same Gherkin,
+but it has no step definitions. The web adapter resolves each step in a browser
+with a model (Adaptive execution), stores deterministic instructions in the
+Execution cache, and Replays them later without model calls.
+
+Your feature files carry over. The code behind them does not.
+
+## Concept map
+
+| Cucumber.js and Playwright                       | Pickle Spec                                                                                                         |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Feature file                                     | Specification. Standard Gherkin, one Feature per file, with a `@pickle:state:<state>` lifecycle tag.                |
+| Step definition                                  | None. The step text is the executable input.                                                                        |
+| Cucumber Expressions and parameter types         | None. Quote literal values in the step text.                                                                        |
+| World object                                     | None. Each Scenario attempt gets a new browser context.                                                             |
+| `Before`, `After`, `BeforeAll`, `AfterAll` hooks | No hooks. Start and reset the application with [`server.command`](/docs/guides/application-server).                 |
+| Playwright locators in step code                 | No selectors in Specifications. Studio shows cached locators in the [Execution plan](/docs/guides/execution-plans). |
+| `expect` assertions in `Then` steps              | `Then` steps that state the visible outcome.                                                                        |
+| Tag expressions (`--tags`)                       | `--tag` with the same expression syntax, or `tagExpression` in a suite.                                             |
+| Profiles in the Cucumber configuration           | `suites` and `executionTargetProfiles` in `pickle.config.ts`.                                                       |
+| `--parallel`                                     | `concurrency` or `--concurrency`; `--shard <index/total>` across jobs.                                              |
+| `--retry`                                        | `execution.functionalRetries`, separate from `execution.infrastructureRetries`.                                     |
+| Formatters (`--format junit:…`, `json`, `html`)  | `--output junit=…`, `json`, `ndjson`, `html`, `allure`, and `archive`.                                              |
+| `--language`                                     | `--language` or `language` in the configuration.                                                                    |
+| `this.attach` attachments                        | Evidence: screenshots, diagnostics, and application output, per the evidence policy.                                |
+
+## Move the feature files
+
+1. Copy the feature files into a folder that `specifications` matches, for
+   example `features/**/*.feature`.
+2. Preview the lifecycle tags that Pickle Spec adds, then apply them:
+
+   ```npm
+   npx pickle migrate
+   npx pickle migrate --yes
+   ```
+
+   `pickle migrate` adds `@pickle:state:active` to each Feature without a
+   lifecycle tag. Without `--yes`, it changes no files.
+
+3. Run `npx pickle check` to validate the configuration and the Gherkin.
+
+Background, Rule, Scenario Outline, Examples, data tables, and doc strings
+parse as standard Gherkin. Adapter support for data table and doc string
+arguments depends on the target; see
+[Specification syntax](/docs/concepts/syntax).
+
+## Rewrite steps that hid code
+
+A step definition can do anything its code does. A Pickle Spec web step can do
+only what a person can do in the browser. Review steps whose meaning lives in
+code:
+
+```gherkin
+# Cucumber.js: the step definition calls an API to create the customer.
+Given a customer with a saved card
+```
+
+```gherkin
+# Pickle Spec: the application server command seeds the customer.
+Given I am signed in as "card-holder@example.test"
+When I open "Payment methods"
+Then the card ending in "4242" should be visible
+```
+
+- Steps that call APIs, query databases, or set feature flags move to the
+  application's reset command or to seed data. See
+  [Isolate test data](/docs/recipes/test-data-isolation).
+- `Then` steps need a concrete, visible expectation, such as exact text or a
+  page name. Assertions that compared internal values in code have no direct
+  equivalent.
+- Step wording no longer has to match a definition. Write each step as one
+  user-visible action or outcome; see
+  [Writing web scenarios](/docs/web/scenarios).
+
+## Run alongside Cucumber.js
+
+You can migrate one Feature at a time. Cucumber.js reports a rewritten step as
+undefined when no step definition matches it, so keep migrated feature files in
+a folder that only Pickle Spec reads. Pickle Spec reads only `.feature` files
+that `specifications` matches; it ignores step definition files.
+
+The first Pickle Spec run of each Scenario is Adaptive and needs a model key.
+Later runs Replay without model calls until the Scenario changes. See
+[Adaptive execution and Replay](/docs/guides/replay).
+
+## What does not translate
+
+- **Step definition code.** Custom logic, helper libraries, and page objects
+  have no place to run.
+- **Hooks and the World.** No code runs before or after a Scenario. Each
+  attempt starts with an empty browser context.
+- **API, database, and file system steps.** Move them into the application
+  server command or seed data.
+- **Network interception.** Pickle Spec has no equivalent of Playwright request
+  routing or mocking.
+- **Browser choice.** The web adapter runs Chrome or Chromium: local, attached
+  through CDP, or a Browserbase session. Firefox and WebKit are not targets.
+- **Cucumber output formats.** The `json` output is Pickle Spec's own schema,
+  not the Cucumber JSON or message format. JUnit, HTML, and Allure results are
+  available.
+- **Signed-in session reuse.** Each attempt starts signed out. Reusing a
+  stored session is planned and not available.
+
+Check target status before you plan a migration: the
+[support matrix](/docs/reference/support-matrix) lists every target as
+unverified for the current release.

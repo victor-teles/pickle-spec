@@ -196,6 +196,12 @@ test('edits fields inside canvas nodes through dragging, zooming and fullscreen'
     await waitForStudio(page, 'direct-node-editor')
     const plan = await inspectScenario(page, 'Complete cached plan')
     await expandPlanDock(page)
+    expect(
+      await plan
+        .getByRole('button', { name: 'List', exact: true })
+        .getAttribute('aria-pressed'),
+    ).toBe('true')
+    await plan.getByRole('button', { name: 'Canvas', exact: true }).click()
     await plan.getByRole('button', { name: 'Expand', exact: true }).click()
     await expect
       .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))

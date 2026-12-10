@@ -26,6 +26,7 @@ import {
 import { Textarea } from '../../components/ui/textarea'
 import type { StudioApi } from '../../lib/studio-api'
 import {
+  authoringSetupRequiredSchema,
   documentConflictSchema,
   specificationBufferSchema,
   specificationPreviewSchema,
@@ -41,20 +42,30 @@ type NewSpecificationDialogProps = {
   existingUris: readonly string[]
   onCreated: (uri: string) => void
   onOpenChange: (open: boolean) => void
+  onOpenCredentials: () => void
   open: boolean
   proposalsAvailable: boolean
 }
 
 type Proposal = { diff: string; source: string }
+type FormError = { message: string; setupRequired?: boolean }
 
-function createErrorMessage(cause: unknown): string {
+function formError(cause: unknown): FormError {
   const message = cause instanceof Error ? cause.message : String(cause)
+  let payload
   try {
-    documentConflictSchema.parse(JSON.parse(message))
-    return 'A file already exists at this path. Choose another path.'
+    payload = JSON.parse(message)
   } catch {
-    return message
+    return { message }
   }
+  if (documentConflictSchema.safeParse(payload).success) {
+    return {
+      message: 'A file already exists at this path. Choose another path.',
+    }
+  }
+  const setup = authoringSetupRequiredSchema.safeParse(payload)
+  if (setup.success) return { message: setup.data.message, setupRequired: true }
+  return { message }
 }
 
 export function NewSpecificationDialog(props: NewSpecificationDialogProps) {
@@ -77,7 +88,7 @@ function NewSpecificationForm(props: NewSpecificationDialogProps) {
   const [prompt, setPrompt] = useState('')
   const [proposal, setProposal] = useState<Proposal>()
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string>()
+  const [error, setError] = useState<FormError>()
   const pathId = useId()
   const errorId = useId()
   const nameId = useId()
@@ -106,7 +117,7 @@ function NewSpecificationForm(props: NewSpecificationDialogProps) {
       props.onCreated(written.uri)
       props.onOpenChange(false)
     } catch (cause) {
-      setError(createErrorMessage(cause))
+      setError(formError(cause))
     } finally {
       setPending(false)
     }
@@ -127,7 +138,7 @@ function NewSpecificationForm(props: NewSpecificationDialogProps) {
       )
       setProposal({ diff: preview.diff, source: preview.source })
     } catch (cause) {
-      setError(createErrorMessage(cause))
+      setError(formError(cause))
     } finally {
       setPending(false)
     }
@@ -253,9 +264,23 @@ function NewSpecificationForm(props: NewSpecificationDialogProps) {
           }}
         />
         {error ? (
-          <p id={errorId} role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
+          <div id={errorId} role="alert" className="space-y-1">
+            <p className="text-xs text-destructive">{error.message}</p>
+            {error.setupRequired ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="link"
+                className="h-auto p-0 text-xs"
+                onClick={() => {
+                  props.onOpenChange(false)
+                  props.onOpenCredentials()
+                }}
+              >
+                Open Credentials settings
+              </Button>
+            ) : null}
+          </div>
         ) : (
           <p className="text-xs text-muted-foreground">
             The path must match the project's Specification files setting.

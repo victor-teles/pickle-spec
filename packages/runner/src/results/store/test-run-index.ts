@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { requiredValue } from '../../required-value'
 import { cacheOutcomeSchema } from '../schema/run-schema-primitives'
+import { testRunExplorationSchema } from '../schema/exploration-schema'
 import { Database } from 'bun:sqlite'
 import type { TestResultState } from '../../execution/run-scenario'
 import { finalScenarioAttempt } from '../../execution/run-scenario'
@@ -21,6 +22,7 @@ interface IndexedRun {
   executionModes: string
   cacheOutcomes: string
   inferenceCount: number | null
+  exploration: string | null
 }
 
 function testRunSummaryFrom(indexed: IndexedRun): TestRunSummary {
@@ -60,6 +62,11 @@ function testRunSummaryFrom(indexed: IndexedRun): TestRunSummary {
   if (indexed.durationMs !== null) {
     summary.durationMs = indexed.durationMs
   }
+  if (indexed.exploration) {
+    summary.exploration = testRunExplorationSchema.parse(
+      JSON.parse(indexed.exploration),
+    )
+  }
   return summary
 }
 
@@ -83,7 +90,8 @@ function openIndex(path: string): Database {
       result_count INTEGER NOT NULL,
       execution_modes TEXT NOT NULL DEFAULT '[]',
       cache_outcomes TEXT NOT NULL DEFAULT '[]',
-      inference_count INTEGER
+      inference_count INTEGER,
+      exploration TEXT
     )
   `)
   const columns = new Set(
@@ -102,6 +110,7 @@ function openIndex(path: string): Database {
     ['execution_modes', "TEXT NOT NULL DEFAULT '[]'"],
     ['cache_outcomes', "TEXT NOT NULL DEFAULT '[]'"],
     ['inference_count', 'INTEGER'],
+    ['exploration', 'TEXT'],
   ] as const
   for (const [name, definition] of additions) {
     if (!columns.has(name))
@@ -177,9 +186,10 @@ export function upsertRun(db: Database, manifest: TestRunManifest): void {
        id, started_at, finished_at, source_run_id, suite,
        execution_target_profile_ids, specification_uris,
        application_revision, duration_ms,
-       state, result_count, execution_modes, cache_outcomes, inference_count
+       state, result_count, execution_modes, cache_outcomes, inference_count,
+       exploration
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        started_at = excluded.started_at,
        finished_at = excluded.finished_at,
@@ -193,7 +203,8 @@ export function upsertRun(db: Database, manifest: TestRunManifest): void {
        result_count = excluded.result_count,
        execution_modes = excluded.execution_modes,
        cache_outcomes = excluded.cache_outcomes,
-       inference_count = excluded.inference_count`,
+       inference_count = excluded.inference_count,
+       exploration = excluded.exploration`,
     [
       manifest.id,
       manifest.startedAt,
@@ -209,6 +220,7 @@ export function upsertRun(db: Database, manifest: TestRunManifest): void {
       JSON.stringify(executionModes),
       JSON.stringify(cacheOutcomes),
       inferenceCount ?? null,
+      manifest.exploration ? JSON.stringify(manifest.exploration) : null,
     ],
   )
 }
@@ -224,7 +236,8 @@ export function listRuns(db: Database): TestRunSummary[] {
         state, result_count AS resultCount,
         execution_modes AS executionModes,
         cache_outcomes AS cacheOutcomes,
-        inference_count AS inferenceCount
+        inference_count AS inferenceCount,
+        exploration
        FROM runs ORDER BY id`,
     )
     .all()

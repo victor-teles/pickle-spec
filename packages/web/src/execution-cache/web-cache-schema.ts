@@ -1,10 +1,17 @@
+import { visualScopes } from '@pickle-spec/spec'
 import { z } from 'zod'
 
 const variableName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_.-]*$/)
+const secretName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
 
+/**
+ * A `{ secret }` segment names a `<secret:NAME>` handle. The value is resolved
+ * at fill time and never stored.
+ */
 const templateSegmentSchema = z.union([
   z.strictObject({ literal: z.string() }),
   z.strictObject({ variable: variableName }),
+  z.strictObject({ secret: secretName }),
 ])
 
 const webTemplateSchema = z.strictObject({
@@ -72,6 +79,18 @@ const webInstructionSchema = z.discriminatedUnion('kind', [
     kind: z.literal('url-equals'),
     expected: webTemplateSchema,
   }),
+  // Literal fields only: a visual step never binds variables or secrets.
+  z.strictObject({
+    kind: z.literal('match-screenshot'),
+    name: z.string().min(1),
+    scope: z.enum(visualScopes),
+    element: z.string().min(1).optional(),
+    mask: z.array(z.string().min(1)),
+    threshold: z.number().min(0).max(1),
+    maxDiffPixels: z.number().int().nonnegative(),
+  }),
+  // Marks an API step: the runner runs it over HTTP, so the browser does nothing.
+  z.strictObject({ kind: z.literal('api-step') }),
 ])
 
 export const webExecutionCachePayloadSchema = z.strictObject({
@@ -84,6 +103,10 @@ export const webExecutionCachePayloadSchema = z.strictObject({
 export type WebTemplate = z.infer<typeof webTemplateSchema>
 export type WebLocator = z.infer<typeof webLocatorSchema>
 export type WebInstruction = z.infer<typeof webInstructionSchema>
+export type WebVisualInstruction = Extract<
+  WebInstruction,
+  { kind: 'match-screenshot' }
+>
 export type WebExecutionCachePayload = z.infer<
   typeof webExecutionCachePayloadSchema
 >

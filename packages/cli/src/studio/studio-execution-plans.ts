@@ -15,7 +15,6 @@ import type {
 import {
   canonicalJson,
   deserializeExecutionCacheEnvelope,
-  openLocalExecutionCache,
   openLocalExecutionPlanStore,
   planDigest,
   requiredVariablesAreValid,
@@ -45,6 +44,7 @@ import {
 } from '@pickle-spec/web'
 import { z } from 'zod'
 import { resolveApplicationRevision } from '../configuration/application-revision'
+import { openProjectCache } from '../execution-cache/project-cache'
 import {
   defaultSpecificationGlob,
   type PickleConfig,
@@ -864,7 +864,11 @@ export function createStudioExecutionPlanGateway(
       )
       return { config, specifications, unsupportedProfileIds }
     },
-    openCache: () => openLocalExecutionCache({ projectRoot, cacheRoot }),
+    async openCache() {
+      const { loadConfig } = await import('../configuration/config')
+      const config = await loadConfig(configPath, projectRoot)
+      return openProjectCache({ root: projectRoot, config, cacheRoot })
+    },
     openPlanStore: () => openLocalExecutionPlanStore({ projectRoot }),
     resolveApplicationRevision: (value) =>
       resolveApplicationRevision(value, projectRoot),

@@ -1,5 +1,8 @@
 import type {
+  CacheRepair,
+  CacheWriteOutcome,
   ExecutionCacheKey,
+  ReplayStopReason,
   RunEvent,
   ScenarioAttempt,
   TestResult,
@@ -26,6 +29,12 @@ export type ReplayDivergenceExplanation = {
   fallback:
     | { kind: 'continued-same-attempt'; attempt: number }
     | { kind: 'restarted-next-attempt'; attempt: number }
+  /** Why Replay stopped; absent in runs recorded before reasons existed. */
+  reason?: ReplayStopReason
+  /** What the run did to the cached path, from the fallback attempt. */
+  cacheWrite?: CacheWriteOutcome
+  /** Cached and repaired operations for each step that changed. */
+  repair?: CacheRepair
 }
 
 type ProjectReplayDivergenceInput = {
@@ -100,6 +109,9 @@ function explanationFor(
   const boundary = attempt.steps
     .filter((candidate) => candidate.index < step.index)
     .toSorted((left, right) => right.index - left.index)[0]
+  const fallbackAttempt = result.attempts.find(
+    (candidate) => candidate.attempt === fallback.scope.attempt,
+  )
 
   return {
     divergence: {
@@ -120,6 +132,9 @@ function explanationFor(
           kind: 'restarted-next-attempt',
           attempt: fallback.scope.attempt,
         },
+    reason: divergence.reason ?? attempt.replayStop?.reason,
+    cacheWrite: fallbackAttempt?.cacheWrite,
+    repair: fallbackAttempt?.repair,
   }
 }
 

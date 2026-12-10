@@ -1,0 +1,175 @@
+---
+title: Isolate test data
+description: Keep Scenarios independent when they run concurrently, in shards, in retries, and in Replay.
+---
+
+Pickle Spec isolates the browser session of each attempt. It does not isolate
+your application's data by itself. This recipe keeps Scenarios independent with
+[hooks](/docs/guides/services-and-hooks) that reset and seed data, and with
+run settings.
+
+## What Pickle Spec isolates
+
+- **Browser state.** The web adapter opens a new browser context for every
+  Scenario attempt and checks that it starts without cookies or storage. It
+  closes a browser process that still holds cookies or storage instead of
+  reusing it.
+- **Scenario order.** Pickle Spec keeps no state between Scenarios. Concurrency,
+  shards, tag filters, and `--rerun <id> --failures` can run any subset of
+  Scenarios in any order.
+
+## What it does not isolate
+
+- **Application data.** Databases, accounts, orders, queues, and email inboxes
+  are shared by every Scenario that runs against the same application.
+- **Per-Scenario data.** Pickle Spec does not know your data. Configure
+  `hooks` commands that reset or seed it; see
+  [Reset data before each Scenario](#reset-data-before-each-scenario).
+- **Retries.** A retry opens a new browser context. Application data is reset
+  between attempts only when a `beforeScenario` hook resets it; hooks run again
+  for every attempt.
+- **Signed-in sessions.** Every attempt starts signed out unless it reuses a
+  session. A [setup Scenario](/docs/guides/sessions-and-secrets) can sign in once
+  per run; Scenarios tagged `@pickle:session:<session>` then start from the
+  captured cookies and `localStorage`. Each such attempt still starts from a
+  clean browser context, and a browser process that received restored state is
+  closed afterwards and never reused.
+
+## Reset data before each Scenario
+
+Add a `beforeScenario` hook that resets the data, and an `afterScenario` hook
+that removes what the Scenario created. Pickle runs the hooks around every
+attempt, also after a failure:
+
+```ts
+hooks: {
+  beforeScenario: [
+    { command: "npm run db:reset" },
+    { command: "npm run db:seed-orders", tags: "@orders" },
+  ],
+  afterScenario: [{ command: "npm run db:clean -- $PICKLE_SCENARIO_ID" }],
+},
+```
+
+A Scenario tagged `@orders` also gets the order seed, so the Feature file shows
+which data each Scenario expects. A failing `beforeScenario` hook makes the
+attempt an infrastructure error; a failing `afterScenario` hook is reported as
+a warning and keeps the Scenario's result. Use `beforeFeature` and
+`afterFeature` for data that every Scenario of a Feature shares. Hooks receive
+the run id, Scenario id, and Scenario name in `PICKLE_*` environment variables;
+see [Services and hooks](/docs/guides/services-and-hooks#environment).
+
+A per-Scenario reset and `concurrency` above 1 conflict when Scenarios share
+one database: one Scenario's reset removes another's data. Either run with
+concurrency 1, or make the hooks create records named after
+`$PICKLE_RUN_ID` and `$PICKLE_SCENARIO_ID` instead of resetting everything.
+
+If the data lives in a separate process, such as a database or a mail catcher,
+start it as a [service](/docs/guides/services-and-hooks#start-services).
+Pickle passes its address to the application server and the hooks through
+environment variables.
+
+## Reset data once per run
+
+Use the [application server](/docs/guides/application-server) command, or a
+`beforeFeature` hook, to reset data before any Scenario runs. Add this fragment to `pickle.config.ts` and
+replace the commands with your own:
+
+```ts
+server: {
+  command: "npm run db:reset && npm run start",
+  url: "http://localhost:3000",
+  readinessPath: "/health",
+},
+```
+
+Pickle Spec runs the command with `/bin/sh -c` (`cmd.exe` on Windows) once per
+`pickle run`, waits until the readiness path returns a status from 200 through
+399, and stops the process after the run. Every run starts from reset data.
+
+When Pickle Spec reuses a healthy server, through `--reuse-server` or
+`server.reuseExisting`, it does not run the command. The reset does not happen.
+Hooks run whether the server is reused or not.
+
+## Give concurrent Scenarios their own records
+
+With `concurrency` above 1, Scenarios run at the same time. Two Scenarios that
+change the same record can interfere. Give each Scenario its own records. A
+`Scenario Outline` runs once per `Examples` row, so each row can use its own
+seeded account:
+
+```gherkin
+@pickle:state:active
+Feature: Order history
+
+  Scenario Outline: Customer reviews their latest order
+    Given I am signed in as "<account>"
+    When I open the most recent order
+    Then the order total should be "<total>"
+
+    Examples:
+      | account               | total  |
+      | buyer-01@example.test | $29.99 |
+      | buyer-02@example.test | $39.99 |
+      | buyer-03@example.test | $15.99 |
+```
+
+Seed these accounts in the reset command. Cached instructions store variable
+names instead of bound values, as described in
+[Adaptive execution and Replay](/docs/guides/replay#cache-identity).
+
+## Run Scenarios that share records one at a time
+
+Some Scenarios must change shared records, such as a product's stock level.
+Tag them, define a suite for them, and run that suite without concurrency:
+
+```ts
+suites: {
+  "shared-data": { tagExpression: "@shared-data" },
+},
+```
+
+```npm
+npx pickle run --suite shared-data --concurrency 1
+npx pickle run --tag "not @shared-data"
+```
+
+Each command is a separate run, so the server command resets data before each
+one. Alternatively, keep one run and use a tagged hook, such as
+`{ "command": "npm run db:reset-stock", "tags": "@shared-data" }`, if the
+Scenarios that share records run one at a time.
+
+Shards that run at the same time against one shared environment are concurrent
+runs too. Give each shard job its own environment, or keep `@shared-data`
+Scenarios out of sharded runs.
+
+## Keep Replay stable when data changes
+
+The Execution cache identity does not include your test data. When reset data
+changes what a page shows, for example a product name or the order of a list,
+cached instructions can diverge from the page. Change `applicationRevision`, or
+pass `--application-revision`, when seed data changes, or refresh the cache:
+
+```npm
+npx pickle run --refresh-cache
+```
+
+Under `--cache-only`, a divergence fails the Scenario instead of falling back to
+Adaptive execution.
+
+## Verification
+
+Hooks and services were added on 2026-12-09 and are covered by the CLI
+integration test `run-services.test.ts`: hook order, tag filters, teardown
+after a failing Scenario, an infrastructure error from a failing
+`beforeScenario` hook, and service exports reaching the server and hooks. The
+recipe commands above (`npm run db:*`) are examples and were not run.
+
+Checked on 2026-12-06 against revision `ad625b9` plus unreleased working-tree
+changes (after `@pickle-spec/cli` 1.5.3): the reset command, the Scenario
+Outline at concurrency 3, the `shared-data` suite at concurrency 1, the
+`not @shared-data` filter, and `--reuse-server` ran locally with a scripted
+adapter in place of a browser and model. The reset command ran once per run and
+not under `--reuse-server`, and the server stopped after each run. The scripted
+adapter cannot store bound Outline values, so Replay of Outline rows was not
+checked. No real browser or database was used.

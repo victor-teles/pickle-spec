@@ -1,6 +1,6 @@
 import type { TestResult } from '../execution/run-scenario'
 import { requiredValue } from '../required-value'
-import type { TestRunStore } from './test-run-store'
+import type { TestRunStore, TestRunSummary } from './test-run-store'
 
 function resultScenarioKey(result: TestResult): string {
   if (result.scenario.id) return result.scenario.id
@@ -20,17 +20,24 @@ export function historicalDurationsFrom(results: readonly TestResult[]) {
   return durations
 }
 
-export async function latestHistoricalDurations(
+/** The most recently finished Test run, excluding exploration runs. */
+export async function latestFinishedTestRun(
   store: TestRunStore,
-): Promise<Record<string, number>> {
+): Promise<TestRunSummary | undefined> {
   const runs = await store.list()
-  const latest = runs
-    .filter((run) => run.finishedAt)
+  return runs
+    .filter((run) => run.finishedAt && !run.exploration)
     .toSorted((left, right) =>
       requiredValue(right.finishedAt).localeCompare(
         requiredValue(left.finishedAt),
       ),
     )[0]
+}
+
+export async function latestHistoricalDurations(
+  store: TestRunStore,
+): Promise<Record<string, number>> {
+  const latest = await latestFinishedTestRun(store)
   if (!latest) return {}
   const persisted = await store.open(latest.id)
   const manifest = await persisted.materialize()

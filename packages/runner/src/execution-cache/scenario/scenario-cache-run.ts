@@ -5,6 +5,7 @@ import type {
   RunEvent,
   RunEventPayload,
   RunEventScope,
+  ReplayStop,
   RunScenarioInput,
   ScenarioAttempt,
   ScenarioRun,
@@ -20,7 +21,7 @@ import {
 } from '../../execution/scenario/scenario-results'
 import { createScenarioRetryTracker } from '../../execution/scenario/scenario-retry'
 import {
-  nonemptyBindings,
+  redactionBindings,
   scenarioDefinitionId,
   stringContainsBinding,
 } from '../../execution/scenario/scenario-runtime'
@@ -31,6 +32,7 @@ import type {
   ExecutionCacheKey,
 } from '../execution-cache'
 import { resolveExecutionCacheKey } from '../execution-cache'
+import { withCacheWrite } from './cache-write-outcome'
 
 export interface RetriedScenarioRun extends AttemptScenarioRun {
   inferenceCount: number
@@ -83,12 +85,44 @@ export async function appendEvent(
   await input.onEvent?.(versioned)
 }
 
+/**
+ * The `replay-diverged` payload for the final attempt: the reason and step
+ * come from where that attempt recorded its Replay stop.
+ */
+export function replayDivergedPayload(
+  input: RunScenarioInput,
+  cacheKey: ExecutionCacheKey,
+  result: TestResult,
+): RunEventPayload {
+  const stop = result.attempts.at(-1)?.replayStop
+  const scope = finalAttemptScope(input, result)
+  return {
+    type: 'replay-diverged',
+    cacheKey,
+    scope:
+      stop?.stepIndex === undefined
+        ? scope
+        : { ...scope, stepIndex: stop.stepIndex },
+    reason: stop?.reason ?? 'action-failed',
+  }
+}
+
+function annotatedAttempt(
+  attempt: ScenarioAttempt,
+  replayStop: ReplayStop | undefined,
+): ScenarioAttempt {
+  return replayStop && !attempt.replayStop
+    ? { ...attempt, replayStop }
+    : attempt
+}
+
 export async function runCachedAttempts(
   input: RunScenarioInput,
   mode: ExecutionMode,
   events: RunEvent[],
   cacheEntry?: ExecutionCacheEnvelope,
   attempts: ScenarioAttempt[] = [],
+  attemptReplayStop?: ReplayStop,
 ): Promise<RetriedScenarioRun> {
   const retries = createScenarioRetryTracker(input.retry)
   let inferenceCount = 0
@@ -115,14 +149,17 @@ export async function runCachedAttempts(
       !run.adaptiveEvaluated &&
       run.result.state === 'passed' &&
       (run.completion === undefined || run.completion.inferenceCount !== 0)
-    const completedAttempt = replayCompletionInvalid
-      ? {
-          ...run.attempt,
-          state: 'failed' as const,
-          message:
-            'Replay must complete the Scenario with zero evaluation inference',
-        }
-      : run.attempt
+    const completedAttempt = annotatedAttempt(
+      replayCompletionInvalid
+        ? {
+            ...run.attempt,
+            state: 'failed' as const,
+            message:
+              'Replay must complete the Scenario with zero evaluation inference',
+          }
+        : run.attempt,
+      attemptReplayStop,
+    )
     attempts.push(completedAttempt)
     const result = createTestResult(attemptInput, [...attempts])
     const completedRun: AttemptScenarioRun = {
@@ -223,8 +260,9 @@ export async function finishRun(
   events: RunEvent[],
   result: TestResult,
 ): Promise<ScenarioRun> {
-  await appendScenarioFinishedEvent(events, input, result)
-  return { events, result }
+  const recorded = withCacheWrite(input, events, result)
+  await appendScenarioFinishedEvent(events, input, recorded)
+  return { events, result: recorded }
 }
 
 export function syntheticResultWithAttempts(
@@ -267,12 +305,9 @@ function scenarioStartedPayload(result: TestResult): RunEventPayload {
 
 export function serializedContainsRuntimeValue(
   source: string,
-  scenario: Scenario,
+  input: Pick<RunScenarioInput, 'scenario' | 'secrets'>,
 ): boolean {
-  return stringContainsBinding(
-    source,
-    nonemptyBindings(scenario.runtimeBindings),
-  )
+  return stringContainsBinding(source, redactionBindings(input))
 }
 
 export function requiredVariablesAreValid(

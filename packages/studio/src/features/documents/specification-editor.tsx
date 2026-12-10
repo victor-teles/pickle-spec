@@ -2,6 +2,7 @@ import {
   specificationBufferSchema,
   gherkinCatalogSchema,
   specificationPreviewSchema,
+  authoringSetupRequiredSchema,
   documentConflictSchema,
   diskChangedEventSchema,
   type SpecificationBuffer,
@@ -46,6 +47,15 @@ const emptyCatalog: GherkinCatalog = { tags: [], steps: [] }
 
 function reasonMessage(cause: unknown) {
   return cause instanceof Error ? cause.message : String(cause)
+}
+
+function proposalFailureMessage(cause: unknown): string {
+  const message = reasonMessage(cause)
+  try {
+    return authoringSetupRequiredSchema.parse(JSON.parse(message)).message
+  } catch {
+    return message
+  }
 }
 
 function conflictFromReason(cause: unknown): ConflictState | undefined {
@@ -262,7 +272,7 @@ class SpecificationEditorController {
         onConfirm: () => this.write(proposal.source),
       })
     } catch (reason) {
-      this.props.onError(reasonMessage(reason))
+      this.props.onError(proposalFailureMessage(reason))
     }
   }
 

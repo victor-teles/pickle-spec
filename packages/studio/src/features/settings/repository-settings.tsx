@@ -167,10 +167,7 @@ function RepositorySettings(props: {
   }
   return (
     <>
-      <section
-        className="space-y-4 border-t border-border pt-5"
-        aria-labelledby="git-heading"
-      >
+      <section className="space-y-4" aria-labelledby="git-heading">
         <h2 id="git-heading" className="studio-display text-sm">
           Repository
         </h2>
@@ -211,9 +208,16 @@ function RepositorySettings(props: {
           <Input
             id="commit-message"
             aria-label="Commit message"
+            aria-describedby="commit-message-description"
             value={props.commitMessage}
             onChange={changeCommitMessage}
           />
+          <p
+            id="commit-message-description"
+            className="text-xs text-muted-foreground"
+          >
+            Studio creates a local commit only. Push and review in Git.
+          </p>
         </div>
       </section>
 

@@ -12,25 +12,31 @@ npx pickle --help
 npx pickle run --help
 ```
 
-| Command                                | Purpose                                                                                              |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `init`                                 | Create a runnable project; supports `--yes`, `--url`, `--model`, and `--adapter`.                    |
-| `check`                                | Validate project files.                                                                              |
-| `doctor`                               | Check project files, browser, application URL, and model key; add `--verbose` to show passed checks. |
-| `migrate`                              | Preview and apply Specification metadata migrations.                                                 |
-| `studio`                               | Open Studio; supports `--port`, `--no-open`, and `--remote`.                                         |
-| `run [specifications]`                 | Execute selected Specifications.                                                                     |
-| `apps --platform android`              | List applications; supports `ios` and `--all`.                                                       |
-| `cache inspect` / `cache clear`        | Inspect or clear the Execution cache.                                                                |
-| `compare <baseline-id> <candidate-id>` | Compare persisted Test runs.                                                                         |
-| `import <archive>`                     | Import a Test run archive.                                                                           |
-| `export <id> --output <format=path>`   | Export a persisted Test run.                                                                         |
+| Command                                | Purpose                                                                                                                       |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `init`                                 | Create a runnable project; supports `--yes`, `--url`, `--model`, `--adapter`, `--ci github\|gitlab`, and `--agent`.           |
+| `check`                                | Validate project files.                                                                                                       |
+| `doctor`                               | Check project files, browser, application URL, and model key; supports `--verbose`, `--check-updates`, and `--check-model`.   |
+| `migrate`                              | Preview and apply Specification metadata migrations.                                                                          |
+| `studio`                               | Open Studio; supports `--port`, `--no-open`, and `--remote`.                                                                  |
+| `run [specifications]`                 | Execute selected Specifications.                                                                                              |
+| `explore [goal]`                       | Explore the running web application with the model and record findings as a Test run; writes nothing to the project.          |
+| `apps --platform android`              | List applications; supports `ios` and `--all`.                                                                                |
+| `cache ls\|stats\|inspect\|clear`      | List, summarize, inspect (JSON), or clear the Execution cache; supports `--config`. See [Execution cache](#execution-cache).  |
+| `compare <baseline-id> <candidate-id>` | Compare persisted Test runs.                                                                                                  |
+| `import <archive>`                     | Import a Test run archive.                                                                                                    |
+| `export <id> --output <format=path>`   | Export a persisted Test run.                                                                                                  |
+| `merge <archives...>`                  | Merge run archives, such as one per shard, into one imported Test run; supports `--output`, `--force`, and `--all-artifacts`. |
+| `report github [run-id]`               | Write the Markdown summary to the GitHub job summary; supports `--comment`, `--comment-key`, `--report-url`, and `--config`.  |
+| `mcp`                                  | Serve a read-and-run MCP server over stdio for [coding agents](/docs/guides/coding-agents).                                   |
+| `upgrade`                              | Print the command that upgrades the CLI to the latest release; `--run` runs it. See [Upgrade](#upgrade).                      |
+| `guide [topic]`                        | Print offline guidance for coding agents; lists topics when none is given.                                                    |
 
 ## Run selection
 
 | Option                  | Purpose                                                         |
 | ----------------------- | --------------------------------------------------------------- |
-| `--config <path>`       | Load a configuration file.                                      |
+| `--config <path>`       | Load a configuration file (`.ts`, `.mts`, `.js`, or `.mjs`).    |
 | `--extensions <path>`   | Load an explicit extensions file.                               |
 | `--suite <name>`        | Select a named suite.                                           |
 | `--profile <profile>`   | Select a target profile; repeat to select multiple profiles.    |
@@ -41,26 +47,318 @@ npx pickle run --help
 | `--language <language>` | Select the Gherkin language.                                    |
 | `--rerun <id>`          | Create a new run from a previous run.                           |
 | `--failures`            | Restrict a rerun to source failures.                            |
+| `--changed-since <ref>` | Select Specifications changed since a git ref.                  |
+| `--last-failed`         | Rerun the failures of the latest finished Test run.             |
+
+Scenarios that reuse a session bring their setup Scenario into the selection, whatever the filters. `--shard` does not distribute setup Scenarios; every shard that runs a Scenario reusing a session also runs its setup. `--rerun <id> --failures` also selects Scenarios skipped because their setup did not pass. See [Sessions and secrets](/docs/guides/sessions-and-secrets).
+
+### Change-aware selection
+
+`--changed-since <ref>` selects the Specification files that changed since the
+merge base of `<ref>` and `HEAD`, plus staged, unstaged, and untracked files
+that git does not ignore. Other filters still apply. The command prints one
+`CHANGED` line per selected file. When `pickle.config.ts` (or `--config`)
+or `pickle.extensions.ts` (or `--extensions`) changed, it selects every
+Specification and says so. Changes to application code are not mapped to
+Scenarios. When no Specification changed, the command prints
+`CHANGED no Specification changed since <ref>; nothing to run.`, creates no
+Test run, and exits `0`. A ref that names no commit, or a project outside a git
+repository, exits `2`.
+
+`--last-failed` is a shortcut for `--rerun <latest> --failures`, where
+`<latest>` is the most recently finished Test run (exploration runs excluded).
+It exits `2` when the project has no finished Test run, and prints
+`LAST FAILED Test run <id> has no failures; nothing to rerun.` and exits `0`
+when that run has no failures.
+
+`--last-failed` cannot be combined with `--rerun`, `--failures`,
+`--changed-since`, or `--watch`. `--changed-since` cannot be combined with
+`--rerun` or `--watch`. Both print their selection lines to stderr, so
+`--reporter ndjson` output stays machine-readable.
 
 ## Execution and output
 
-| Option                                            | Purpose                                                   |
-| ------------------------------------------------- | --------------------------------------------------------- |
-| `--concurrency <count>`                           | Set concurrent Scenario execution.                        |
-| `--retries <count>`                               | Override infrastructure retries for this run.             |
-| `--scenario-timeout <ms>` / `--step-timeout <ms>` | Set positive timeout values in milliseconds.              |
-| `--headed`                                        | Show the local browser.                                   |
-| `--reuse-server`                                  | Reuse the configured application server.                  |
-| `--fast`                                          | Use fast web fidelity settings for this run.              |
-| `--application-revision <revision>`               | Set the application revision for cache selection.         |
-| `--refresh-cache`                                 | Refresh reusable instructions through Adaptive execution. |
-| `--cache-only`                                    | Require reusable instructions without model inference.    |
-| `--screenshot <mode>`                             | Set screenshot capture mode.                              |
-| `--evidence <policy>`                             | Choose `off`, `on-failure`, or `always`.                  |
-| `--application-output <stream>`                   | Capture `stdout` or `stderr`; repeat for both.            |
-| `--reporter <name>`                               | Choose `default` or `ndjson`.                             |
-| `--output <format=path>`                          | Export a run; repeat for multiple destinations.           |
-| `--force`                                         | Allow overwriting output destinations.                    |
-| `--all-artifacts`                                 | Include all available artifacts in HTML output.           |
+| Option                                            | Purpose                                                    |
+| ------------------------------------------------- | ---------------------------------------------------------- |
+| `--concurrency <count>`                           | Set concurrent Scenario execution.                         |
+| `--retries <count>`                               | Override infrastructure retries for this run.              |
+| `--max-failures <count>`                          | Stop starting Scenarios after this many failures.          |
+| `--repeat-each <count>`                           | Run each Scenario up to this many times.                   |
+| `--scenario-timeout <ms>` / `--step-timeout <ms>` | Set positive timeout values in milliseconds.               |
+| `--headed`                                        | Show the local browser.                                    |
+| `--step`                                          | Pause before each step and ask whether to continue.        |
+| `--reuse-server`                                  | Reuse the configured application server and services.      |
+| `--fast`                                          | Use fast web fidelity settings for this run.               |
+| `--application-revision <revision>`               | Set the application revision for cache selection.          |
+| `--refresh-cache`                                 | Refresh reusable instructions through Adaptive execution.  |
+| `--cache-only`                                    | Require reusable instructions without model inference.     |
+| `--cache-mode <mode>`                             | Choose `read-write`, `read-only`, or `strict` (see below). |
+| `--update-snapshots`                              | Record missing or changed visual baselines.                |
+| `--ignore-snapshots`                              | Pass visual comparison steps without comparing.            |
+| `--screenshot <mode>`                             | Set screenshot capture mode.                               |
+| `--evidence <policy>`                             | Choose `off`, `on-failure`, or `always`.                   |
+| `--application-output <stream>`                   | Capture `stdout` or `stderr`; repeat for both.             |
+| `--reporter <name>`                               | Choose `default` or `ndjson`.                              |
+| `--output <format=path>`                          | Export a run; repeat for multiple destinations.            |
+| `--force`                                         | Allow overwriting output destinations.                     |
+| `--all-artifacts`                                 | Include all available artifacts in HTML output.            |
+| `-w, --watch`                                     | Rerun affected Scenarios when files change.                |
 
-`--refresh-cache` and `--cache-only` cannot be combined. See [Test runs and exports](/docs/guides/results) for output formats.
+`--max-failures <n>` counts failed and infrastructure-error results. After the
+`n`th, Scenarios that have not started are recorded as `skipped` with the
+message `Not run: the Test run reached its failure limit (n).`; Scenarios
+already running finish. `--rerun <id> --failures` does not select these skipped
+results.
+
+`--repeat-each <n>` runs each selected Scenario up to `n` times and records the
+repetitions as attempts of one Test result; each attempt carries its
+`repetition` number. Retries apply inside each repetition. Repetition stops at
+the first repetition that does not pass, so the result's state is the state of
+its last attempt. A result that passed in an earlier repetition and then failed
+is marked `flaky` and still fails the run. Setup Scenarios run once.
+
+`--step` pauses before each step and prints it, then waits for an answer:
+Enter (or `c`) runs that step, `s` runs the rest of the Test run without
+pausing, and `a` (or `q`) aborts the run and exits with code 130, like Ctrl-C.
+It implies `--headed` and `--concurrency 1`, and prompts on stderr. Time spent
+paused does not count toward `--step-timeout` or `--scenario-timeout` and does
+not change any result. `--step` exits with code 2 when stdin is not a terminal,
+when `CI` is set, with `--watch`, or with `--concurrency` above 1. Adapters that
+run a whole Scenario at once, such as the mobile adapters, do not pause.
+
+`--refresh-cache` and `--cache-only` cannot be combined, nor can `--cache-mode` and `--cache-only`, `--refresh-cache` and `--cache-mode strict`, or `--update-snapshots` and `--ignore-snapshots`. See [Test runs and exports](/docs/guides/results) for output formats and [Visual comparison](/docs/guides/visual-comparison) for baselines.
+
+## Watch mode
+
+`pickle run --watch` runs the selection once, then watches the selected
+Specification files and the configuration file. A saved Feature file reruns its
+Scenarios; a saved configuration file reruns the full selection. Every other
+selection and execution option applies to each cycle. Saves within 200 ms are
+combined, and changes made during a run queue one rerun that starts after the
+active run finishes. A save that does not change the file's contents does not
+start a run.
+
+Each cycle is a normal persisted Test run and ends with one summary line, such
+as `WATCH cycle 2 failed · 1 failed (1) · Test run <id>`. Ctrl-C cancels the
+active run and exits with code 130; when no run is active it exits with code 0.
+
+`--watch` cannot be combined with `--rerun`, `--failures`, `--last-failed`,
+`--changed-since`, `--output`, or `--reporter ndjson`. Export a cycle's Test run with `pickle export <id>`.
+Changes to `pickle.extensions.ts` require restarting watch mode.
+
+## Doctor
+
+`pickle doctor` first prints the installed CLI version, the Bun version, and the
+platform. It reads them locally. The project checks follow. The command exits
+`2` when a check fails and `0` otherwise.
+
+| Option            | Purpose                                                                                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `--verbose`       | Show passed checks as well as failed and skipped ones.                                                                            |
+| `--check-updates` | Ask the npm registry for the latest `@pickle-spec/cli` release and compare it with the installed version. Off unless you pass it. |
+| `--check-model`   | Send one short request to each configured model to check that it answers and accepts the key. Off unless you pass it.             |
+
+Without `--check-updates`, doctor makes no request to the npm registry. With
+it, doctor sends one request with a 3-second timeout and no retries. It uses
+`npm_config_registry` (or `NPM_CONFIG_REGISTRY`) when set, without any user
+name or password in that URL, and `https://registry.npmjs.org` otherwise.
+
+- When a newer release exists, doctor prints a warning with the install command
+  for your package manager and a link to the
+  [CHANGELOG](https://github.com/victor-teles/pickle-spec/blob/main/CHANGELOG.md).
+  Read the **Upgrading** section of each newer release before you upgrade.
+- When the registry cannot be reached, answers with an error, or times out,
+  doctor prints `Update check skipped` with the reason.
+
+The update check never changes the exit code. The MCP `check_readiness` tool
+runs the project checks only and never makes this request.
+
+Without `--check-model`, doctor only checks that a model key is set and sends
+no model request. With it, doctor first prints the cost:
+`Model check: One short request per model: about 15 input tokens and a one-word reply. Your provider bills it at its normal rate.`
+It then sends one request for each distinct model and key in the configured
+profiles. The check reports `Model check` as passed when the model answers, and
+fails with the HTTP status when the provider rejects the key, does not know the
+model, or cannot be reached. A failed model check exits `2`. Doctor never
+prints the key. Browserbase profiles are skipped because Browserbase supplies
+the model. The MCP `check_readiness` tool never sends a model request. See
+[Models and budgets](/docs/guides/models).
+
+## Upgrade
+
+`pickle upgrade` prints the command that upgrades `@pickle-spec/cli` to the
+`latest` release. It reads local files only and makes no network request.
+
+- **Project install**: the nearest `package.json` in the current directory or
+  above that lists `@pickle-spec/cli` in `devDependencies` or `dependencies`.
+  The package manager comes from the nearest lockfile (`bun.lock`,
+  `bun.lockb`, `pnpm-lock.yaml`, `yarn.lock`, or `package-lock.json`), and npm
+  when there is none.
+- **Global install**: the running CLI is in the global directory of Bun, pnpm,
+  Yarn, or npm.
+
+| Option  | Purpose                                                                                                           |
+| ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `--run` | Run the printed command (in the directory of the declaring `package.json` for a project install). Off by default. |
+
+Without `--run`, nothing is changed. With `--run`, the command exits `0` when
+the package manager succeeds and `1` when it fails. When the installation
+cannot be detected, `pickle upgrade` prints guidance and exits `0`, and
+`pickle upgrade --run` runs nothing and exits `2`. Read the **Upgrading**
+section of each newer release in the
+[CHANGELOG](https://github.com/victor-teles/pickle-spec/blob/main/CHANGELOG.md)
+before you upgrade. To check whether a newer release exists, use
+`pickle doctor --check-updates`.
+
+## Explore
+
+`pickle explore [goal]` drives the web application of one profile with the
+model, without a Specification, and records findings in a persisted Test run
+marked `exploration.role: "explore"`. It never writes to the project. Review
+the findings and propose Specifications in Studio. See
+[Exploration](/docs/guides/exploration).
+
+| Option                  | Behavior                                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--profile <id>`        | Web profile to explore. Required when the project has several web profiles.                                                                                                                                   |
+| `--session <name>`      | Run the setup Scenario of this session first and explore signed in.                                                                                                                                           |
+| `--max-steps <n>`       | Maximum explorer turns, default `20`. Each turn makes at most two model calls.                                                                                                                                |
+| `--timeout <ms>`        | Time limit, default `300000`.                                                                                                                                                                                 |
+| `--allow-remote`        | Explore a base URL that is not a loopback address. Form submissions are then blocked. CLI only.                                                                                                               |
+| `--changed-since <ref>` | Pass the names of files changed since this git ref (committed since the merge base with `HEAD`, plus uncommitted and untracked files; at most 50, no content) to the explorer as a focus hint, never a limit. |
+| `--headed`              | Show the browser window.                                                                                                                                                                                      |
+| `--config <path>`       | Load a configuration file (`.ts`, `.mts`, `.js`, or `.mjs`).                                                                                                                                                  |
+
+It exits `0` when the exploration ran, with or without findings, `1` when it
+could not run, `2` for a usage or configuration error (including a non-local
+base URL without `--allow-remote`, and a `--changed-since` ref that starts
+with `-`, names no commit, or is used outside a git repository), and `130`
+when interrupted.
+
+Studio (**Runs → Explore…**) and the MCP tool `start_exploration` start the
+same exploration after an explicit confirmation of the model-call budget. They
+explore local base URLs only and have no `--allow-remote` equivalent.
+
+## Execution cache
+
+`--cache-mode` controls whether a run writes Execution cache entries:
+
+| Mode         | Behavior                                                                                                                                                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read-write` | Replay entries, evaluate misses with the model, and store new entries. The default, except in CI with a `projectId`.                                                                                                  |
+| `read-only`  | Replay entries and evaluate misses, but store and delete nothing. A cacheable result reports the Cache write `would-update`. The default when the `CI` environment variable is set and the project has a `projectId`. |
+| `strict`     | `--cache-only` that also stores nothing: no model inference, and a missing or stale entry fails the Scenario with the failure kind `cache-miss` and a named reason.                                                   |
+
+`pickle cache ls` prints one line per entry (profile, Scenario id, Scenario
+revision, application revision, size, recording time). `pickle cache stats`
+prints the project identity, the shared directory, the default mode, entry
+counts and size by profile, and the model calls the entries were recorded with.
+`pickle cache inspect` prints the entry metadata as JSON. `pickle cache clear`
+removes this project's entries, including its files in the shared directory.
+
+With a `projectId` in the configuration, entries are also written to
+`.pickle/cache/` in the project, or to the directory in `PICKLE_CACHE_DIR`.
+`PICKLE_CACHE_ROOT` moves the local cache database. See
+[Adaptive execution and Replay](/docs/guides/replay#storage-and-inspection).
+
+## Initialize CI
+
+`pickle init --ci github` writes `.github/workflows/pickle.yml`, and
+`pickle init --ci gitlab` writes `.gitlab-ci.yml`. In a project without
+`pickle.config.ts` it first runs the normal `init` flow; in an initialized
+project it only writes the CI file. It never overwrites an existing file and
+reports the file it skipped. The workflow replays the committed `.pickle/cache`
+with `--cache-mode strict`; a manual adaptive run uses `--cache-mode read-write`
+and uploads the recorded entries. See [Run in CI](/docs/guides/ci) for what the
+workflow does.
+
+## Set up a coding agent
+
+`pickle init --agent claude`, `--agent cursor`, or `--agent codex` also installs
+the Pickle Spec skill and the `pickle mcp` server configuration for that agent.
+It works with `--yes`. In an initialized project it writes only these files.
+
+| Agent    | Skill                                 | MCP configuration    |
+| -------- | ------------------------------------- | -------------------- |
+| `claude` | `.claude/skills/pickle-spec/SKILL.md` | `.mcp.json`          |
+| `cursor` | `.cursor/skills/pickle-spec/SKILL.md` | `.cursor/mcp.json`   |
+| `codex`  | `.agents/skills/pickle-spec/SKILL.md` | `.codex/config.toml` |
+
+It never overwrites or merges an existing file. It reports each skipped file,
+and for a skipped MCP configuration it prints the `pickle-spec` entry to add by
+hand. `.codex/config.toml` holds the absolute project path of this machine.
+
+## Guide
+
+`pickle guide [topic]` prints guidance for coding agents from the Pickle Spec
+skill, with no network access. Without a topic it prints an overview and the
+topics: `setup`, `writing`, `running`, `debugging`, `mcp`, and `ci`. An unknown
+topic exits `2` and lists the topics.
+
+## Failure traces
+
+When a Test run finishes, each `failed` or `infrastructure-error` result gets a
+Markdown `trace.md` in the run's local storage, at
+`runs/<run-id>/results/<scenario-id>--<profile>/trace.md`. It lists the step
+states, why Replay stopped and how Adaptive mode took over, the Cache write,
+the error, screenshot paths, and the last 20 application log lines. It is
+written from the recorded, redacted results. When results fail, the terminal
+report prints the folder after `Failure traces`. The MCP tool
+`get_failure_trace` returns the same text. Run archives do not include the
+files.
+
+## Merge shard archives
+
+`pickle merge <archives...>` reads run archives, checks that they form one Test
+run, imports the merged run into local history with a new ID, and writes the
+requested `--output` files. It prints one JSON line on stdout:
+
+```json
+{
+  "kind": "merged-run",
+  "id": "…",
+  "state": "failed",
+  "sourceArchives": ["shard-1.json"],
+  "mergedFrom": ["…"],
+  "results": 7
+}
+```
+
+It exits `0` when the merge and every output succeed, and `2` for an invalid
+archive, a rejected merge, or a failed output. The exit code does not reflect
+Test results. See
+[Merge shard archives](/docs/guides/results#merge-shard-archives) for the
+rejection rules.
+
+## Report in CI
+
+`pickle report github [run-id]` reports a finished Test run, by default the
+most recently finished run in local history. Run it as its own workflow step
+after the results are uploaded.
+
+| Option                | Behavior                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `--comment`           | Also create or update one pull request comment.                                                          |
+| `--comment-key <key>` | Identify the comment to update. Default: `<workflow>/<job>`, plus `/shard-<i>-of-<n>` for a shard run.   |
+| `--report-url <url>`  | Link to the HTML report and run archive. Default: the Actions run page. An empty value uses the default. |
+| `--config <path>`     | Configuration file, read only to find secret values to redact.                                           |
+
+The command reads `GITHUB_ACTIONS`, `GITHUB_STEP_SUMMARY`, `GITHUB_TOKEN`,
+`GITHUB_REPOSITORY`, `GITHUB_API_URL` (GitHub Enterprise Server sets it),
+`GITHUB_SERVER_URL`, `GITHUB_RUN_ID`, `GITHUB_WORKFLOW`, `GITHUB_JOB`,
+`GITHUB_EVENT_NAME`, and the event file at `GITHUB_EVENT_PATH`. It appends the
+summary to `GITHUB_STEP_SUMMARY`; without that variable it prints the summary
+to stdout.
+
+With `--comment`, it prints `GITHUB comment skipped: <reason>` to stderr and
+continues when it is not running in GitHub Actions, the event is not a pull
+request (`push`, `schedule`, `workflow_dispatch`, `merge_group`),
+`GITHUB_TOKEN` is not set, the pull request comes from a fork, or the token
+has no permission to comment. The token comes only from the environment; it
+is sent only in the `Authorization` header and redacted from every summary,
+comment, and message.
+
+`pickle report` exits `0` when the summary was written, including when the
+comment was skipped or the GitHub API failed (it then prints a
+`::warning::` line). It exits `2` for an unknown run, invalid options, or a job
+summary file it cannot write. It never reflects Test results.

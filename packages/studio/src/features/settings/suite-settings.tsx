@@ -1,13 +1,12 @@
-import { studioProjectSchema } from '../project/project.schemas'
 import { type Dispatch, type SetStateAction, useEffect, useState } from 'react'
 import { Button } from '../../components/ui/button'
-import { SettingField } from './setting-field'
+import { SettingField, SettingMultiSelect } from './setting-field'
 import type {
   ConfigurableProject,
   SettingsProps,
   StudioSuite,
 } from './settings-types'
-import { commaSeparatedValues, reasonMessage } from './settings-utils'
+import { commaSeparatedValues, saveConfigPatch } from './settings-utils'
 
 const specificationStates = ['draft', 'active', 'deprecated'] as const
 
@@ -138,13 +137,15 @@ export function SuiteSettings<T extends ConfigurableProject>(
   const editor = useSuiteEditor(props.project.suiteDetails)
   const save = () => void saveSuite(props, editor)
   return (
-    <section
-      className="space-y-4 border-t border-border pt-5"
-      aria-labelledby="suites-heading"
-    >
-      <h2 id="suites-heading" className="studio-display text-sm">
-        Test suites
-      </h2>
+    <section className="space-y-4" aria-labelledby="suites-heading">
+      <div className="space-y-1">
+        <h2 id="suites-heading" className="studio-display text-sm">
+          Test suites
+        </h2>
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Named selections for pickle run --suite and the Run menu.
+        </p>
+      </div>
       <SuiteSelector
         suites={props.project.suiteDetails ?? []}
         selectedName={editor.originalName}
@@ -217,19 +218,7 @@ async function saveSuite<T extends ConfigurableProject>(
   suites[name] = editedSuiteConfiguration(editor.fields)
   if (editor.originalName && editor.originalName !== name)
     delete suites[editor.originalName]
-  props.onError()
-  try {
-    props.onProject(
-      await props.api('/api/config', studioProjectSchema, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ suites }),
-      }),
-    )
-    editor.setOriginalName(name)
-  } catch (reason) {
-    props.onError(reasonMessage(reason))
-  }
+  if (await saveConfigPatch(props, { suites })) editor.setOriginalName(name)
 }
 
 function SuiteFields(props: {
@@ -249,6 +238,7 @@ function SuiteFields(props: {
       <SettingField
         id="suite-name"
         label="Suite name"
+        description="Used with pickle run --suite <name>."
         value={props.name}
         onChange={props.onName}
       />
@@ -256,6 +246,7 @@ function SuiteFields(props: {
         id="suite-paths"
         label="Paths"
         ariaLabel="Suite paths"
+        description="Comma-separated files or globs, for example features/checkout/**/*.feature."
         value={props.paths}
         onChange={props.onPaths}
       />
@@ -263,21 +254,28 @@ function SuiteFields(props: {
         id="suite-tags"
         label="Tag expression"
         ariaLabel="Suite tag expression"
+        description="Cucumber tag expression, for example @smoke and not @slow."
         value={props.tags}
         onChange={props.onTags}
       />
-      <SettingField
+      <SettingMultiSelect
         id="suite-states"
         label="States"
-        ariaLabel="Suite states"
-        value={props.states}
-        onChange={props.onStates}
+        description="Specification states the suite includes. Empty includes active Specifications only."
+        emptyLabel="Active (default)"
+        options={specificationStates.map((state) => ({
+          value: state,
+          label: state[0]?.toUpperCase() + state.slice(1),
+        }))}
+        value={commaSeparatedValues(props.states)}
+        onChange={(states) => props.onStates(states.join(', '))}
       />
       <div className="sm:col-span-2">
         <SettingField
           id="suite-scenario"
           label="Scenario name"
           ariaLabel="Suite scenario name"
+          description="Optional. Runs only Scenarios whose name contains this text."
           value={props.scenario}
           onChange={props.onScenario}
         />

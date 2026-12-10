@@ -6,10 +6,17 @@ import { type SelectionOptions, specificationStates } from '@pickle-spec/spec'
 import { screenshotModes } from '@pickle-spec/web'
 import { type Command, InvalidArgumentError, Option } from 'commander'
 import type { CliActions, RunCommandInput } from './command-inputs'
-import { collect, integer, oneOf } from './command-value-parsers'
+import {
+  changedSinceRef,
+  collect,
+  integer,
+  oneOf,
+} from './command-value-parsers'
+import { type CacheMode, cacheModes } from './execution-cache/project-cache'
 import type { ApplicationOutputOptions } from './run/application-output'
 import { parseTestRunOutput } from './run/output-arguments'
-import type { RunReporterName } from './run/run-reporter'
+import { artifactCapturePolicies } from './run/evidence-persistence'
+import { type RunReporterName, runReporterNames } from './run/run-reporter'
 
 interface RunOptions {
   config?: string
@@ -37,9 +44,18 @@ interface RunOptions {
   fast?: boolean
   refreshCache?: boolean
   cacheOnly?: boolean
+  cacheMode?: CacheMode
   reporter?: RunReporterName
   applicationOutput?: ApplicationOutputOptions
   evidence?: EvidencePersistencePolicy
+  watch?: boolean
+  updateSnapshots?: boolean
+  ignoreSnapshots?: boolean
+  changedSince?: string
+  lastFailed?: boolean
+  maxFailures?: number
+  repeatEach?: number
+  step?: boolean
 }
 
 function collectString(value: string, previous: string[]): string[] {
@@ -90,6 +106,12 @@ function runSelection(options: RunOptions): SelectionOptions {
   return selection
 }
 
+function snapshotMode(options: RunOptions): RunCommandInput['snapshots'] {
+  if (options.updateSnapshots) return 'update'
+  if (options.ignoreSnapshots) return 'ignore'
+  return undefined
+}
+
 function runInput(
   pattern: string | undefined,
   options: RunOptions,
@@ -118,9 +140,17 @@ function runInput(
     fast: options.fast,
     refreshCache: options.refreshCache,
     cacheOnly: options.cacheOnly,
+    cacheMode: options.cacheMode,
     reporter: options.reporter,
     applicationOutput: options.applicationOutput,
     evidencePersistence: options.evidence,
+    watch: options.watch,
+    snapshots: snapshotMode(options),
+    changedSince: options.changedSince,
+    lastFailed: options.lastFailed,
+    maxFailures: options.maxFailures,
+    repeatEach: options.repeatEach,
+    step: options.step,
   }
 }
 
@@ -132,11 +162,35 @@ function addRunSelectionOptions(command: Command): Command {
     .option('-t, --tag <expression>', 'tag expression')
     .option('--state <state>', 'Specification state', collectSpecificationState)
     .option('--shard <index/total>', 'balanced shard', shard)
+    .addOption(
+      new Option(
+        '--changed-since <ref>',
+        'select Specifications changed since this git ref; all of them when the configuration changed',
+      )
+        .argParser(changedSinceRef)
+        .conflicts(['rerun', 'watch']),
+    )
+    .addOption(
+      new Option(
+        '--last-failed',
+        'rerun the failures of the latest Test run (--rerun <latest> --failures)',
+      ).conflicts(['rerun', 'failures', 'changedSince', 'watch']),
+    )
 }
 
 function addRunExecutionOptions(command: Command): Command {
   return command
     .option('--retries <count>', 'retry count', integer('--retries', 0))
+    .option(
+      '--max-failures <count>',
+      'stop scheduling Scenarios after this many failures; the rest are skipped',
+      integer('--max-failures', 1),
+    )
+    .option(
+      '--repeat-each <count>',
+      'run each Scenario up to this many times; stops at the first failing repetition',
+      integer('--repeat-each', 1),
+    )
     .option(
       '-j, --concurrency <count>',
       'concurrent Scenarios',
@@ -151,12 +205,25 @@ function addRunExecutionOptions(command: Command): Command {
     .option('--step-timeout <ms>', 'step timeout', integer('--step-timeout', 1))
     .option('--reuse-server', 'reuse the configured application server')
     .option('--headed', 'show the browser')
+    .addOption(
+      new Option(
+        '--step',
+        'pause before each step and ask to continue; implies --headed and --concurrency 1',
+      ).conflicts('watch'),
+    )
     .option(
       '--screenshot <mode>',
       'screenshot capture mode',
       oneOf('--screenshot', screenshotModes),
     )
     .option('--application-revision <revision>', 'application revision')
+    .addOption(
+      new Option(
+        '--update-snapshots',
+        'record visual comparison baselines that are missing or changed',
+      ).conflicts('ignoreSnapshots'),
+    )
+    .option('--ignore-snapshots', 'skip visual comparison steps')
 }
 
 function addRunOutputOptions(command: Command): Command {
@@ -174,10 +241,18 @@ function addRunOutputOptions(command: Command): Command {
       ).conflicts('cacheOnly'),
     )
     .option('--cache-only', 'require reusable execution work')
+    .addOption(
+      new Option(
+        '--cache-mode <mode>',
+        'Execution cache mode: read-write, read-only, or strict',
+      )
+        .argParser(oneOf('--cache-mode', cacheModes))
+        .conflicts('cacheOnly'),
+    )
     .option(
       '--reporter <name>',
       'terminal reporter',
-      oneOf('--reporter', ['default', 'ndjson'] as const),
+      oneOf('--reporter', runReporterNames),
     )
     .option(
       '--application-output <stream>',
@@ -187,7 +262,11 @@ function addRunOutputOptions(command: Command): Command {
     .option(
       '--evidence <policy>',
       'evidence persistence policy',
-      oneOf('--evidence', ['off', 'on-failure', 'always'] as const),
+      oneOf('--evidence', artifactCapturePolicies),
+    )
+    .option(
+      '-w, --watch',
+      'rerun affected Scenarios when Specification or configuration files change',
     )
 }
 

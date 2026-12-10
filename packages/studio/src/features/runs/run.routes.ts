@@ -82,6 +82,19 @@ async function cancelRun(
   return new Response(null, { status: 204 })
 }
 
+async function changeRunPause(
+  options: RunRoutesOptions,
+  match: RegExpMatchArray,
+  change: 'pause' | 'resume',
+): Promise<Response> {
+  const apply = options.gateway?.[change]
+  if (!apply) return unavailable('Pausing Test runs is unavailable')
+  const changed = await apply(decodeURIComponent(requiredValue(match[1])))
+  return changed
+    ? new Response(null, { status: 204 })
+    : new Response('Test run is not running', { status: 404 })
+}
+
 async function runSnapshot(
   options: RunRoutesOptions,
   match: RegExpMatchArray,
@@ -89,13 +102,14 @@ async function runSnapshot(
   if (!options.gateway) return unavailable('Test runs are unavailable')
   const runId = decodeURIComponent(requiredValue(match[1]))
   const result = await options.gateway.snapshot(runId)
-  const scheduled = options.events
-    .bufferedEvents(runId)
-    .find((event) => event.type === 'run-scheduled')
+  const buffered = options.events.bufferedEvents(runId)
+  const scheduled = buffered.find((event) => event.type === 'run-scheduled')
+  const pause = buffered.findLast((event) => event.type === 'run-pause-changed')
   return Response.json({
     ...result,
     schedule:
       scheduled?.type === 'run-scheduled' ? scheduled.schedule : undefined,
+    pause: pause?.type === 'run-pause-changed' ? pause.pause : undefined,
   } satisfies StudioRunSnapshot)
 }
 
@@ -161,6 +175,16 @@ async function handleRunResource(
   const cancelMatch = url.pathname.match(/^\/api\/runs\/([^/]+)\/cancel$/)
   if (cancelMatch && request.method === 'POST') {
     return cancelRun(options, cancelMatch)
+  }
+  const pauseMatch = url.pathname.match(
+    /^\/api\/runs\/([^/]+)\/(pause|resume)$/,
+  )
+  if (pauseMatch && request.method === 'POST') {
+    return changeRunPause(
+      options,
+      pauseMatch,
+      pauseMatch[2] === 'pause' ? 'pause' : 'resume',
+    )
   }
   const eventsMatch = url.pathname.match(/^\/api\/runs\/([^/]+)\/events$/)
   if (eventsMatch && request.method === 'GET') {

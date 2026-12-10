@@ -1,4 +1,5 @@
 import { studioRunRequestSchema } from '../runs/run.schemas'
+import { StudioConfigConflictError } from './config-conflict'
 import {
   studioConfigPatchSchema,
   credentialWriteRequestSchema,
@@ -29,6 +30,20 @@ export function createProjectRoutes(
     try {
       const patch = studioConfigPatchSchema.parse(await request.json())
       return Response.json(await options.management.saveConfig(patch))
+    } catch (error) {
+      if (error instanceof StudioConfigConflictError) {
+        return requestError(error, 409)
+      }
+      return requestError(error)
+    }
+  }
+
+  async function testCredentials(): Promise<Response> {
+    if (!options.management?.testCredentials) {
+      return unavailable('Credential checks are unavailable')
+    }
+    try {
+      return Response.json(await options.management.testCredentials())
     } catch (error) {
       return requestError(error)
     }
@@ -78,6 +93,7 @@ export function createProjectRoutes(
           Response.json(await options.loadProject()),
         'PUT /api/config': () => saveConfig(request),
         'PUT /api/credentials': () => saveCredential(request),
+        'POST /api/credentials/test': testCredentials,
         'POST /api/run-readiness': () => runReadiness(request),
         'GET /api/mobile-targets': mobileTargets,
       }),

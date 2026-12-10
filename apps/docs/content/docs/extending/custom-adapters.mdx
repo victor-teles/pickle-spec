@@ -30,18 +30,20 @@ export default {
 };
 ```
 
-Declare the profile in `pickle.config.jsonc` and import the adapter explicitly. Pickle Spec does not discover plugins dynamically.
+Declare the profile in `pickle.config.ts` and import the adapter explicitly. Pickle Spec does not discover plugins dynamically.
 
-```jsonc
-{
-  "schemaVersion": 1,
-  "executionTargetProfiles": {
-    "custom": {
-      "adapter": "custom",
-      "capabilities": ["filesystem"],
+```ts
+import type { PickleConfig } from "@pickle-spec/cli";
+
+export default {
+  schemaVersion: 1,
+  executionTargetProfiles: {
+    custom: {
+      adapter: "custom",
+      capabilities: ["filesystem"],
     },
   },
-}
+} satisfies PickleConfig;
 ```
 
 Run the custom adapter with:
@@ -49,3 +51,22 @@ Run the custom adapter with:
 ```npm
 npx pickle run --profile custom --extensions pickle.extensions.ts
 ```
+
+## Sessions and secret handles
+
+Pickle Spec rejects a Scenario tagged `@pickle:setup:` or `@pickle:session:`, or a Scenario that uses `<secret:NAME>`, on an adapter that does not declare support. To support [sessions](/docs/guides/sessions-and-secrets), set `supportsSessionState: true` on the adapter and return `captureSessionState()` from the target session when `openSession` receives `sessionState.capture`. The runner encrypts the returned JSON in memory and passes it back as `sessionState.restore` for each attempt that reuses the session. Optionally implement `describeSessionState(state)` to report an empty state or an expiry. To support secret handles, set `supportsSecretHandles: true` and resolve values with `openSession` input `secrets.value(name)` only where the value is typed into the application. Never send a value to a model or write it to evidence.
+
+## Custom Specification authoring
+
+Studio proposes Specifications with the model of the first web execution target profile. To use another author, export `authorSpecification` from `pickle.extensions.ts`. It takes precedence over the built-in author:
+
+```ts
+export default {
+  async authorSpecification({ prompt, currentSource }) {
+    // currentSource is set when the request changes an open Specification.
+    return { source: await myAuthor(prompt, currentSource) };
+  },
+};
+```
+
+Return the complete Gherkin source. Studio parses it, shows it as a diff, and writes it only after the user accepts it. Read [Propose a Specification with AI](/docs/guides/studio#propose-a-specification-with-ai) for the review flow.

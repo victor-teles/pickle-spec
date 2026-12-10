@@ -1,3 +1,4 @@
+import type { TestRunShard } from '../../execution/run-scenario'
 import { requiredValue } from '../../required-value'
 import { recordableTestResult } from '../../results/public-results'
 import { validateTestRunId } from '../../results/test-run-id'
@@ -22,7 +23,10 @@ export function assertConsistentRunArchive(archive: RunArchive): void {
     started.run.startedAt !== archive.manifest.startedAt ||
     started.run.sourceRunId !== archive.manifest.sourceRunId ||
     started.run.suite !== archive.manifest.suite ||
-    started.run.applicationRevision !== archive.manifest.applicationRevision
+    started.run.applicationRevision !== archive.manifest.applicationRevision ||
+    !sameShard(started.run.shard, archive.manifest.shard) ||
+    started.run.mergedFrom?.join('\0') !==
+      archive.manifest.mergedFrom?.join('\0')
   ) {
     throw new Error('Run archive manifest must match its run-started event')
   }
@@ -40,6 +44,13 @@ export function assertConsistentRunArchive(archive: RunArchive): void {
   ) {
     throw new Error('Run archive manifest state must match its Test results')
   }
+}
+
+function sameShard(
+  left: TestRunShard | undefined,
+  right: TestRunShard | undefined,
+): boolean {
+  return left?.index === right?.index && left?.total === right?.total
 }
 
 export function assertFinalizedManifest(manifest: TestRunManifest): void {

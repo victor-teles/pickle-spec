@@ -64,7 +64,7 @@ function ExecutionCacheTable(props: {
         className="rounded-md border border-dashed p-4 text-sm text-muted-foreground"
         role="status"
       >
-        No cached replay revisions for this checkout.
+        No cached replay revisions yet.
       </p>
     )
   }
@@ -119,6 +119,29 @@ function ExecutionCacheTable(props: {
   )
 }
 
+/** Where entries live and who shares them. */
+export function ExecutionCacheScope(props: {
+  inspection: StudioExecutionCacheInspection
+}) {
+  const { projectId, sharedDirectory } = props.inspection
+  if (!sharedDirectory) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Entries belong to this checkout. Add a{' '}
+        <code className="font-mono">projectId</code> to the configuration to
+        share them with other checkouts and CI.
+      </p>
+    )
+  }
+  return (
+    <p className="text-sm text-muted-foreground">
+      Shared as project <code className="font-mono">{projectId}</code> through{' '}
+      <code className="font-mono break-all">{sharedDirectory}</code>. Commit
+      that directory to replay these entries in other checkouts and CI.
+    </p>
+  )
+}
+
 function ExecutionCacheContent(props: {
   loading: boolean
   error?: string
@@ -138,7 +161,10 @@ function ExecutionCacheContent(props: {
     )
   }
   return props.inspection ? (
-    <ExecutionCacheTable inspection={props.inspection} />
+    <div className="space-y-3">
+      <ExecutionCacheScope inspection={props.inspection} />
+      <ExecutionCacheTable inspection={props.inspection} />
+    </div>
   ) : null
 }
 
@@ -156,8 +182,9 @@ function ClearExecutionCacheDialog(props: {
         <DialogHeader>
           <DialogTitle>Clear Execution cache?</DialogTitle>
           <DialogDescription>
-            This removes every cached replay revision for this checkout. The
-            next run evaluates scenarios adaptively again.
+            This removes every cached replay revision for this project,
+            including shared entry files. The next run evaluates scenarios
+            adaptively again.
           </DialogDescription>
         </DialogHeader>
         {props.error ? (
@@ -269,17 +296,14 @@ export function ExecutionCacheSettings(props: ExecutionCacheSettingsProps) {
   const state = useExecutionCacheSettings(props.api)
 
   return (
-    <section
-      className="space-y-5 border-t border-border pt-8"
-      aria-labelledby="execution-cache-heading"
-    >
+    <section className="space-y-5" aria-labelledby="execution-cache-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h2 id="execution-cache-heading" className="studio-display text-sm">
             Execution cache
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Local replay revisions for this checkout. Only operational metadata
+            Cached replay revisions for this project. Only operational metadata
             is shown; runtime values and cached payloads remain private.
           </p>
         </div>

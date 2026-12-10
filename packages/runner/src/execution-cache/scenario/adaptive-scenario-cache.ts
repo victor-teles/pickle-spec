@@ -1,4 +1,5 @@
 import type {
+  ReplayStop,
   RunEvent,
   RunScenarioInput,
   ScenarioAttempt,
@@ -10,6 +11,7 @@ import { cachedStepPrefixFrom } from '../cached-step-prefix'
 import {
   type CacheOutcome,
   deserializeExecutionCacheEnvelope,
+  type ExecutionCacheEnvelope,
   deserializeExecutionCacheTerminalOutcome,
   type ExecutionCacheKey,
   type ExecutionCacheLease,
@@ -26,6 +28,7 @@ import {
   finishRun,
   nextAttemptScope,
   type RetriedScenarioRun,
+  replayDivergedPayload,
   runCachedAttempts,
   syntheticResultWithAttempts,
 } from './scenario-cache-run'
@@ -63,11 +66,11 @@ async function finishPublishedDivergence(
   inferenceOffset: number,
 ): Promise<ScenarioRun | undefined> {
   await appendScenarioFinishedEvent(events, input, replay.result)
-  await appendEvent(events, input, {
-    type: 'replay-diverged',
-    cacheKey,
-    scope: finalAttemptScope(input, replay.result),
-  })
+  await appendEvent(
+    events,
+    input,
+    replayDivergedPayload(input, cacheKey, replay.result),
+  )
   if (!prefixPolicyOf(adapter).mixedReplay) return undefined
   return finishRun(
     input,
@@ -161,6 +164,8 @@ async function replayPublishedEntry(
     },
     cacheKey,
     startedFrom: 'entry',
+    repairOf:
+      prefix && replay.replayedStepCount < prefix.stepCount ? entry : undefined,
   })
 }
 
@@ -219,6 +224,10 @@ interface RunCoordinatedAdaptiveInput {
   observedRevision?: number
   inferenceOffset?: number
   priorAttempts?: readonly ScenarioAttempt[]
+  /** Recorded on each Adaptive attempt that this run starts. */
+  attemptReplayStop?: ReplayStop
+  /** The entry this run repairs; its result is never published unreviewed. */
+  repairOf?: ExecutionCacheEnvelope
 }
 
 async function runAdaptiveWithoutCoordination(
@@ -233,6 +242,7 @@ async function runAdaptiveWithoutCoordination(
     events,
     undefined,
     attempts,
+    options.attemptReplayStop,
   )
   return finalizeAdaptiveRun(input, events, {
     run: {
@@ -241,6 +251,7 @@ async function runAdaptiveWithoutCoordination(
     },
     cacheKey,
     startedFrom: cacheOutcome === 'refresh' ? 'refresh' : 'miss',
+    repairOf: options.repairOf,
   })
 }
 
@@ -286,6 +297,7 @@ function finishCacheOwner(
     cacheKey,
     startedFrom: cacheOutcome === 'refresh' ? 'refresh' : 'miss',
     lease,
+    repairOf: options.repairOf,
   })
 }
 
@@ -319,7 +331,14 @@ export async function runCoordinatedAdaptive(
         attempts,
       ),
     evaluate: () =>
-      runCachedAttempts(input, 'adaptive', events, undefined, attempts),
+      runCachedAttempts(
+        input,
+        'adaptive',
+        events,
+        undefined,
+        attempts,
+        options.attemptReplayStop,
+      ),
     ownershipLost: (adaptive) =>
       finishLostCacheOwnership(options, adaptive, inferenceOffset),
     completeOwner: (adaptive, lease) =>

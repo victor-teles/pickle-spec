@@ -6,7 +6,7 @@ import type {
   StepExecutionContext,
   StepTargetSession,
 } from '@pickle-spec/runner'
-import type { ScenarioStep } from '@pickle-spec/spec'
+import { isVisualStep, type ScenarioStep } from '@pickle-spec/spec'
 import {
   capturedActionFromError,
   captureWebAction,
@@ -17,10 +17,12 @@ import {
   navigationUrl,
   observeInstruction,
   promptFor,
+  stepSecretNames,
 } from '../../execution-cache/web-step'
 import { abortError, isAbortError } from '../automation/abort'
 import type { WebAutomation } from '../automation/web-automation'
 import type { WebAdapterOptions } from '../configuration/web-options'
+import { rethrowModelBudgetExceeded } from './web-model-budget'
 
 type FinishStep = (
   execution: StepExecution,
@@ -141,6 +143,25 @@ async function executePrompt(
   context: StepExecutionContext,
   signal: AbortSignal | undefined,
 ): Promise<StepExecution> {
+  if (stepSecretNames(context.templateStep).length > 0) {
+    // Defense in depth: openWebSession never uses the live session for secrets.
+    return {
+      state: 'failed',
+      resolvedActions: [],
+      message:
+        'Secret handles require deterministic browser execution. Pickle Spec never sends secret values to the agent.',
+    }
+  }
+  if (isVisualStep(context.templateStep)) {
+    // Defense in depth: openWebSession uses the cache session whenever the
+    // automation can execute instructions; visual steps never reach the model.
+    return {
+      state: 'failed',
+      resolvedActions: [],
+      message:
+        'Visual comparison requires deterministic browser execution; the web automation factory does not implement executeInstruction.',
+    }
+  }
   const target = navigationTarget(prompt)
   if (target) {
     const sessionState = state
@@ -221,6 +242,7 @@ async function executeLiveStep(
     return state.finish(execution, step)
   } catch (error) {
     if (isAbortError(error, operationSignal)) throw abortError()
+    rethrowModelBudgetExceeded(error)
     const capturedAction = capturedActionFromError(error)
     return state.finish(
       {

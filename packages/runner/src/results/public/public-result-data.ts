@@ -190,6 +190,16 @@ export function publicEventScope(scope: RunEventScope): RunEventScope {
   }
 }
 
+function publicVisualComparison(
+  visual: TestStepResult['visual'],
+): TestStepResult['visual'] {
+  if (!visual) return undefined
+  return {
+    ...visual,
+    artifacts: visual.artifacts ? { ...visual.artifacts } : undefined,
+  }
+}
+
 export function withoutPrivateStepResultData(
   result: TestStepResult,
 ): TestStepResult {
@@ -210,6 +220,7 @@ export function withoutPrivateStepResultData(
     artifacts: result.artifacts?.map(publicArtifact),
     diagnostics: result.diagnostics?.map((entry) => ({ ...entry })),
     trace: result.trace?.map((entry) => ({ ...entry })),
+    visual: publicVisualComparison(result.visual),
   }
 }
 
@@ -240,6 +251,25 @@ function projectAttempt(
     ),
     diagnostics: attempt.diagnostics?.map((entry) => ({ ...entry })),
     planUse: attempt.planUse,
+    session: attempt.session ? { ...attempt.session } : undefined,
+    replayStop: attempt.replayStop ? { ...attempt.replayStop } : undefined,
+    cacheWrite: attempt.cacheWrite,
+    remainingOutcomeSteps: attempt.remainingOutcomeSteps?.map((step) => ({
+      ...step,
+    })),
+    repair: attempt.repair
+      ? {
+          steps: attempt.repair.steps.map((step) => ({
+            index: step.index,
+            cached: [...step.cached],
+            repaired: [...step.repaired],
+          })),
+        }
+      : undefined,
+    exploration: attempt.exploration
+      ? structuredClone(attempt.exploration)
+      : undefined,
+    repetition: attempt.repetition,
   }
 }
 

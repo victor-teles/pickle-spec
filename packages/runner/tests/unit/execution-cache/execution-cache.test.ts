@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { z } from 'zod'
 import {
+  anyApplicationRevision,
   deserializeExecutionCacheEnvelope,
   type ExecutionCacheEntryMetadata,
   type ExecutionCacheEnvelope,
@@ -56,9 +57,8 @@ const payloadValidator: ExecutionCachePayloadValidator<TestPayload> = {
 
 function envelope(): ExecutionCacheEnvelope<TestPayload> {
   const key = resolveExecutionCacheKey(keyInput)
-  if (!key) throw new Error('Expected a cacheable key')
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     key,
     requiredVariables: ['email'],
     adapterPayload: {
@@ -69,20 +69,13 @@ function envelope(): ExecutionCacheEnvelope<TestPayload> {
 }
 
 describe('Execution cache contract', () => {
-  test('resolves the complete cache key only with an application revision', () => {
+  test('keys on the application revision only when one is configured', () => {
     expect(resolveExecutionCacheKey(keyInput)).toEqual(keyInput)
-    expect(
-      resolveExecutionCacheKey({
-        ...keyInput,
-        applicationRevision: undefined,
-      }),
-    ).toBeUndefined()
-    expect(
-      resolveExecutionCacheKey({
-        ...keyInput,
-        applicationRevision: '   ',
-      }),
-    ).toBeUndefined()
+    for (const applicationRevision of [undefined, '   ']) {
+      expect(
+        resolveExecutionCacheKey({ ...keyInput, applicationRevision }),
+      ).toEqual({ ...keyInput, applicationRevision: anyApplicationRevision })
+    }
   })
 
   test('rejects parameter bindings from the cache key contract', () => {
@@ -157,7 +150,8 @@ describe('Execution cache contract', () => {
 
     expect(
       deserializeExecutionCacheEnvelope({
-        source: JSON.stringify({ ...parsed, schemaVersion: 2 }),
+        // Version 1 entries are invalidated once by the plan 012 re-keying.
+        source: JSON.stringify({ ...parsed, schemaVersion: 1 }),
         expectedKey: cacheEnvelope.key,
         payloadValidator,
       }),

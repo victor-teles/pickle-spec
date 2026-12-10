@@ -1,12 +1,17 @@
+import { isApiStep, type ScenarioStep } from '@pickle-spec/spec'
 import type { z } from 'zod'
 import type { ResolvedFidelity } from '../adapter/configuration/fidelity'
 import {
+  browserProviderId,
   cdpEndpointOrigin,
-  resolveBrowserConnection,
   type WebAdapterOptions,
 } from '../adapter/configuration/web-options'
 import type { WebAdapterBehavior } from '../adapter/web-adapter'
-import { webInstructionVariables } from './web-cache-compilation'
+import { requiredValue } from '../required-value'
+import {
+  misplacedSecretNames,
+  webInstructionVariables,
+} from './web-cache-compilation'
 import {
   type WebExecutionCachePayload,
   webExecutionCachePayloadSchema,
@@ -17,7 +22,10 @@ export {
   compileObservedWebAction,
   compileWebAssertion,
   compileWebNavigation,
+  instructionCoversStepSecrets,
   instructionCoversStepVariables,
+  instructionSecretNames,
+  misplacedSecretNames,
   parseObservedActionPayload,
   stepVariableNames,
   webAssertionCompileSchema,
@@ -31,8 +39,12 @@ export type {
   WebLocator,
   WebTemplate,
 } from './web-cache-schema'
-export type { WebValueProvenance } from './web-template'
-export { bindWebTemplate, parameterizeWebValue } from './web-template'
+export type { WebSecretResolver, WebValueProvenance } from './web-template'
+export {
+  bindWebTemplate,
+  parameterizeWebValue,
+  templateSecretNames,
+} from './web-template'
 
 export const defaultWebActionTimeoutMs = 15_000
 export const defaultWebNavigationTimeoutMs = 15_000
@@ -51,18 +63,36 @@ export function parseWebExecutionCachePayload(
       ),
     ),
   )
-  return referencesUnknownVariable ? undefined : parsed.data
+  // A secret may only be bound to an input value, never a selector, URL, or assertion.
+  const misplacesSecret = parsed.data.steps.some((step) =>
+    step.instructions.some(
+      (instruction) => misplacedSecretNames(instruction).length > 0,
+    ),
+  )
+  return referencesUnknownVariable || misplacesSecret ? undefined : parsed.data
 }
 
 export function webPrefixStepCount(payload: WebExecutionCachePayload): number {
   return payload.steps.length
 }
 
+/**
+ * Keeps the longest contiguous prefix of compiled steps. API steps never
+ * reach the browser session, so their positions hold the `api-step` marker.
+ */
 export function sealWebCompiledSteps(
   compiledSteps: Array<WebExecutionCachePayload['steps'][number] | undefined>,
+  scenarioSteps: readonly ScenarioStep[],
 ): WebExecutionCachePayload['steps'] {
   const steps: WebExecutionCachePayload['steps'] = []
-  for (const step of compiledSteps) {
+  const length = Math.max(compiledSteps.length, scenarioSteps.length)
+  for (let index = 0; index < length; index++) {
+    const scenarioStep = scenarioSteps[index]
+    const step =
+      compiledSteps[index] ??
+      (scenarioStep && isApiStep(scenarioStep)
+        ? { instructions: [{ kind: 'api-step' as const }] }
+        : undefined)
     if (step === undefined) break
     steps.push(step)
   }
@@ -90,15 +120,20 @@ export function webTargetConfigurationFingerprint({
   behavior,
   fidelity,
 }: WebFingerprintInput): string {
-  const connection = resolveBrowserConnection(options.browser)
+  const providerId = browserProviderId(options.browser)
   const browserIdentity =
-    connection.kind === 'cdp'
+    providerId === 'cdp'
       ? {
-          environment: connection.kind,
-          endpoint: cdpEndpointFingerprint(connection.cdpUrl),
+          environment: providerId,
+          endpoint: cdpEndpointFingerprint(
+            requiredValue(
+              options.browser?.cdpUrl,
+              'web.browser.provider cdp requires web.browser.cdpUrl',
+            ),
+          ),
         }
       : {
-          environment: connection.kind,
+          environment: providerId,
           headless: options.browser?.headless ?? true,
         }
   const source = JSON.stringify({

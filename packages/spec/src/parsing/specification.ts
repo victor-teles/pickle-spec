@@ -23,6 +23,17 @@ import {
   type SpecificationState,
 } from '../identity/identity'
 import { requiredValue } from '../required-value'
+import {
+  containsSecretHandle,
+  recordSourceSecretPlacements,
+  type SourceSecretPlacement,
+  stepsSecretNames,
+} from '../sessions/secret-handles'
+import {
+  isScenarioSession,
+  type ScenarioSession,
+  sessionOf,
+} from '../sessions/session-tags'
 
 export interface SpecificationSource {
   uri: string
@@ -65,6 +76,10 @@ export interface Scenario {
   capabilityRequirements?: string[]
   template?: ScenarioTemplate
   runtimeBindings?: ScenarioVariableBinding[]
+  /** Setup or dependent role from `@pickle:setup:` / `@pickle:session:` tags. */
+  session?: ScenarioSession
+  /** Names referenced as `<secret:NAME>` handles in the Scenario steps. */
+  secretNames?: string[]
 }
 
 export interface Specification {
@@ -284,7 +299,7 @@ export function parseSpecification(
     rowsById,
   }
   const scenarios = compile(document, input.uri, newId).map((pickle) =>
-    mapScenario(pickle, context),
+    withSessionsAndSecrets(mapScenario(pickle, context)),
   )
 
   const specification: Specification = {
@@ -298,7 +313,83 @@ export function parseSpecification(
     id: resolveSpecificationId(input.uri, feature.name, featureTags),
   }
   if (featureIdentity.state) specification.state = featureIdentity.state
+  recordSourceSecretPlacements(specification, secretSourcePlacements(document))
   return specification
+}
+
+function withSessionsAndSecrets(scenario: Scenario): Scenario {
+  const session = sessionOf(scenario.tags)
+  if (isScenarioSession(session)) scenario.session = session
+  const secretNames = stepsSecretNames(
+    scenario.template?.steps ?? scenario.steps,
+  )
+  if (secretNames.length > 0) scenario.secretNames = secretNames
+  return scenario
+}
+
+function namedPlacement(
+  placements: SourceSecretPlacement[],
+  label: string,
+  node: { name: string; location: { line: number } },
+): void {
+  if (containsSecretHandle(node.name)) {
+    placements.push({
+      label: `${label} "${node.name}"`,
+      line: node.location.line,
+    })
+  }
+}
+
+function examplesPlacements(
+  placements: SourceSecretPlacement[],
+  examples: Examples,
+): void {
+  namedPlacement(placements, 'Examples', examples)
+  for (const cell of examples.tableHeader?.cells ?? []) {
+    if (cell.value.startsWith('secret:') || containsSecretHandle(cell.value)) {
+      placements.push({
+        label: `Examples header "${cell.value}"`,
+        line: cell.location.line,
+      })
+    }
+  }
+  for (const row of examples.tableBody) {
+    for (const cell of row.cells) {
+      if (containsSecretHandle(cell.value)) {
+        placements.push({ label: 'Examples cell', line: cell.location.line })
+      }
+    }
+  }
+}
+
+function childPlacements(
+  placements: SourceSecretPlacement[],
+  child: FeatureChild | RuleChild,
+): void {
+  if (child.scenario) {
+    namedPlacement(placements, 'Scenario', child.scenario)
+    for (const examples of child.scenario.examples) {
+      examplesPlacements(placements, examples)
+    }
+  }
+  if ('rule' in child && child.rule) {
+    namedPlacement(placements, 'Rule', child.rule)
+    for (const ruleChild of child.rule.children) {
+      childPlacements(placements, ruleChild)
+    }
+  }
+}
+
+function secretSourcePlacements(
+  document: GherkinDocument,
+): SourceSecretPlacement[] {
+  const placements: SourceSecretPlacement[] = []
+  if (!document.feature) return placements
+  namedPlacement(placements, 'Feature', document.feature)
+  for (const child of document.feature.children) {
+    childPlacements(placements, child)
+  }
+  return placements
 }
 
 interface ScenarioMappingContext {

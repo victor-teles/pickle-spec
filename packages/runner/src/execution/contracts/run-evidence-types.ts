@@ -108,6 +108,49 @@ export interface TestArtifact {
   evidenceLink?: ArtifactEvidenceLink
 }
 
+/** Outcome of one visual comparison step. */
+export const visualComparisonOutcomes = [
+  'matched',
+  'different',
+  'missing-baseline',
+  'incompatible',
+  'created',
+  'updated',
+  'ignored',
+] as const
+
+export type VisualComparisonOutcome = (typeof visualComparisonOutcomes)[number]
+
+/** Outcomes that a reviewer can resolve by accepting the actual screenshot. */
+export const reviewableVisualComparisonOutcomes = [
+  'different',
+  'missing-baseline',
+  'incompatible',
+] as const satisfies readonly VisualComparisonOutcome[]
+
+/**
+ * Deterministic screenshot comparison recorded on a step. Artifacts are
+ * referenced by their `name` on the same step, because paths change when
+ * artifacts are copied into a Test run.
+ */
+export interface VisualComparison {
+  name: string
+  /** Project-relative baseline path. */
+  baseline: string
+  outcome: VisualComparisonOutcome
+  differentPixels?: number
+  totalPixels?: number
+  maxDiffPixels?: number
+  threshold?: number
+  /** Why the baseline is incompatible, or a note about the capture. */
+  reason?: string
+  artifacts?: {
+    expected?: string
+    actual?: string
+    diff?: string
+  }
+}
+
 export const evidenceKinds = [
   'screenshot',
   'trace',

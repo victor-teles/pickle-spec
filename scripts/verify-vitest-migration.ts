@@ -22,7 +22,7 @@ const sourceFilePattern = /\.[cm]?[jt]sx?$/
 const legacyImport = ['bun', 'test'].join(':')
 const legacyCommand = ['bun', 'test'].join(' ')
 const expectedCatalog = {
-  vitest: '5.0.0',
+  vitest: '5.0.5',
   'vitest-mock-extended': '5.1.1',
 }
 const expectedRootDevDependencies = ['vitest']

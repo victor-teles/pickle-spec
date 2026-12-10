@@ -5,7 +5,9 @@ import type {
   TestResult,
   TestResultState,
   TestRunSchemaVersion,
+  TestRunShard,
 } from '../../execution/run-scenario'
+import type { TestRunExploration } from '../../execution/contracts/exploration-types'
 import type { CacheOutcome } from '../../execution-cache/execution-cache'
 import type {
   ArtifactCapturePolicy,
@@ -32,6 +34,12 @@ export interface TestRunManifest {
   sourceRunId?: string
   suite?: string
   applicationRevision?: string
+  /** Shard coordinates recorded by `pickle run --shard`. */
+  shard?: TestRunShard
+  /** Source Test run IDs recorded by `pickle merge`. */
+  mergedFrom?: string[]
+  /** Set on exploration and finding confirmation runs; health metrics exclude them. */
+  exploration?: TestRunExploration
   state: TestResultState
   results: TestResult[]
 }
@@ -41,6 +49,9 @@ export interface CreateTestRunOptions {
   suite?: string
   applicationRevision?: string
   evidencePersistence?: EvidencePersistencePolicy
+  shard?: TestRunShard
+  mergedFrom?: string[]
+  exploration?: TestRunExploration
 }
 
 export interface TestRunSummary {
@@ -58,6 +69,8 @@ export interface TestRunSummary {
   executionModes?: ExecutionMode[]
   cacheOutcomes?: CacheOutcome[]
   inferenceCount?: number
+  /** Set on exploration and finding confirmation runs; health metrics exclude them. */
+  exploration?: TestRunExploration
 }
 
 export interface PersistedTestRun {

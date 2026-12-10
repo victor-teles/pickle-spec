@@ -1,16 +1,29 @@
-import type { ScenarioStep } from '@pickle-spec/spec'
+import type { StepHandoff } from '@pickle-spec/runner'
+import {
+  isSecretName,
+  type ScenarioStep,
+  secretHandlePattern,
+  stepSecretHandleNames,
+} from '@pickle-spec/spec'
 
-const navigationPattern = new RegExp(
-  '(?:' +
-    'I (?:am on|navigate to|visit|go to|open)' +
-    '|(?:eu )?(?:navego para|visito|abro|estou em)' +
-    '|(?:yo )?(?:navego a|visito|abro|estoy en)' +
-    '|(?:je )?(?:navigue vers|visite|ouvre|suis sur)' +
-    ')' +
-    '\\s+(?:(?:the|a|o|la|le|el|à)\\s+)?' +
-    '["\']?(.+?)["\']?\\s*$',
-  'i',
-)
+export { navigationTarget } from '@pickle-spec/spec'
+
+/** Placeholder the model sees instead of a `<secret:NAME>` handle. */
+export function secretPlaceholder(name: string): string {
+  return `%${name}%`
+}
+
+/** Rewrites `<secret:NAME>` handles to `%NAME%` placeholders for the model. */
+export function secretPrompt(prompt: string): string {
+  return prompt.replaceAll(secretHandlePattern, (handle, name: string) =>
+    isSecretName(name) ? secretPlaceholder(name) : handle,
+  )
+}
+
+/** Well-formed secret names referenced by a step. */
+export function stepSecretNames(step: ScenarioStep): string[] {
+  return stepSecretHandleNames(step).filter(isSecretName)
+}
 
 export function promptFor(step: ScenarioStep): string {
   let prompt = step.text
@@ -33,8 +46,24 @@ export function observeInstruction(step: ScenarioStep): string {
   return `Find the controls, by type and visible label, needed to: ${prompt}`
 }
 
-export function navigationTarget(prompt: string): string | undefined {
-  return prompt.match(navigationPattern)?.[1]?.trim()
+/**
+ * Tells the agent that takes over a step from Replay which steps Replay
+ * already completed on the current page. Secret handles become `%NAME%`
+ * placeholders, as everywhere else the model reads step text.
+ */
+export function handoffInstruction(
+  instruction: string,
+  handoff?: StepHandoff,
+): string {
+  if (!handoff) return instruction
+  const completed = handoff.replayedSteps
+    .map((text, index) => `${index + 1}. ${text}`)
+    .join('\n')
+  const continuation = completed
+    ? 'Replay already completed these steps on the current page; do not ' +
+      `repeat them:\n${completed}`
+    : 'Continue from the current page.'
+  return secretPrompt(`${instruction}\n\n${continuation}`)
 }
 
 export function navigationUrl(baseUrl: string, target: string): string {

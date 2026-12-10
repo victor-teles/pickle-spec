@@ -1,0 +1,150 @@
+---
+title: GitLab CI
+description: Run Specifications in GitLab CI with strict replay of the committed Execution cache and JUnit test reports.
+---
+
+Generate the pipeline from your project:
+
+```npm
+npx pickle init --ci gitlab
+```
+
+It writes `.gitlab-ci.yml` and never overwrites an existing file. The pipeline
+follows the same model as [Run in CI](/docs/guides/ci): pipelines replay the
+committed Execution cache in strict mode without model inference, and a manual
+Adaptive pipeline records new entries. The model key is not written into the
+file.
+
+## The pipeline
+
+The generated `.gitlab-ci.yml`, without its header comment:
+
+```yaml
+stages:
+  - test
+
+.pickle:
+  stage: test
+  image: oven/bun:1.4.2
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends chromium
+    - bun install --frozen-lockfile
+  artifacts:
+    when: always
+    paths:
+      - pickle-results/
+    reports:
+      junit: pickle-results/junit.xml
+
+pickle:
+  extends: .pickle
+  rules:
+    - if: $PICKLE_ADAPTIVE != "true"
+  script:
+    - >-
+      bunx pickle run --cache-mode strict
+      --output junit=pickle-results/junit.xml
+      --output html=pickle-results/report.html
+      --output archive=pickle-results/run.archive.json
+      --output markdown=pickle-results/summary.md
+
+pickle-adaptive:
+  extends: .pickle
+  rules:
+    - if: $PICKLE_ADAPTIVE == "true"
+  script:
+    - >-
+      bunx pickle run --cache-mode read-write
+      --output junit=pickle-results/junit.xml
+      --output html=pickle-results/report.html
+      --output archive=pickle-results/run.archive.json
+      --output markdown=pickle-results/summary.md
+  # Download the recorded entries and commit them to .pickle/cache.
+  artifacts:
+    when: always
+    paths:
+      - pickle-results/
+      - .pickle/cache/
+    reports:
+      junit: pickle-results/junit.xml
+```
+
+Commit `bun.lock`, or change the install line to your package manager.
+
+## What the pipeline does
+
+- **Browser.** The job image has Bun but no browser, so `before_script`
+  installs Debian's `chromium` package. The web adapter launches Chrome or
+  Chromium through Stagehand, which adds `--no-sandbox` when the `CI` variable
+  is set. GitLab sets `CI`, which a container that runs as root needs. Run
+  `bunx pickle doctor` in the job when you change the image; it reports whether
+  the local browser launches.
+- **Execution cache.** The jobs read the Execution cache that you commit in
+  `.pickle/cache/`. The project needs a `projectId` in `pickle.config.json`;
+  see [Share the Execution cache with CI](/docs/guides/ci#share-the-execution-cache-with-ci).
+  No GitLab cache is used.
+- **Strict by default.** The `pickle` job runs with `--cache-mode strict`. It
+  never calls a model and never writes the cache. A Scenario without a cached
+  entry fails.
+- **Adaptive recording.** The `pickle-adaptive` job runs when the pipeline
+  variable `PICKLE_ADAPTIVE` is `true`. It uses the model key, writes new
+  entries to `.pickle/cache/`, and keeps that directory as a job artifact,
+  also when the run fails.
+- **Results.** `artifacts:reports:junit` gives GitLab the JUnit file for its
+  test report. `pickle-results/` keeps the HTML report, the run archive, and
+  the Markdown summary `summary.md`, also when the job fails. Pickle Spec does
+  not post merge request comments on GitLab.
+
+The job fails when `pickle run` exits with a non-zero code. A failed Test
+result, an infrastructure error, or a strict-mode cache miss exits with `1`.
+
+## Add the model key
+
+Add the model provider key as a masked CI/CD variable under **Settings → CI/CD
+→ Variables**, using the variable name for your model, for example
+`ANTHROPIC_API_KEY`. GitLab passes it to the job as an environment variable.
+Strict runs do not use it. See
+[Model credentials](/docs/web/configuration#model-credentials-and-attached-browsers)
+for the variable names.
+
+## Record the Execution cache
+
+The usual way is to record on your computer: run `npx pickle run`, then commit
+`.pickle/cache/`. The entries contain no secret values, so you can commit
+them. Until `.pickle/cache/` has an entry for a Scenario, the `pickle` job
+fails that Scenario with `Execution cache entry was not found`.
+
+To record in CI instead:
+
+1. Open **Build → Pipelines → Run pipeline**.
+2. Add the variable `PICKLE_ADAPTIVE` with the value `true`.
+3. Run the pipeline. Download the `pickle-adaptive` job artifacts, copy
+   `.pickle/cache/` into your checkout, and commit it.
+
+Entries apply to every commit until a Scenario, the target configuration, or
+the adapter changes. To also invalidate them when the application changes,
+set an application revision; see
+[Application revision](/docs/guides/ci#application-revision).
+
+## Open a failure locally
+
+Download the job artifacts, then import the archive:
+
+```npm
+npx pickle import pickle-results/run.archive.json
+npx pickle studio
+```
+
+To rerun only the failed Scenarios on your computer, use
+`npx pickle run --rerun <run-id> --failures`. See
+[Rerun failures locally](/docs/recipes/github-actions#rerun-failures-locally).
+
+## Verification
+
+Checked on 2026-12-08 against unreleased working-tree changes: a unit test
+parses the generated `.gitlab-ci.yml` with `Bun.YAML.parse` and checks its
+jobs, rules, `--cache-mode` values, and artifact paths. An integration test
+records entries in one checkout, copies `.pickle/cache/` to a second checkout
+with a fresh home directory, and replays every Scenario there with
+`--cache-mode strict` and no model calls. The hosted GitLab pipeline, the
+`oven/bun:1.4.2` image, and Chromium in that image were not run.

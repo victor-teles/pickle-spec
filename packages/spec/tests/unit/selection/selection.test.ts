@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import {
+  resolveScenarioId,
   type Scenario,
+  type ScenarioSelection,
   type Specification,
   type SpecificationState,
   selectScenarios,
@@ -24,6 +26,10 @@ function createSpecification(
   }
   if (state) specification.state = state
   return specification
+}
+
+function selectionKey({ specification, scenario }: ScenarioSelection) {
+  return `${specification.source.uri}#${scenario.name}`
 }
 
 describe('selectScenarios', () => {
@@ -136,22 +142,77 @@ describe('selectScenarios', () => {
     ])
   })
 
-  test('does not assign ignored Scenarios to a shard or count them as shard positions', () => {
-    const selected = selectScenarios(
-      [
-        createSpecification('features/search.feature', [
-          createScenario('Ignored', ['@ignore']),
-          createScenario('First runnable'),
-          createScenario('Second runnable'),
-        ]),
-      ],
-      { shard: { index: 1, total: 2 } },
-    )
+  test('records ignored Scenarios in shard 1 without counting them as shard positions', () => {
+    const specifications = [
+      createSpecification('features/search.feature', [
+        createScenario('Ignored', ['@ignore']),
+        createScenario('First runnable'),
+        createScenario('Second runnable'),
+      ]),
+    ]
+    const names = (index: number) =>
+      selectScenarios(specifications, { shard: { index, total: 2 } }).map(
+        ({ scenario }) => scenario.name,
+      )
 
-    expect(selected.map(({ scenario }) => scenario.name)).toEqual([
-      'First runnable',
-    ])
+    expect(names(1)).toEqual(['Ignored', 'First runnable'])
+    expect(names(2)).toEqual(['Second runnable'])
   })
+
+  test.each([
+    { label: 'by count', historicalDurations: undefined },
+    {
+      label: 'by duration',
+      historicalDurations: {
+        [resolveScenarioId(
+          'features/a.feature',
+          'features/a.feature',
+          'A1',
+          [],
+        )]: 900,
+        [resolveScenarioId(
+          'features/b.feature',
+          'features/b.feature',
+          'B3',
+          [],
+        )]: 400,
+        [resolveScenarioId(
+          'features/c.feature',
+          'features/c.feature',
+          'C1',
+          [],
+        )]: 100,
+      },
+    },
+  ])(
+    'the union of all shards equals the unsharded selection with no duplicates ($label)',
+    ({ historicalDurations }) => {
+      const specifications = [
+        createSpecification('features/a.feature', [
+          createScenario('A1'),
+          createScenario('A ignored', ['@ignore']),
+          createScenario('A2'),
+        ]),
+        createSpecification('features/b.feature', [
+          createScenario('B1'),
+          createScenario('B2', ['@ignore']),
+          createScenario('B3'),
+        ]),
+        createSpecification('features/c.feature', [createScenario('C1')]),
+      ]
+      const unsharded = selectScenarios(specifications).map(selectionKey)
+      const sharded = [1, 2, 3].flatMap((index) =>
+        selectScenarios(
+          specifications,
+          { shard: { index, total: 3 } },
+          { historicalDurations },
+        ).map(selectionKey),
+      )
+
+      expect(new Set(sharded).size).toBe(sharded.length)
+      expect(sharded.toSorted()).toEqual(unsharded.toSorted())
+    },
+  )
 
   test('selects Scenarios by path, tag, state, and name query', () => {
     const specifications = [

@@ -14,6 +14,7 @@
   },
   "files": [
     "index.ts",
+    "skills/**/*.md",
     "src/**/*.ts"
   ],
   "type": "module",
@@ -31,7 +32,8 @@
     "test:integration:confidentiality": "bunx --bun vitest run --configLoader runner --experimental.viteModuleRunner=false --experimental.nodeLoader=false --config vitest.integration.config.ts tests/integration/execution-cache/execution-cache-confidentiality.test.ts",
     "test:integration:main": "bunx --bun vitest run --configLoader runner --experimental.viteModuleRunner=false --experimental.nodeLoader=false --config vitest.integration.config.ts --exclude '**/execution-cache-confidentiality.test.ts'",
     "test:e2e": "bunx --bun vitest run --configLoader runner --experimental.viteModuleRunner=false --experimental.nodeLoader=false --config vitest.e2e.config.ts",
-    "test:all": "bun run test:unit && bun run test:integration && bun run test:e2e"
+    "test:all": "bun run test:unit && bun run test:integration && bun run test:e2e",
+    "capture:product": "bun scripts/product-media/capture-product-media.ts"
   },
   "dependencies": {
     "@pickle-spec/configuration": "workspace:*",
@@ -43,6 +45,7 @@
     "@types/bun": "catalog:",
     "@typescript/typescript6": "catalog:",
     "commander": "^15.0.0",
+    "magicast": "^0.5.5",
     "ora": "8",
     "picocolors": "^1.1.1",
     "prompts": "^2.4.2",

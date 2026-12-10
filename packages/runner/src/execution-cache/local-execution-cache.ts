@@ -1,5 +1,5 @@
 import {
-  localProjectKey,
+  executionCacheProjectKey,
   resolveLocalProjectStorage,
 } from '../storage/local-project-storage'
 import type {
@@ -11,12 +11,17 @@ import {
   type ExecutionCacheLeaseTiming,
 } from './local/local-execution-cache-coordination'
 import { openLocalExecutionCacheDatabase } from './local/local-execution-cache-database'
-import { createLocalExecutionCacheEntries } from './local/local-execution-cache-entries'
+import {
+  createLocalExecutionCacheEntries,
+  type LocalExecutionCacheEntries,
+} from './local/local-execution-cache-entries'
 
 export type { ExecutionCacheLeaseTiming } from './local/local-execution-cache-coordination'
 
 export interface LocalExecutionCacheOptions {
   projectRoot: string
+  /** Keys entries on this project id instead of the checkout (plan 012). */
+  projectId?: string
   cacheRoot?: string
   maxBytes?: number
   now?: () => Date
@@ -33,7 +38,21 @@ export const defaultExecutionCacheMaxBytes = 100 * 1024 * 1024
 export async function openLocalExecutionCache(
   options: LocalExecutionCacheOptions,
 ): Promise<LocalExecutionCache> {
-  const projectKey = localProjectKey(options.projectRoot)
+  const { entries, coordination } = await openLocalExecutionCacheParts(options)
+  return { ...entries, coordination }
+}
+
+/** The local cache's parts, for stores that build on it. */
+export async function openLocalExecutionCacheParts(
+  options: LocalExecutionCacheOptions,
+): Promise<{
+  entries: LocalExecutionCacheEntries & { projectKey: string }
+  coordination: ExecutionCacheCoordination
+}> {
+  const projectKey = executionCacheProjectKey(
+    options.projectRoot,
+    options.projectId,
+  )
   const databasePath = options.cacheRoot
     ? resolveLocalProjectStorage(options.projectRoot, options.cacheRoot)
         .executionCachePath
@@ -46,7 +65,7 @@ export async function openLocalExecutionCache(
     )
   }
   const database = await openLocalExecutionCacheDatabase(databasePath)
-  const store = createLocalExecutionCacheEntries({
+  const entries = createLocalExecutionCacheEntries({
     database,
     projectKey,
     maxBytes,
@@ -59,5 +78,5 @@ export async function openLocalExecutionCache(
     now,
     timing: options.leaseTiming,
   })
-  return { projectKey, ...store, coordination }
+  return { entries: { projectKey, ...entries }, coordination }
 }

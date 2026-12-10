@@ -4,9 +4,17 @@
     "studio",
     "running-tests",
     "application-server",
+    "services-and-hooks",
     "replay",
+    "models",
+    "visual-comparison",
+    "api-checks",
     "execution-plans",
+    "exploration",
+    "sessions-and-secrets",
     "results",
+    "ci",
+    "coding-agents",
     "troubleshooting"
   ]
 }

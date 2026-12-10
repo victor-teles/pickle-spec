@@ -6,6 +6,7 @@ import type {
 } from '../../execution/run-scenario'
 import {
   authoredPlanRunSchemaVersion,
+  isFlakyResult,
   testRunSchemaVersion,
 } from '../../execution/run-scenario'
 
@@ -93,7 +94,7 @@ function materializedResult(group: MaterializedResultGroup): TestResult {
     ),
     attempts,
   }
-  if (attempts.length > 1 && final.state === 'passed') {
+  if (isFlakyResult(attempts, final.state)) {
     testResult.flaky = true
   }
   return testResult

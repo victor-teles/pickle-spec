@@ -17,6 +17,12 @@ import {
 } from '../../../components/ui/card'
 import { Input } from '../../../components/ui/input'
 import { Label } from '../../../components/ui/label'
+import {
+  cacheOutcomeLabel,
+  cacheWriteLabel,
+  replayStopSummary,
+} from '../../glossary/display-glossary'
+import { GlossaryTerm } from '../../glossary/glossary-term'
 import { studioRouteHref } from '../../studio/studio-route'
 import { EvidenceDetails } from './evidence-details'
 import { ArtifactViewer } from './artifact-viewer'
@@ -66,7 +72,7 @@ function diagnosticAvailability(
 }
 
 type MetadataProps = {
-  label: string
+  label: ReactNode
   value: string
   mono?: boolean
 }
@@ -134,6 +140,15 @@ export function ResultOverview(props: ResultOverviewProps) {
               value={inProgress ? 'In progress' : `${attempt.durationMs} ms`}
             />
             <Metadata label="Attempt" value={String(attempt.attempt)} />
+            {attempt.replayStop &&
+            attempt.replayStop.reason !== 'missing-entry' ? (
+              <Metadata
+                label={
+                  <GlossaryTerm id="divergence">Replay stopped</GlossaryTerm>
+                }
+                value={replayStopSummary(attempt.replayStop)}
+              />
+            ) : null}
           </dl>
           <EvidenceDetails label="Execution details">
             <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
@@ -142,9 +157,23 @@ export function ResultOverview(props: ResultOverviewProps) {
                 value={attempt.executionMode ?? 'Not recorded'}
               />
               <Metadata
-                label="Cache outcome"
-                value={attempt.cacheOutcome ?? 'Not recorded'}
+                label={
+                  <GlossaryTerm id="cache-outcome">Cache outcome</GlossaryTerm>
+                }
+                value={
+                  attempt.cacheOutcome
+                    ? `${cacheOutcomeLabel(attempt.cacheOutcome)} (${attempt.cacheOutcome})`
+                    : 'Not recorded'
+                }
               />
+              {attempt.cacheWrite ? (
+                <Metadata
+                  label={
+                    <GlossaryTerm id="cache-write">Cache write</GlossaryTerm>
+                  }
+                  value={`${cacheWriteLabel(attempt.cacheWrite)} (${attempt.cacheWrite})`}
+                />
+              ) : null}
               <Metadata
                 label="Inferences"
                 value={String(attempt.inferenceCount ?? 'Not recorded')}

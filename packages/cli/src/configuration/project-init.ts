@@ -1,14 +1,20 @@
-import { resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { basename, resolve } from 'node:path'
 import { defaultModelName, modelApiKeyEnvNames } from '@pickle-spec/web'
 import prompts from 'prompts'
 import { z } from 'zod'
+import { type AgentClient, initializeAgentFiles } from '../agents/agent-setup'
+import { type CiProvider, initializeCiWorkflow } from './ci-workflow'
 import {
-  defaultConfigFile,
+  assertNoUnsupportedConfigFile,
+  resolveConfigFile,
   defaultExtensionsFile,
   defaultSpecificationGlob,
 } from './config'
+import { writeNewFile } from './new-file'
 
-export type InitAdapter = 'web' | 'custom'
+export const initAdapters = ['web', 'custom'] as const
+export type InitAdapter = (typeof initAdapters)[number]
 
 export interface InitializeProjectOptions {
   cwd?: string
@@ -16,6 +22,10 @@ export interface InitializeProjectOptions {
   url?: string
   model?: string
   adapter?: InitAdapter
+  /** Also writes a CI workflow; on an initialized project only the workflow is written. */
+  ci?: CiProvider
+  /** Also writes the agent skill and MCP config; on an initialized project only those are written. */
+  agent?: AgentClient
   report?: (message: string) => void
   /** Reads the application page used to write the first assertion. */
   fetchPage?: (url: string) => Promise<string | undefined>
@@ -30,7 +40,7 @@ interface ProjectAnswers {
   url: string
   model: string
   server?: DevServer
-  gitRevision: boolean
+  projectId: string
 }
 
 const packageManifestSchema = z.object({
@@ -115,16 +125,18 @@ function localUrl(port: number): string {
   return `http://localhost:${port}`
 }
 
-function hasGitCommit(cwd: string): boolean {
-  return (
-    Bun.spawnSync({
-      cmd: ['git', 'rev-parse', '--verify', 'HEAD'],
-      cwd,
-      stdin: 'ignore',
-      stdout: 'ignore',
-      stderr: 'ignore',
-    }).exitCode === 0
-  )
+/**
+ * A new, unique Execution cache identity: the folder name plus random hex, so
+ * two applications never share entries unless someone copies the id.
+ */
+export function generatedProjectId(cwd: string): string {
+  const name = basename(cwd)
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+  return `${name || 'project'}-${randomUUID().slice(0, 8)}`
 }
 
 async function promptForAnswers(
@@ -186,7 +198,7 @@ async function projectAnswers(
       options.url ?? localUrl(detectedServer?.port ?? defaultApplicationPort),
     model: options.model ?? detectedModel(),
     server: options.url ? undefined : detectedServer,
-    gitRevision: hasGitCommit(cwd),
+    projectId: generatedProjectId(cwd),
   }
   const interactive =
     !options.yes && !options.url && process.stdin.isTTY && process.stdout.isTTY
@@ -194,54 +206,60 @@ async function projectAnswers(
   return promptForAnswers(defaults, detectedServer)
 }
 
+/** A single-quoted TypeScript string literal. */
+function quoted(value: string): string {
+  return `'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
+}
+
+function configurationModule(body: string): string {
+  return `import type { PickleConfig } from '@pickle-spec/cli'
+
+// Pickle Spec project configuration.
+export default {
+  schemaVersion: 1,
+  specifications: ${quoted(defaultSpecificationGlob)},${body}
+} satisfies PickleConfig
+`
+}
+
 function serverConfiguration(answers: ProjectAnswers): string {
   if (!answers.server) return ''
   return `
   // Starts the application when it is not already running at the URL.
-  "server": {
-    "command": ${JSON.stringify(answers.server.command)},
-    "url": ${JSON.stringify(answers.url)},
-    "reuseExisting": true
+  server: {
+    command: ${quoted(answers.server.command)},
+    url: ${quoted(answers.url)},
+    reuseExisting: true,
   },`
 }
 
-function revisionConfiguration(answers: ProjectAnswers): string {
-  if (!answers.gitRevision) return ''
+function projectIdConfiguration(projectId: string): string {
   return `
-  // Lets later runs of the same commit replay without model inference.
-  "applicationRevision": "git:HEAD",`
+  // Identifies this application's Execution cache. Checkouts and CI runs with
+  // the same id replay entries from .pickle/cache; keep it unique per app.
+  projectId: ${quoted(projectId)},`
 }
 
 function webConfiguration(answers: ProjectAnswers): string {
-  return `{
-  // Pickle Spec project configuration.
-  "schemaVersion": 1,
-  "specifications": "${defaultSpecificationGlob}",${revisionConfiguration(answers)}${serverConfiguration(answers)}
-  "executionTargetProfiles": {
-    "web": {
-      "adapter": "web",
-      "web": {
-        "baseUrl": ${JSON.stringify(answers.url)},
-        "browser": {
-          "modelName": ${JSON.stringify(answers.model)}
-        }
-      }
-    }
-  }
-}
-`
+  return configurationModule(`${projectIdConfiguration(answers.projectId)}${serverConfiguration(answers)}
+  executionTargetProfiles: {
+    web: {
+      adapter: 'web',
+      web: {
+        baseUrl: ${quoted(answers.url)},
+        browser: {
+          modelName: ${quoted(answers.model)},
+        },
+      },
+    },
+  },`)
 }
 
-function customConfiguration(): string {
-  return `{
-  // Pickle Spec project configuration.
-  "schemaVersion": 1,
-  "specifications": "${defaultSpecificationGlob}",
-  "executionTargetProfiles": {
-    "custom": { "adapter": "custom" }
-  }
-}
-`
+function customConfiguration(projectId: string): string {
+  return configurationModule(`${projectIdConfiguration(projectId)}
+  executionTargetProfiles: {
+    custom: { adapter: 'custom' },
+  },`)
 }
 
 function decodeHtmlText(value: string): string {
@@ -304,22 +322,6 @@ async function hasSpecifications(cwd: string): Promise<boolean> {
   return !first.done
 }
 
-async function writeNewFile(
-  cwd: string,
-  path: string,
-  contents: string,
-  report: (message: string) => void,
-): Promise<boolean> {
-  const file = Bun.file(resolve(cwd, path))
-  if (await file.exists()) {
-    report(`Skipped ${path}: file already exists`)
-    return false
-  }
-  await Bun.write(file, contents)
-  report(`Created ${path}`)
-  return true
-}
-
 async function ignoreEnvironmentFile(
   cwd: string,
   report: (message: string) => void,
@@ -340,7 +342,12 @@ async function initializeWebProject(
   const answers = await projectAnswers(cwd, options)
   const nextSteps: string[] = []
   const envNames = modelApiKeyEnvNames(answers.model)
-  await writeNewFile(cwd, defaultConfigFile, webConfiguration(answers), report)
+  await writeNewFile(
+    cwd,
+    await resolveConfigFile(cwd),
+    webConfiguration(answers),
+    report,
+  )
   if (await hasSpecifications(cwd)) {
     report(`Skipped ${exampleSpecificationPath}: Specifications already exist`)
   } else {
@@ -374,9 +381,24 @@ async function initializeCustomProject(
   cwd: string,
   report: (message: string) => void,
 ): Promise<string[]> {
-  await writeNewFile(cwd, defaultConfigFile, customConfiguration(), report)
+  await writeNewFile(
+    cwd,
+    await resolveConfigFile(cwd),
+    customConfiguration(generatedProjectId(cwd)),
+    report,
+  )
   await writeNewFile(cwd, defaultExtensionsFile, customExtensions, report)
   return [`Implement the adapter in ${defaultExtensionsFile}`]
+}
+
+function reportSteps(
+  report: (message: string) => void,
+  heading: string,
+  steps: readonly string[],
+): void {
+  report('')
+  report(heading)
+  steps.forEach((step, index) => report(`  ${index + 1}. ${step}`))
 }
 
 /** Creates a runnable project: configuration, a first Specification, and key setup. */
@@ -385,12 +407,29 @@ export async function initializeProject(
 ): Promise<void> {
   const cwd = resolve(options.cwd ?? process.cwd())
   const report = options.report ?? console.log
-  const nextSteps =
-    options.adapter === 'custom'
-      ? await initializeCustomProject(cwd, report)
-      : await initializeWebProject(cwd, options, report)
-  const steps = [...nextSteps, 'pickle run', 'pickle studio']
-  report('')
-  report('Next:')
-  steps.forEach((step, index) => report(`  ${index + 1}. ${step}`))
+  await assertNoUnsupportedConfigFile(cwd)
+  const initialized =
+    (options.ci !== undefined || options.agent !== undefined) &&
+    (await Bun.file(resolve(cwd, await resolveConfigFile(cwd))).exists())
+  if (!initialized) {
+    const nextSteps =
+      options.adapter === 'custom'
+        ? await initializeCustomProject(cwd, report)
+        : await initializeWebProject(cwd, options, report)
+    reportSteps(report, 'Next:', [...nextSteps, 'pickle run', 'pickle studio'])
+  }
+  if (options.ci) {
+    reportSteps(
+      report,
+      'CI:',
+      await initializeCiWorkflow(cwd, report, options.ci),
+    )
+  }
+  if (options.agent) {
+    reportSteps(
+      report,
+      'Agent:',
+      await initializeAgentFiles(cwd, report, options.agent),
+    )
+  }
 }

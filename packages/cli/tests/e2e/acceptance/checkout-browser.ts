@@ -87,6 +87,8 @@ function literal(template: WebTemplate): string {
     .map((segment) => {
       if ('variable' in segment)
         throw new Error(`Unexpected variable ${segment.variable}`)
+      if ('secret' in segment)
+        throw new Error(`Unexpected secret ${segment.secret}`)
       return segment.literal
     })
     .join('')
@@ -143,6 +145,12 @@ async function execute(page: Page, instruction: WebInstruction) {
   if (instruction.kind === 'url-equals') {
     const expected = literal(instruction.expected)
     return { success: page.url() === expected, actualState: page.url() }
+  }
+  if (
+    instruction.kind === 'match-screenshot' ||
+    instruction.kind === 'api-step'
+  ) {
+    throw new Error(`Acceptance executor does not support ${instruction.kind}`)
   }
   const selector = literal(instruction.locator.selector)
   return executeLocated(page, instruction, selector, page.locator(selector))

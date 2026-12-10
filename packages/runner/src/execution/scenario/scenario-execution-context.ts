@@ -5,6 +5,7 @@ import type {
   RunEvent,
   RunEventPayload,
   RunEventScope,
+  ReplayStop,
   ScenarioAttemptInput,
   StepExecution,
   TestResultState,
@@ -43,6 +44,11 @@ export interface AttemptProgress {
   diagnostics: DiagnosticEntry[]
   replayedStepCount: number
   adaptiveEvaluated: boolean
+  sessionCaptured?: boolean
+  /** Set when the adapter reported a budget limit; the state is `failed`. */
+  failureKind?: 'budget-exceeded'
+  /** The first place Replay stopped in this attempt. */
+  replayStop?: ReplayStop
 }
 
 export type EmitAttemptEvent = (

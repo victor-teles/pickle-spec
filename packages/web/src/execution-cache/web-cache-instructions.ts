@@ -1,9 +1,16 @@
 import type {
+  ReplayStopReason,
   ResolvedAction,
   StepExecution,
   StepExecutionContext,
 } from '@pickle-spec/runner'
-import type { ScenarioStep, ScenarioVariableBinding } from '@pickle-spec/spec'
+import {
+  isApiStep,
+  type ScenarioStep,
+  type ScenarioVariableBinding,
+  type VisualStep,
+  visualStepOf,
+} from '@pickle-spec/spec'
 import { abortError, isAbortError } from '../adapter/automation/abort'
 import type { WebAutomation } from '../adapter/automation/web-automation'
 import type { WebAdapterOptions } from '../adapter/configuration/web-options'
@@ -11,9 +18,11 @@ import {
   capturedActionFromError,
   captureWebAction,
 } from '../evidence/web-action-evidence'
+import type { WebVisualInstruction } from './web-cache-schema'
 import {
   parameterizeWebValue,
   type WebInstruction,
+  type WebSecretResolver,
 } from './web-execution-cache'
 import { errorMessage } from './web-step'
 
@@ -38,6 +47,10 @@ export function instructionDescription(
       return `Select ${origin} option values`
     case 'wait-for':
       return `Wait for ${origin} locator to be ${instruction.state}`
+    case 'match-screenshot':
+      return `Compare the "${instruction.name}" screenshot`
+    case 'api-step':
+      return 'Run the API step without the browser'
     default:
       return `Assert ${instruction.kind}`
   }
@@ -65,17 +78,64 @@ function isAssertion(instruction: WebInstruction): boolean {
   )
 }
 
+/** The cached instruction a visual step compiles to; it holds only literals. */
+export function visualInstruction(visual: VisualStep): WebVisualInstruction {
+  const instruction: WebVisualInstruction = {
+    kind: 'match-screenshot',
+    name: visual.name,
+    scope: visual.scope,
+    mask: [...visual.mask],
+    threshold: visual.threshold,
+    maxDiffPixels: visual.maxDiffPixels,
+  }
+  if (visual.element !== undefined) instruction.element = visual.element
+  return instruction
+}
+
+/** True when the instructions are exactly what the visual step compiles to now. */
+function validVisualInstructions(
+  substantive: readonly WebInstruction[],
+  step: ScenarioStep,
+): boolean {
+  const parsed = visualStepOf(step)
+  if (parsed?.kind !== 'visual' || substantive.length !== 1) return false
+  return (
+    JSON.stringify(substantive[0]) ===
+    JSON.stringify(visualInstruction(parsed.visual))
+  )
+}
+
 export function validInstructionsForStep(
   instructions: readonly WebInstruction[],
   step: ScenarioStep,
 ): boolean {
   if (instructions.length === 0) return false
+  // The runner runs API steps; the marker is valid only on one.
+  if (isApiStep(step)) {
+    return instructions.length === 1 && instructions[0]?.kind === 'api-step'
+  }
+  if (instructions.some((instruction) => instruction.kind === 'api-step')) {
+    return false
+  }
   const substantive =
     instructions[0]?.kind === 'navigate' ? instructions.slice(1) : instructions
+  if (
+    visualStepOf(step) !== undefined ||
+    substantive.some((instruction) => instruction.kind === 'match-screenshot')
+  ) {
+    return validVisualInstructions(substantive, step)
+  }
   return step.type === 'outcome'
     ? substantive.length > 0 && substantive.every(isAssertion)
     : instructions.every((instruction) => !isAssertion(instruction))
 }
+
+/** Runs a visual comparison step; supplied by the web session. */
+export type WebVisualStepRunner = (
+  instruction: WebVisualInstruction,
+  stepIndex: number,
+  signal: AbortSignal | undefined,
+) => Promise<StepExecution>
 
 interface CreateInstructionExecutorInput {
   automation: WebAutomation
@@ -83,6 +143,8 @@ interface CreateInstructionExecutorInput {
   bindings: readonly ScenarioVariableBinding[]
   replay: boolean
   options: WebAdapterOptions
+  secrets?: WebSecretResolver
+  visual?: WebVisualStepRunner
 }
 
 export interface WebInstructionExecutor {
@@ -104,6 +166,62 @@ export interface WebInstructionExecutor {
 type DirectInstructionResult = {
   action?: ResolvedAction
   failure?: StepExecution
+  /** Why a cached operation failed; absent for navigation and setup. */
+  divergence?: CachedDivergence
+}
+
+type CachedDivergence = {
+  reason: ReplayStopReason
+  /** False when the operation certainly did not reach the page. */
+  performed: boolean
+}
+
+const ambiguousTargetPattern = /strict mode violation|resolved to \d+ elements/i
+
+/** Operations that change application state when repeated. */
+function hasSideEffect(instruction: WebInstruction): boolean {
+  return instruction.kind === 'click' || instruction.kind === 'type'
+}
+
+function failedDivergence(
+  instruction: WebInstruction,
+  result: { actualState?: string },
+): CachedDivergence | undefined {
+  if (instruction.kind === 'navigate') return undefined
+  if (result.actualState === 'not found') {
+    return { reason: 'target-not-found', performed: false }
+  }
+  if (instruction.kind === 'wait-for') {
+    return { reason: 'end-state-mismatch', performed: false }
+  }
+  return { reason: 'action-failed', performed: true }
+}
+
+function thrownDivergence(
+  instruction: WebInstruction,
+  message: string,
+): CachedDivergence | undefined {
+  if (instruction.kind === 'navigate') return undefined
+  return ambiguousTargetPattern.test(message)
+    ? { reason: 'ambiguous-target', performed: false }
+    : { reason: 'action-failed', performed: true }
+}
+
+/**
+ * A cached step may resume on the current page only when repeating it
+ * cannot repeat an application change: no click or type already ran in the
+ * step, and the failing operation either did not run or is idempotent.
+ */
+function divergenceFields(
+  instruction: WebInstruction,
+  divergence: CachedDivergence,
+  sideEffectRan: boolean,
+): Pick<StepExecution, 'replayStopReason' | 'replayHandoff'> {
+  const repeatable = !divergence.performed || !hasSideEffect(instruction)
+  return {
+    replayStopReason: divergence.reason,
+    replayHandoff: !sideEffectRan && repeatable ? 'resume' : 'restart',
+  }
 }
 
 class DirectWebInstructionExecutor implements WebInstructionExecutor {
@@ -181,7 +299,12 @@ class DirectWebInstructionExecutor implements WebInstructionExecutor {
             description,
             options: this.input.options,
             perform: () =>
-              executeInstruction(instruction, this.input.bindings, signal),
+              executeInstruction(
+                instruction,
+                this.input.bindings,
+                signal,
+                this.input.secrets,
+              ),
             outcome: (result) => ({
               state: result.success ? 'passed' : 'failed',
               message: result.message ?? result.actualState,
@@ -192,6 +315,7 @@ class DirectWebInstructionExecutor implements WebInstructionExecutor {
               instruction,
               this.input.bindings,
               signal,
+              this.input.secrets,
             ),
           }
       const action = { description, evidence: captured.evidence }
@@ -205,6 +329,7 @@ class DirectWebInstructionExecutor implements WebInstructionExecutor {
           ),
           resolvedActions: [action],
         },
+        divergence: failedDivergence(instruction, captured.result),
       }
     } catch (error) {
       if (isAbortError(error, signal)) throw abortError()
@@ -218,6 +343,7 @@ class DirectWebInstructionExecutor implements WebInstructionExecutor {
           ),
           resolvedActions: action ? [action] : [],
         },
+        divergence: thrownDivergence(instruction, errorMessage(error)),
       }
     }
   }
@@ -227,13 +353,55 @@ class DirectWebInstructionExecutor implements WebInstructionExecutor {
     signal: AbortSignal | undefined,
   ): Promise<StepExecution> {
     const resolvedActions = this.pendingActions.splice(0)
+    let sideEffectRan = false
     for (const instruction of instructions) {
+      if (instruction.kind === 'api-step') {
+        return {
+          state: 'failed',
+          resolvedActions,
+          message: 'API steps run in the runner, not in the browser session',
+        }
+      }
+      if (instruction.kind === 'match-screenshot') {
+        const visual = await this.executeVisual(instruction, signal)
+        return {
+          ...visual,
+          resolvedActions: [...resolvedActions, ...visual.resolvedActions],
+        }
+      }
       const executed = await this.executeDirect(instruction, signal)
       if (executed.action) resolvedActions.push(executed.action)
-      if (executed.failure) return { ...executed.failure, resolvedActions }
+      if (executed.failure) {
+        const cached =
+          this.instructionOrigin === 'cached' && executed.divergence
+            ? divergenceFields(instruction, executed.divergence, sideEffectRan)
+            : {}
+        return { ...executed.failure, ...cached, resolvedActions }
+      }
       if (instruction.kind === 'navigate') this.navigated = true
+      sideEffectRan ||= hasSideEffect(instruction)
     }
     return { state: 'passed', resolvedActions }
+  }
+
+  /** Visual steps bypass action evidence and the model; a pixel result never diverges. */
+  private executeVisual(
+    instruction: WebVisualInstruction,
+    signal: AbortSignal | undefined,
+  ): Promise<StepExecution> {
+    if (!this.input.visual) {
+      return Promise.resolve(
+        this.failure(
+          instruction,
+          'Visual comparison requires deterministic browser execution',
+        ),
+      )
+    }
+    return this.input.visual(
+      instruction,
+      this.stepContext?.stepIndex ?? 0,
+      signal,
+    )
   }
 
   async implicitNavigation(
@@ -280,18 +448,8 @@ class DirectWebInstructionExecutor implements WebInstructionExecutor {
   }
 }
 
-export function createWebInstructionExecutor({
-  automation,
-  baseUrl,
-  bindings,
-  replay,
-  options,
-}: CreateInstructionExecutorInput): WebInstructionExecutor {
-  return new DirectWebInstructionExecutor({
-    automation,
-    baseUrl,
-    bindings,
-    replay,
-    options,
-  })
+export function createWebInstructionExecutor(
+  input: CreateInstructionExecutorInput,
+): WebInstructionExecutor {
+  return new DirectWebInstructionExecutor(input)
 }

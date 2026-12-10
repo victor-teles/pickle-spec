@@ -4,9 +4,9 @@ import { ReplayDivergenceExplainer } from '../../../../src/features/runs/result/
 
 function stagePositions(markup: string): number[] {
   return [
-    markup.indexOf('1 · Divergence'),
-    markup.indexOf('2 · Sealed prefix'),
-    markup.indexOf('3 · Adaptive'),
+    markup.indexOf('1 · Replay didn&#x27;t match'),
+    markup.indexOf('2 · Steps already replayed'),
+    markup.indexOf('3 · AI took over'),
   ]
 }
 
@@ -38,6 +38,9 @@ test('renders an ordered same-attempt continuation without cache identity', () =
   expect(markup).toContain(
     'Adaptive continued from the divergence step without restarting the Scenario.',
   )
+  expect(markup).toContain('Replay didn&#x27;t match at step 3 → AI took over')
+  expect(markup).toContain('Adaptive fallback')
+  expect(markup).toContain('About Sealed prefix')
   expect(markup).not.toContain('project-key-do-not-render')
 })
 
@@ -62,6 +65,9 @@ test('renders an ordered next-attempt restart', () => {
   expect(markup).toContain('No steps replayed')
   expect(markup).toContain('Replay diverged at the first Scenario step.')
   expect(markup).toContain('Restarted as attempt 2')
+  expect(markup).toContain(
+    'Replay didn&#x27;t match at step 1 → AI restarted the Scenario',
+  )
   expect(markup).toContain(
     'Adaptive restarted the Scenario after the Replay attempt ended.',
   )

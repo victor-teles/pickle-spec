@@ -12,6 +12,7 @@ import type {
   WebInstruction,
   WebLocator,
   WebTemplate,
+  WebVisualInstruction,
 } from './web-cache-schema'
 
 const sensitiveUrlParameter =
@@ -91,6 +92,10 @@ function templateDisplay(
       if ('variable' in segment) {
         return { kind: 'variable' as const, name: segment.variable }
       }
+      if ('secret' in segment) {
+        // Shown as <secret:NAME>; the value is never part of a plan.
+        return { kind: 'variable' as const, name: `secret:${segment.secret}` }
+      }
       if (policy === 'input' || splitUrl) return { kind: 'redacted' as const }
       if (
         [...sensitiveLiterals].some((literal) =>
@@ -167,8 +172,31 @@ function instructionDisplay(
           ]),
         },
       }
+    case 'match-screenshot':
+      return visualDisplay(instruction)
+    case 'api-step':
+      return {
+        kind: instruction.kind,
+        summary: 'API step (runs over HTTP without the browser)',
+      }
     default:
       return checkDisplay(instruction, sensitiveLiterals)
+  }
+}
+
+function literalTemplate(value: string) {
+  return { segments: [{ kind: 'literal' as const, value }] }
+}
+
+function visualDisplay(instruction: WebVisualInstruction): ProjectedOperation {
+  return {
+    kind: instruction.kind,
+    summary: `Compare screenshot "${instruction.name}"`,
+    target: instruction.element
+      ? { selector: literalTemplate(instruction.element) }
+      : undefined,
+    value: literalTemplate(instruction.scope),
+    check: instruction.kind,
   }
 }
 

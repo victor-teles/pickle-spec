@@ -3,11 +3,13 @@ import { Button } from '../../components/ui/button'
 import type { StudioApi } from '../../lib/studio-api'
 import { cn } from '../../lib/utils'
 import type {
+  StudioRunPauseState,
   StudioRunRequest,
   StudioSpecification,
 } from '../../server/contracts'
 import { SpecificationEditor } from '../documents/specification-editor'
 import { RunControlButton } from '../runs/run-control-button'
+import { RunPauseControl } from '../runs/run-pause-control'
 import { isBusyOrigin, type RunOrigin } from '../runs/run-origin'
 import type { NavigationGuard } from '../studio/use-studio-navigation'
 
@@ -20,6 +22,9 @@ export type SpecificationHeaderProps = {
   namespaces: readonly string[]
   onAuthoringChange: (authoring: boolean) => void
   onCancelRun: () => void
+  onPauseRun: () => void
+  onResumeRun: () => void
+  pause?: StudioRunPauseState
   onCatalogChange: () => Promise<void>
   onError: (message: string | undefined) => void
   onRun: (request: StudioRunRequest) => void
@@ -133,6 +138,9 @@ export function SpecificationViewActions(props: SpecificationHeaderProps) {
         canRun={props.canRun}
         hasRunId={Boolean(props.runId)}
         onCancel={handleCancel}
+        onPause={props.onPauseRun}
+        onResume={props.onResumeRun}
+        pause={props.pause}
         onRun={handleRun}
         origin={props.origin}
         running={props.running}
@@ -154,6 +162,9 @@ type SpecificationRunActionsProps = {
   canRun: boolean
   hasRunId: boolean
   onCancel: () => void
+  onPause: () => void
+  onResume: () => void
+  pause?: StudioRunPauseState
   onRun: () => void
   origin?: RunOrigin
   running: boolean
@@ -171,9 +182,16 @@ function SpecificationRunActions(props: SpecificationRunActionsProps) {
         Run Specification
       </RunControlButton>
       {props.running && props.hasRunId ? (
-        <Button type="button" variant="destructive" onClick={props.onCancel}>
-          Cancel test run
-        </Button>
+        <>
+          <RunPauseControl
+            pause={props.pause}
+            onPause={props.onPause}
+            onResume={props.onResume}
+          />
+          <Button type="button" variant="destructive" onClick={props.onCancel}>
+            Cancel test run
+          </Button>
+        </>
       ) : null}
     </>
   )

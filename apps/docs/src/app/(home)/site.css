@@ -1,0 +1,389 @@
+/* Supporting pages: compare, security, changelog. Built only from the home
+   tokens and type scale in home.css; scoped to .ph like the home page. */
+
+.ph .page-hero {
+  padding-top: 114px;
+}
+
+.ph .page-title {
+  margin-top: 18px;
+  font-family: var(--font-sans);
+  font-size: 70px;
+  line-height: 73px;
+  font-weight: 400;
+  letter-spacing: -3.5px;
+  color: var(--ink-primary);
+  max-width: 900px;
+}
+
+.ph .page-lead {
+  margin-top: 26px;
+  font-size: 18px;
+  line-height: 27px;
+  color: var(--ink-primary);
+  max-width: 620px;
+}
+
+.ph .page-meta {
+  display: block;
+  margin-top: 18px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+
+.ph .page-section {
+  padding-top: 120px;
+}
+
+.ph .page-section .chapter-heading {
+  margin-top: 18px;
+  max-width: 760px;
+}
+
+.ph .page-intro {
+  margin-top: 20px;
+  max-width: 640px;
+}
+
+.ph .text-link {
+  color: var(--ink-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ph .page-lead code,
+.ph .page-card-copy code,
+.ph .page-list code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--tag-bg);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.ph .page-grid {
+  margin-top: 48px;
+  display: grid;
+  gap: 18px;
+}
+
+.ph .page-grid-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.ph .page-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.ph .page-card {
+  background: var(--bg-card);
+  border: 1px solid var(--rule-light);
+  border-radius: 14px;
+  padding: 28px;
+  transition: border-color 200ms ease;
+}
+
+.ph .page-card:hover {
+  border-color: var(--rule-mid);
+}
+
+.ph .page-card .planned-label {
+  display: block;
+  margin-bottom: 10px;
+}
+
+.ph .page-card-title {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+  color: var(--ink-card-head);
+}
+
+.ph .page-card-copy {
+  margin-top: 14px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink-card-copy);
+}
+
+.ph .list-label {
+  margin-top: 24px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+
+.ph .page-list {
+  margin-top: 12px;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.ph .page-list li {
+  position: relative;
+  padding-left: 18px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink-primary);
+}
+
+.ph .page-list li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-pickle);
+}
+
+.ph .page-list.is-muted li {
+  color: var(--ink-card-copy);
+}
+
+.ph .page-list.is-muted li::before {
+  background: var(--rule-mid);
+}
+
+/* The header must fit at 320px: keep the wordmark on one line and drop the
+   GitHub nav link, which the hero and footer also carry. */
+.ph .brand-wordmark {
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .ph .nav-optional {
+    display: none;
+  }
+}
+
+/* A card that carries a warning, such as what reaches the model. */
+.ph .callout-card {
+  border-color: var(--accent-btn-border);
+}
+
+.ph .callout-card:hover {
+  border-color: var(--accent-btn-border);
+}
+
+/* Comparison table */
+
+.ph .compare-scroll {
+  margin-top: 48px;
+  overflow-x: auto;
+  border: 1px solid var(--rule-light);
+  border-radius: 14px;
+}
+
+.ph .compare-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.ph .compare-table th,
+.ph .compare-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--rule-light);
+  font-weight: 400;
+  color: var(--ink-card-copy);
+}
+
+.ph .compare-table thead th,
+.ph .compare-table thead td {
+  background: var(--bg-card);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ink-card-head);
+}
+
+.ph .compare-table tbody th {
+  width: 18%;
+  color: var(--ink-card-head);
+}
+
+.ph .compare-table td.is-pickle {
+  color: var(--ink-primary);
+}
+
+.ph .compare-table thead th.is-pickle {
+  color: var(--ink-primary);
+  box-shadow: inset 0 -2px 0 var(--accent-pickle);
+}
+
+.ph .compare-table tbody tr:last-child th,
+.ph .compare-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Closing call to action */
+
+.ph .page-cta {
+  padding-bottom: 40px;
+}
+
+.ph .page-actions {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+/* Changelog */
+
+.ph .release-section {
+  padding-top: 64px;
+}
+
+.ph .release-list {
+  list-style: none;
+}
+
+.ph .release {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 40px;
+  padding: 40px 0;
+  border-top: 1px solid var(--rule-light);
+}
+
+.ph .release-head .page-meta {
+  margin-top: 6px;
+}
+
+.ph .release-head .section-tag {
+  margin-top: 10px;
+}
+
+.ph .release-version {
+  font-size: 18px;
+  line-height: 27px;
+  font-weight: 400;
+  color: var(--ink-primary);
+}
+
+.ph .release-body {
+  font-size: 15px;
+  line-height: 22.5px;
+  color: var(--ink-card-copy);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ph .release-body > :first-child {
+  margin-top: 0;
+}
+
+.ph .release-body h1,
+.ph .release-body h2,
+.ph .release-body h3,
+.ph .release-body h4 {
+  margin-top: 22px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 700;
+  color: var(--ink-card-head);
+}
+
+.ph .release-body p,
+.ph .release-body ul,
+.ph .release-body ol,
+.ph .release-body pre {
+  margin-top: 12px;
+}
+
+.ph .release-body ul,
+.ph .release-body ol {
+  padding-left: 20px;
+}
+
+.ph .release-body li + li {
+  margin-top: 6px;
+}
+
+.ph .release-body a {
+  color: var(--ink-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ph .release-body code,
+.ph .release-body tt {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--tag-bg);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.ph .release-body pre {
+  background: var(--bg-prompt);
+  border: 1px solid var(--rule-light);
+  border-radius: 10px;
+  padding: 16px;
+  overflow-x: auto;
+}
+
+.ph .release-body pre code {
+  background: none;
+  padding: 0;
+}
+
+.ph .release-body img {
+  max-width: 100%;
+  height: auto;
+}
+
+@media (max-width: 1100px) {
+  .ph .page-grid-3 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .ph .page-hero {
+    padding-top: 64px;
+  }
+
+  .ph .page-title {
+    font-size: 42px;
+    line-height: 46px;
+    letter-spacing: -2px;
+  }
+
+  .ph .page-lead {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .ph .page-section {
+    padding-top: 80px;
+  }
+
+  .ph .page-grid-2,
+  .ph .page-grid-3 {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .ph .page-card {
+    padding: 24px;
+  }
+
+  .ph .release {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 28px 0;
+  }
+}

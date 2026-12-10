@@ -1,4 +1,5 @@
 import { InvalidArgumentError } from 'commander'
+import { validateChangedSinceRef } from './changed-paths'
 
 export function integer(flag: string, minimum: number) {
   return (value: string): number => {
@@ -38,4 +39,15 @@ export function absoluteUrl(flag: string) {
 
 export function collect<Value>(value: Value, previous?: Value[]): Value[] {
   return [...(previous ?? []), value]
+}
+
+/** Parses a `--changed-since` git ref; git resolves it later. */
+export function changedSinceRef(value: string): string {
+  try {
+    return validateChangedSinceRef(value)
+  } catch (error) {
+    throw new InvalidArgumentError(
+      error instanceof Error ? error.message : String(error),
+    )
+  }
 }
